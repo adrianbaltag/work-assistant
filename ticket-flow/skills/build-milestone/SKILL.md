@@ -14,7 +14,7 @@ One milestone, one session: test first, code, proof, an independent review, the 
   session. Why: a fresh session reads the plan again instead of trusting its memory, each
   review covers one small piece, and the dashboard card stays true.
   A hook holds this line: code can be written only with an approved plan and an open
-  milestone, and after the tick only notes (`.md` files) can be written in this session.
+  milestone, and after the tick only notes (`.md` files, charts in `docs/diagrams/`) can be written in this session.
 - **No code without a failing test first.**
 - **No "done" and no tick without fresh proof.** If you did not run the check in this message,
   you cannot say it passes.
@@ -388,8 +388,8 @@ In this order:
 4. If the folder has `.git`, commit only what was looked at:
    - Delete `.claude/review.diff`.
    - Add by name the files that were in a review, and `requirements.md`, `tracking_log.md`
-     and `PLAN.md`. Also `review-notes.md` if it is there, and `CLAUDE.md` if you changed it:
-     `git add <file> <file> ...`. Never add everything at once. A new test file made for a
+     and `PLAN.md`. Also `review-notes.md` if it is there, new charts in `docs/diagrams/`, and
+     `CLAUDE.md` if you changed it: `git add <file> ...`. Never add everything at once. A new test file made for a
      small "good to know" fix (Step 5) goes in too.
    - Run `git status`. Any other new or changed file was not reviewed, so do not add it. Tell
      the engineer which file it is and ask: does it belong to this milestone (then it goes

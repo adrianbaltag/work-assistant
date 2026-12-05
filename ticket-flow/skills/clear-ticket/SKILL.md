@@ -20,7 +20,7 @@ goes to the person who can close it.
   answers are guesses.
 - No plan, no milestones, no code, no pseudo-code here. Those come after the creator's yes, in
   the next skill. Planning early hides the open questions behind work that looks like progress.
-  A hook holds this line: until the yes, only notes (`.md` files) can be written in the ticket
+  A hook holds this line: until the yes, only notes (`.md` files, charts in `docs/diagrams/`) can be written in the ticket
   folder.
 - Never fill a gap yourself. If nobody in the chat knows, it is a question for someone.
 - Never answer for the engineer. Their own answer, even "I don't know", is what you need.

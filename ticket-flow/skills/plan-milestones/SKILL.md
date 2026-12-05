@@ -18,7 +18,7 @@ Python developer would do anyway.
 - Talk in plain, simple words. Ask ONE question per message, then wait, unless a step says
   ONE message.
 - Only plan. No code and no tests in this session. Building starts in a new session (or `/clear`).
-  A hook holds this line: until the plan is approved, only notes (`.md` files) and `PLAN.md`
+  A hook holds this line: until the plan is approved, only notes (`.md` files, charts in `docs/diagrams/`) and `PLAN.md`
   can be written in the ticket folder.
 - Plan version 1 only: what is inside the fence in `requirements.md`. "Later" is not planned.
 - Never fill a gap with a guess. A gap is a question for the engineer or a senior colleague.

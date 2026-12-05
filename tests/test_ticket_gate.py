@@ -1,7 +1,7 @@
 """The gate: the hook that runs before Claude writes a file (PreToolUse) and stops code that comes too early.
 
 Rules (decided 2026-11-15), only inside ticket folders under work_jira:
-    no creator's yes            -> notes only (any .md file, and .gitignore)
+    no creator's yes            -> notes only (any .md file, .gitignore, and .html charts directly in docs/diagrams/)
     yes, no approved plan       -> notes and PLAN.md
     approved plan, open milestone -> everything
     a milestone ticked in this session -> notes only
@@ -11,7 +11,7 @@ Folders are fake (tmp_path), hook input is fake JSON, all text is made up.
 """
 import io
 import json
-from pathlib import PurePosixPath, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import pytest
 
@@ -125,6 +125,24 @@ def test_code_data_and_the_plan_are_not_notes(name):
     assert not hooks.is_note(PurePosixPath(name))
 
 
+# Decided 2026-12-05: a chart from the flowchart skill is a note in picture form. Only the exact place the
+# skill writes to counts (an .html file directly in docs/diagrams/), so the gap in the gate stays small.
+@pytest.mark.parametrize("name", ["docs/diagrams/order-flow.html", "Docs/Diagrams/Order-Flow.HTML"])
+def test_a_chart_in_docs_diagrams_is_a_note(name):
+    assert hooks.is_note(PurePosixPath(name))
+
+
+@pytest.mark.parametrize("name", ["order-flow.html", "docs/order-flow.html", "docs/diagrams/old/order-flow.html",
+                                  "docs/diagrams/order-flow.py", "docs/diagrams/order-flow.drawio",
+                                  "src/docs/diagrams/order-flow.html", "diagrams/order-flow.html"])
+def test_html_elsewhere_and_other_files_in_docs_diagrams_are_not_notes(name):
+    assert not hooks.is_note(PurePosixPath(name))
+
+
+def test_a_windows_chart_path_is_a_note_too():
+    assert hooks.is_note(PureWindowsPath(r"docs\diagrams\order-flow.html"))
+
+
 # ---------- where a ticket stands, read from its files ----------
 
 @pytest.mark.parametrize("reqs, state", [
@@ -164,7 +182,8 @@ def test_the_state_of_a_ticket_comes_from_its_requirements_file(tmp_path, reqs, 
 @pytest.mark.parametrize("reqs", [None, OLD_NO_MILESTONES, OLD, WAITING])
 def test_before_the_creators_yes_only_notes_can_be_written(tmp_path, reqs):
     settings, work = ticket(tmp_path, reqs)
-    for note in ("requirements.md", "tracking_log.md", "ticket.md", "CLAUDE.md", "questions.md", ".gitignore"):
+    for note in ("requirements.md", "tracking_log.md", "ticket.md", "CLAUDE.md", "questions.md", ".gitignore",
+                 "docs/diagrams/current-process.html"):
         assert write(settings, work / note) == ""
     for other in ("report.py", "PLAN.md", "tests/test_report.py", "data.csv"):
         message = write(settings, work / other)
@@ -184,6 +203,7 @@ def test_after_the_yes_the_plan_can_be_written_but_no_code(tmp_path):
         settings, work = ticket(tmp_path / str(i), reqs)
         assert write(settings, work / "PLAN.md") == ""
         assert write(settings, work / "requirements.md") == ""
+        assert write(settings, work / "docs" / "diagrams" / "order-flow.html") == ""
         message = write(settings, work / "report.py")
         assert "Not written" in message and "ticket-flow:plan-milestones" in message
         assert "PLAN.md" in message                              # says what can be written meanwhile
@@ -205,6 +225,7 @@ def test_after_a_tick_in_this_session_only_notes_can_be_written(tmp_path):
     assert "untick" in message                                   # the way out when the tick was a mistake
     assert write(settings, work / "tracking_log.md") == ""       # the closing steps are notes
     assert write(settings, work / "requirements.md") == ""
+    assert write(settings, work / "docs" / "diagrams" / "order-flow.html") == ""
     plan = write(settings, work / "PLAN.md")                     # review finding 2026-11-15: the plan slipped through
     assert "Not written" in plan and "M2" in plan and "not PLAN.md" in plan
 
@@ -246,6 +267,7 @@ def test_a_closed_ticket_takes_notes_only(tmp_path):
     assert "closed" in message and "ticket-flow:clear-ticket" in message
     assert "new ticket" in message and "own folder" in message   # decided 2026-11-15: a closed folder stays closed
     assert write(settings, work / "tracking_log.md") == ""
+    assert write(settings, work / "docs" / "diagrams" / "how-it-works.html") == ""     # a chart of the finished work
     plan = write(settings, work / "PLAN.md")                     # no new plan in a closed folder either
     assert "Not written" in plan and "closed" in plan and "not PLAN.md" in plan
 
@@ -409,3 +431,27 @@ def test_a_requirement_that_starts_with_status_never_keeps_the_gate_shut(tmp_pat
     (work / "requirements.md").write_text(OLD_STATUS_BULLET + YES_LINE + "Plan approved by Sam (2026-11-15)\n",
                                           encoding="utf-8")
     assert write(settings, work / "report.py") == ""             # both answers written down: the gate is open
+
+
+# ---------- the words for people say the same rule (review finding 2026-12-05) ----------
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def flat(name):
+    """A file's text with all line breaks and runs of spaces made into one space."""
+    return " ".join((REPO / name).read_text(encoding="utf-8").split())
+
+
+@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md", "work_jira_rules.md"])
+def test_every_text_for_people_says_a_chart_in_docs_diagrams_is_a_note(name):
+    text = flat(name)
+    assert "docs/diagrams/" in text
+    assert "A note is any `.md` file except `PLAN.md`, and `.gitignore`." not in text      # the old rule
+    assert "only notes (.md files) can be written" not in text
+
+
+def test_the_rule_block_commits_new_charts_at_the_tick():
+    text = flat("work_jira_rules.md")
+    commit = text[text.index("if the folder has .git: `git add`"):text.index("Never push.")]
+    assert "docs/diagrams/" in commit

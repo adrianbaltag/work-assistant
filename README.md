@@ -407,7 +407,8 @@ that from `requirements.md`:
 | Every milestone is ticked | notes and `PLAN.md` (new code needs a new milestone first) |
 | The ticket is closed | notes only (a fault: say `reopen: <what broke>`; a new wish is a new ticket, with its own folder) |
 
-A note is any `.md` file except `PLAN.md`, and `.gitignore`. When the gate stops a write, Claude gets a plain message
+A note is any `.md` file except `PLAN.md`, `.gitignore`, and a chart: an `.html` file directly in `docs/diagrams/`, where the flowchart skill saves it.
+When the gate stops a write, Claude gets a plain message
 that names the next step (which skill), and tells you.
 
 Good to know:

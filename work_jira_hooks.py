@@ -9,7 +9,7 @@ The five words, plus the gate:
     python work_jira_hooks.py gate            before Claude edits or writes a file (PreToolUse)
 The ticket-flow plugin runs them for you (ticket-flow/hooks/hooks.json, through ticket-flow/scripts/run_hook.py).
 
-The gate: inside a ticket folder Claude can write notes only (.md files) until the creator said yes, then also
+The gate: inside a ticket folder Claude can write notes only (.md files, charts in docs/diagrams/) until the creator said yes, then also
 PLAN.md, and code only with an approved plan and an open milestone. After a tick in the session, and in a
 closed ticket: notes only. A closed ticket opens again with a `## Reopened` heading under its `## Closed`.
 
@@ -50,14 +50,14 @@ POWERSHELL = "In PowerShell, put & and a space in front of that command (the fir
 
 NEW_FOLDER = """This is a new project folder: {name}.{ticket} Start with the ticket-flow:clear-ticket skill: \
 it sets the folder up (CLAUDE.md, tracking_log.md, .gitignore) and gets the ticket clear. No plan and no code before \
-the creator's yes: until then only notes (.md files) can be written here. \
+the creator's yes: until then only notes (.md files, charts in docs/diagrams/) can be written here. \
 Once tracking_log.md exists, a hook keeps the dashboard card in sync."""
 
 READ_TICKET = " Read ticket.md first: it holds the Jira description the user pasted."
 
 OLD_FOLDER = """This project folder ({name}) has no tracking_log.md, so its dashboard card stays empty. \
 Before other work, use the ticket-flow:clear-ticket skill: it adds the starter files that are missing and keeps \
-what is already in the folder. Until the creator's yes, only notes (.md files) can be written here."""
+what is already in the folder. Until the creator's yes, only notes (.md files, charts in docs/diagrams/) can be written here."""
 
 NO_GIT = """This folder ({name}) has no local git yet, so the code reviewer has no diff to read. \
 Before other work, offer the user to set it up. Only after they say yes: \
@@ -75,8 +75,8 @@ TICKED = """{ids} ticked in requirements.md. Finish this milestone now, as Step 
 ticket-flow:build-milestone skill says, in this order:
 1. tracking_log.md: under ## Last update add `{today} — {ids} ticked, <proof>, <review>`; put the next unticked \
 milestone under ## Now working on and the one after it under ## Next up.
-2. If this folder has .git: git add the reviewed files, requirements.md, tracking_log.md and PLAN.md by name, \
-and review-notes.md if it is there (never every file at once), then git commit -m "{ids} — <what it delivers>". \
+2. If this folder has .git: git add by name the reviewed files, requirements.md, tracking_log.md, PLAN.md, \
+review-notes.md if it is there and new charts in docs/diagrams/ (never every file at once), then git commit -m "{ids} — <what it delivers>". \
 Never push.
 3. Tell the user what's next, then STOP. One milestone per session: do not start the next one.
 A code milestone is ticked only after a ticket-flow:code-reviewer review passed, or every "must fix" is fixed, \
@@ -85,7 +85,7 @@ and "Open" in the milestone's block in review-notes.md both say none. \
 A milestone with a user check in its "Done when" is ticked only after the user said in chat, in their own words, what they saw, and it \
 matched. A "yes" to an answer you said first does not count. Output in the chat (from a `!` command, or pasted) is \
 shown, not checked: it does not count either. If either is missing, untick it and do that first.
-For the rest of this session only notes (.md files, not PLAN.md) can be written in this ticket folder."""
+For the rest of this session only notes (.md files, charts in docs/diagrams/, not PLAN.md) can be written in this ticket folder."""
 
 LOG_NOT_UPDATED = "{ids} ticked this session, but tracking_log.md is not updated yet: {todo}. Then tell the user what's next and stop."
 
@@ -146,13 +146,13 @@ a shell command. If the user asks for it anyway, say no once and name the next s
 STOP_IS_FINAL = """This stop is final: do not offer to "write it anyway", and do not write the file another way, \
 such as a shell command. If the user asks for it anyway, say no once and name the next step."""
 NOT_WRITTEN = "Not written: {file}. {why} {can} " + STOP_IS_FINAL + " Tell the user this in one plain sentence."
-NOTES_ONLY = "Until the creator's yes, only notes (.md files, not PLAN.md) can be written in this ticket folder."
-PLAN_ONLY = "Until the plan is approved, only notes (.md files) and PLAN.md can be written in this ticket folder."
+NOTES_ONLY = "Until the creator's yes, only notes (.md files, charts in docs/diagrams/, not PLAN.md) can be written in this ticket folder."
+PLAN_ONLY = "Until the plan is approved, only notes (.md files, charts in docs/diagrams/) and PLAN.md can be written in this ticket folder."
 MILESTONE_FIRST = ('Code needs an open milestone: to change code now, first add a milestone with the '
                    'ticket-flow:plan-milestones skill ("Changing the plan later").')
-CLOSED_NOTES = "Only notes (.md files, not PLAN.md) can be written in a closed ticket."
+CLOSED_NOTES = "Only notes (.md files, charts in docs/diagrams/, not PLAN.md) can be written in a closed ticket."
 LOCKED = "{ids} ticked in this session, and it is one milestone per session."
-LOCKED_CAN = """Only notes (.md files, not PLAN.md) can be written now: finish the closing steps, then tell the \
+LOCKED_CAN = """Only notes (.md files, charts in docs/diagrams/, not PLAN.md) can be written now: finish the closing steps, then tell the \
 user to start a new session (or `/clear`). If the tick was a mistake, untick it in requirements.md."""
 
 # Messages the user sent from the dashboard (dashboard_inbox.py). The text in quotes is always the user's own words.
@@ -653,9 +653,19 @@ def ticket_file(work_jira, file_path, pure=PurePath):
 
 
 def is_note(inside):
-    """Any .md file except PLAN.md, and .gitignore: what Claude can always write in a ticket folder."""
+    """What Claude can always write in a ticket folder: any .md file except PLAN.md, .gitignore, and a chart.
+
+    A chart = an .html file directly in docs/diagrams/, where the flowchart skill saves it (decided 2026-12-05:
+    a chart is a note in picture form). Only that exact place counts, so the gap in the gate stays small.
+    """
     name = inside.name.casefold()
-    return name == ".gitignore" or (name.endswith(".md") and name != PLAN)
+    if name == ".gitignore" or (name.endswith(".md") and name != PLAN):
+        return True
+    folders = [part.casefold() for part in inside.parts[:-1]]
+    return folders == list(CHARTS) and name.endswith(".html")
+
+
+CHARTS = ("docs", "diagrams")     # the chart folder inside a ticket folder (flowchart skill)
 
 
 def ticket_state(work):

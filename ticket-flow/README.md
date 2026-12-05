@@ -40,7 +40,8 @@ file Claude is about to write:
 | Every milestone is ticked | notes and `PLAN.md` (new code needs a new milestone first) |
 | The ticket is closed | notes only (a fault: say `reopen: <what broke>`; a new wish is a new ticket, with its own folder) |
 
-A note is any `.md` file except `PLAN.md`, and `.gitignore`. Say "this ticket is done" and Claude
+A note is any `.md` file except `PLAN.md`, `.gitignore`, and a chart: an `.html` file directly in
+`docs/diagrams/`, where the flowchart skill saves it. Say "this ticket is done" and Claude
 closes it at any stage. Something broke after the close: say `reopen: <what broke>`; Claude adds
 `## Reopened` under `## Closed`, and the fix is a new milestone. A new wish is a new ticket with
 its own folder. Limits, and what to do when a write is stopped:
