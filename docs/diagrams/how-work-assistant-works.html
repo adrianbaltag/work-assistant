@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Work Assistant works</title>
+<!-- CHART MAP. Keep it in step with the drawing: change both together.
+Title: How Work Assistant works
+Direction: top to bottom
+Grid: 4 columns (centre x 120, 360, 600, 840), rows 140 apart (centre y 58, 198, 338, 478, 618, 758)
+Areas:
+  app     | cols 1-2 | Work Assistant app (your browser)
+  ticket  | cols 3-4 | Claude Code in a ticket folder
+Boxes:
+  open     | ends | col 1, row 0 | You open the dashboard
+  cards    | data | col 1, row 1 | Project cards
+  note     | step | col 2, row 1 | Send Note or Blocker
+  complete | step | col 2, row 3 | ✓ Complete (closed tickets only)
+  messages | data | col 3, row 1 | Message for Claude
+  prod     | data | col 3, row 3 | PROD_SCRIPTS folder
+  notes    | data | col 3, row 4 | Ticket notes (requirements, log)
+  session  | ends | col 4, row 0 | Claude session starts
+  clear    | step | col 4, row 1 | Clear the ticket (creator says yes)
+  plan     | step | col 4, row 2 | Plan milestones (you approve)
+  gate     | step | col 4, row 3 | Gate: code only with an open milestone
+  build    | step | col 4, row 4 | Build one milestone (test, review, tick)
+  closed   | ends | col 4, row 5 | Ticket closed
+Arrows:
+  open -> cards
+  cards -> note
+  cards -> complete
+  note -> messages
+  messages -> session | handed to Claude
+  complete -> prod
+  session -> clear
+  clear -> plan
+  plan -> gate
+  gate -> build
+  build -> closed
+  build -> notes
+  notes -> cards | copied to card
+-->
+<style>
+:root{
+  --bg:#F7F8FA; --card:#FFFFFF; --text:#1B1F24; --text-muted:#5B6472; --border:#DDE2EA;
+  --step-fill:#EEF4FF; --step-line:#9DB8F2;
+  --ends-fill:#E7F6EC; --ends-line:#8BCB9F;
+  --decision-fill:#FFF6E0; --decision-line:#E8C36A;
+  --wait-fill:#FFF0E5; --wait-line:#F0B48A;
+  --error-fill:#FDECEC; --error-line:#EBA3A3;
+  --data-fill:#F3EEFF; --data-line:#B9A6F0;
+  --other-fill:#F2F4F7; --other-line:#B8C0CC;
+  --area-fill:#FAFBFC; --area-line:#C9D0DB; --area-dash:6 5;
+  --arrow:#8A94A6; --print-bg:#FFFFFF;
+  --font:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --fs-title:clamp(1.25rem,1rem + 1vw,1.6rem); --fs-body:.9375rem; --fs-small:.8125rem; --fs-node:15px; --fs-edge:13px; --fs-area:14px;
+  --fw-title:600; --lh-title:1.2; --lh-body:1.5;
+  --s2:8px; --s4:16px; --s5:24px; --s6:32px; --page:1000px;
+  --r-sm:4px; --r-lg:12px; --line:1.5px; --line-hover:3px; --swatch:14px; --lift:8px;
+  --t-fast:150ms; --t-enter:450ms; --t-stagger:90ms; --ease:cubic-bezier(.22,.61,.36,1);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--fs-body);line-height:var(--lh-body)}
+main{max-width:var(--page);margin:0 auto;padding:var(--s6) var(--s4);display:grid;gap:var(--s5)}
+h1{margin:0;font-size:var(--fs-title);font-weight:var(--fw-title);line-height:var(--lh-title)}
+.sub{margin:var(--s2) 0 0;color:var(--text-muted)}
+.card{background:var(--card);border:var(--line) solid var(--border);border-radius:var(--r-lg);padding:var(--s5)}
+svg{display:block;width:100%;height:auto}
+.area rect{fill:var(--area-fill);stroke:var(--area-line);stroke-width:var(--line);stroke-dasharray:var(--area-dash)}
+.area text{font-size:var(--fs-area);font-weight:var(--fw-title);fill:var(--text-muted)}
+.node rect,.node polygon{stroke-width:var(--line);transition:stroke-width var(--t-fast) var(--ease)}
+.node:hover rect,.node:hover polygon{stroke-width:var(--line-hover)}
+.node text{font-size:var(--fs-node);fill:var(--text);text-anchor:middle;dominant-baseline:central}
+.step rect{fill:var(--step-fill);stroke:var(--step-line)}
+.ends rect{fill:var(--ends-fill);stroke:var(--ends-line)}
+.decision polygon{fill:var(--decision-fill);stroke:var(--decision-line)}
+.wait rect{fill:var(--wait-fill);stroke:var(--wait-line)}
+.error rect{fill:var(--error-fill);stroke:var(--error-line)}
+.data rect{fill:var(--data-fill);stroke:var(--data-line)}
+.other rect{fill:var(--other-fill);stroke:var(--other-line)}
+.edge{fill:none;stroke:var(--arrow);stroke-width:var(--line)}
+.edge-label{font-size:var(--fs-edge);fill:var(--text-muted)}
+.legend{display:flex;flex-wrap:wrap;gap:var(--s4);margin:0;padding:0;list-style:none;color:var(--text-muted);font-size:var(--fs-small)}
+.legend li{display:flex;align-items:center;gap:var(--s2)}
+.swatch{width:var(--swatch);height:var(--swatch);border-radius:var(--r-sm);border:var(--line) solid}
+.swatch.ends{background:var(--ends-fill);border-color:var(--ends-line)}
+.swatch.step{background:var(--step-fill);border-color:var(--step-line)}
+.swatch.decision{background:var(--decision-fill);border-color:var(--decision-line)}
+.swatch.wait{background:var(--wait-fill);border-color:var(--wait-line)}
+.swatch.error{background:var(--error-fill);border-color:var(--error-line)}
+.swatch.data{background:var(--data-fill);border-color:var(--data-line)}
+.swatch.other{background:var(--other-fill);border-color:var(--other-line)}
+.notes h2{margin:0 0 var(--s4);font-size:var(--fs-body);font-weight:var(--fw-title)}
+.notes ul{margin:0;padding-left:var(--s5);display:grid;gap:var(--s2)}
+.notes code{font-family:var(--font-mono);font-size:var(--fs-small);color:var(--text-muted)}
+footer{color:var(--text-muted);font-size:var(--fs-small)}
+@media (prefers-reduced-motion:no-preference){
+  .node,.edge,.edge-label{opacity:0;animation:rise var(--t-enter) var(--ease) forwards;animation-delay:calc(var(--i) * var(--t-stagger))}
+  .node{transform:translateY(var(--lift))}
+  @keyframes rise{to{opacity:1;transform:none}}
+}
+@media print{body{background:var(--print-bg)}.card{border:0;padding:0}.node,.edge,.edge-label{opacity:1;animation:none;transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>How Work Assistant works</h1>
+    <p class="sub">Left: the dashboard page in your browser. Right: Claude Code working in one ticket folder in work_jira. The arrows between them are how the two stay in step.</p>
+  </header>
+  <section class="card">
+    <svg viewBox="0 -44 960 854" role="img" aria-label="How Work Assistant works" aria-describedby="d">
+      <desc id="d">Two areas. In the app, you open the dashboard and see the project cards. From a card you can send a Note or Blocker, which leaves a message file in the ticket folder that a hook hands to Claude when a session starts. A card for a closed ticket can be marked Complete, which moves its ticket folder to the PROD_SCRIPTS folder. In the ticket folder, a Claude session starts, the ticket is cleared with the creator, milestones are planned and approved, the gate lets code in only with an open milestone, and each milestone is built, reviewed and ticked until the ticket is closed. Building updates the ticket notes, which are copied to the project card.</desc>
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+
+      <!-- Areas -->
+      <g class="area" id="a-app"><rect x="8" y="-36" width="464" height="836" rx="12"/><text x="24" y="-14">Work Assistant app (your browser)</text></g>
+      <g class="area" id="a-ticket"><rect x="488" y="-36" width="464" height="836" rx="12"/><text x="504" y="-14">Claude Code in a ticket folder</text></g>
+
+      <!-- App area -->
+      <g class="node ends" id="n-open" style="--i:0"><rect x="20" y="30" width="200" height="56" rx="28"/><text x="120" y="58">You open the dashboard</text></g>
+      <path class="edge" data-from="open" data-to="cards" style="--i:1" d="M120 86V166" marker-end="url(#arrow)"/>
+      <g class="node data" id="n-cards" style="--i:1"><rect x="20" y="170" width="200" height="56" rx="8"/><text x="120" y="198">Project cards</text></g>
+      <path class="edge" data-from="cards" data-to="note" style="--i:1" d="M220 190H256" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-note" style="--i:1"><rect x="260" y="170" width="200" height="56" rx="8"/><text x="360" y="198">Send Note or Blocker</text></g>
+      <path class="edge" data-from="cards" data-to="complete" style="--i:3" d="M220 214H240V478H256" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-complete" style="--i:3"><rect x="260" y="450" width="200" height="56" rx="8"/><text x="360" y="478"><tspan x="360" dy="-9">✓ Complete</tspan><tspan x="360" dy="18">(closed tickets only)</tspan></text></g>
+
+      <!-- Links between the areas -->
+      <path class="edge" data-from="note" data-to="messages" style="--i:1" d="M460 198H496" marker-end="url(#arrow)"/>
+      <path class="edge" data-from="complete" data-to="prod" style="--i:3" d="M460 478H496" marker-end="url(#arrow)"/>
+
+      <!-- Ticket folder area: files -->
+      <g class="node data" id="n-messages" style="--i:1"><rect x="500" y="170" width="200" height="56" rx="8"/><text x="600" y="198">Message for Claude</text></g>
+      <path class="edge" data-from="messages" data-to="session" style="--i:2" d="M700 198H720V58H736" marker-end="url(#arrow)"/>
+      <text class="edge-label" style="--i:2" x="708" y="128" text-anchor="end">handed to Claude</text>
+      <g class="node data" id="n-prod" style="--i:3"><rect x="500" y="450" width="200" height="56" rx="8"/><text x="600" y="478">PROD_SCRIPTS folder</text></g>
+      <g class="node data" id="n-notes" style="--i:4"><rect x="500" y="590" width="200" height="56" rx="8"/><text x="600" y="618"><tspan x="600" dy="-9">Ticket notes</tspan><tspan x="600" dy="18">(requirements, log)</tspan></text></g>
+      <path class="edge" data-from="notes" data-to="cards" style="--i:5" d="M500 618H120V230" marker-end="url(#arrow)"/>
+      <text class="edge-label" style="--i:5" x="488" y="606" text-anchor="end">copied to card</text>
+
+      <!-- Ticket folder area: the ticket flow -->
+      <g class="node ends" id="n-session" style="--i:0"><rect x="740" y="30" width="200" height="56" rx="28"/><text x="840" y="58">Claude session starts</text></g>
+      <path class="edge" data-from="session" data-to="clear" style="--i:1" d="M840 86V166" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-clear" style="--i:1"><rect x="740" y="170" width="200" height="56" rx="8"/><text x="840" y="198"><tspan x="840" dy="-9">Clear the ticket</tspan><tspan x="840" dy="18">(creator says yes)</tspan></text></g>
+      <path class="edge" data-from="clear" data-to="plan" style="--i:2" d="M840 226V306" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-plan" style="--i:2"><rect x="740" y="310" width="200" height="56" rx="8"/><text x="840" y="338"><tspan x="840" dy="-9">Plan milestones</tspan><tspan x="840" dy="18">(you approve)</tspan></text></g>
+      <path class="edge" data-from="plan" data-to="gate" style="--i:3" d="M840 366V446" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-gate" style="--i:3"><rect x="740" y="450" width="200" height="56" rx="8"/><text x="840" y="478"><tspan x="840" dy="-9">Gate: code only with</tspan><tspan x="840" dy="18">an open milestone</tspan></text></g>
+      <path class="edge" data-from="gate" data-to="build" style="--i:4" d="M840 506V586" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-build" style="--i:4"><rect x="740" y="590" width="200" height="56" rx="8"/><text x="840" y="618"><tspan x="840" dy="-9">Build one milestone</tspan><tspan x="840" dy="18">test, review, tick</tspan></text></g>
+      <path class="edge" data-from="build" data-to="notes" style="--i:4" d="M740 618H704" marker-end="url(#arrow)"/>
+      <path class="edge" data-from="build" data-to="closed" style="--i:5" d="M840 646V726" marker-end="url(#arrow)"/>
+      <g class="node ends" id="n-closed" style="--i:5"><rect x="740" y="730" width="200" height="56" rx="28"/><text x="840" y="758">Ticket closed</text></g>
+    </svg>
+  </section>
+  <ul class="legend" aria-label="Legend">
+    <li><span class="swatch ends"></span>Start and end</li>
+    <li><span class="swatch step"></span>Step</li>
+    <li><span class="swatch data"></span>File or folder</li>
+  </ul>
+  <section class="card notes">
+    <h2>Where in the code</h2>
+    <ul>
+      <li>Project cards: <code>app.py api_projects</code>, <code>notes.py list_projects</code> (one note.md per card in the projects folder)</li>
+      <li>copied to card: <code>project_note.py sync_all</code>, run on every dashboard refresh, at session start (<code>work_jira_hooks.py session_start</code>) and after each Claude reply (<code>work_jira_hooks.py stop</code> → <code>card_check</code>)</li>
+      <li>Send Note or Blocker: <code>app.py api_message</code> → <code>dashboard_inbox.py add</code></li>
+      <li>Message for Claude: a file in <code>&lt;ticket folder&gt;/.claude/dashboard-inbox/</code>; handed over by <code>work_jira_hooks.py dashboard_messages</code> (at session start and with your next prompt)</li>
+      <li>✓ Complete: <code>app.py api_complete</code>, <code>ready_to_complete</code>, <code>move_ticket_out</code> → <code>prod_folder.py move_out</code></li>
+      <li>Claude session starts: <code>work_jira_hooks.py session_start</code> (also adds missing <code>.gitignore</code> lines: <code>ignore_lines</code>)</li>
+      <li>Clear the ticket, Plan milestones, Build one milestone: the skills in <code>ticket-flow/skills/</code> (clear-ticket, plan-milestones, build-milestone)</li>
+      <li>Gate: <code>work_jira_hooks.py gate</code>, run before every file write (<code>ticket-flow/hooks/hooks.json</code>, PreToolUse)</li>
+      <li>Tick checks: <code>work_jira_hooks.py after_edit</code> and <code>milestone_check</code></li>
+      <li>Ticket notes: <code>requirements.md</code> and <code>tracking_log.md</code>, read by <code>project_note.py read_tracking_log</code>, <code>read_milestones</code></li>
+    </ul>
+  </section>
+  <section class="card notes">
+    <h2>Not shown</h2>
+    <ul>
+      <li>+ New project with Work project ticked also makes the work_jira folder and links the card to it (<code>project_note.start_work_folder</code>, <code>link_card</code>).</li>
+      <li>At session start, a work_jira folder with no card gets one (<code>import_missing</code>), and a card whose folder has left work_jira moves to the Completed tab (<code>archive_gone</code>).</li>
+      <li>✓ Complete says no when the ticket is not closed, its folder is missing or can't be read, or it is not in work_jira. With no PROD_SCRIPTS folder yet, it asks you for one once.</li>
+      <li>The gate also stops writes before the creator's yes (notes only), before your plan approval (only PLAN.md), right after a tick (notes only until a new session) and in a closed ticket (notes only).</li>
+      <li>After each tick: a new session for the next milestone, back up through the gate.</li>
+      <li>A closed ticket can be reopened (<code>reopen: &lt;what broke&gt;</code>), which adds a new milestone. A completed card can be restored from the Completed tab.</li>
+      <li>Other pages that don't touch ticket folders: Ask Claude, the Slack button, To do and Ideas.</li>
+      <li>A hook that hits its own error never blocks Claude: it skips the check and says so.</li>
+    </ul>
+  </section>
+  <footer>To change this chart: open the file with Claude and say what to change. To share it: send the file itself.</footer>
+</main>
+</body>
+</html>
