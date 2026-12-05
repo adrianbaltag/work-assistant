@@ -20,8 +20,8 @@ goes to the person who can close it.
   answers are guesses.
 - No plan, no milestones, no code, no pseudo-code here. Those come after the creator's yes, in
   the next skill. Planning early hides the open questions behind work that looks like progress.
-  A hook holds this line: until the yes, only notes (`.md` files, charts in `docs/diagrams/`) can be written in the ticket
-  folder.
+  A hook holds this line: until the yes, only notes (`.md` files, charts in `docs/diagrams/`, look-up `.sql` in `queries/`) can be
+  written in the ticket folder.
 - Never fill a gap yourself. If nobody in the chat knows, it is a question for someone.
 - Never answer for the engineer. Their own answer, even "I don't know", is what you need.
 - Made-up names and data only in examples.
@@ -67,8 +67,11 @@ filled from `tracking_log.md`, so without it the card stays empty.
 | `tracking_log.md` | Same |
 | `.gitignore` | Same |
 
-Never overwrite one that is already there. One line to the engineer is enough: "I set up the
-folder."
+Never overwrite one that is already there (an older `.gitignore` gets its missing folder
+lines from the session-start hook). Then make the empty folders `script/`, `queries/`,
+`meetings/`, `drafts/` and `data/` that are missing ("Folder layout", end of this skill), unless code already sits in the top folder: that is an
+old ticket, and `ticket-flow:plan-milestones` offers to tidy it ("Tidy an old ticket"). One
+line to the engineer is enough: "I set up the folder."
 
 ## Step 1: read before you ask
 
@@ -229,7 +232,8 @@ Keep that line true as things move, so the card always says where the ticket sta
 `... to answer <N> more questions.` after a partial reply, and `... to confirm the real issue.`
 in Step 7.
 
-Show the two messages in chat, ready to copy. Then stop. Tell the engineer to send them and to
+Save each message in `drafts/` (`drafts/YYYY-MM-DD-questions-<who>.md`) and show it in chat,
+ready to copy. Then stop. Tell the engineer to send them and to
 come back with the reply. No other work on this ticket happens while it waits.
 
 ## Step 6: the creator replies
@@ -401,11 +405,31 @@ __pycache__/
 *.xlsx
 *.xls
 
+# Meeting notes, drafts for people, exports: kept on this laptop only
+meetings/
+drafts/
+data/
+old/
+
 # Noise
 *.log
 *.zip
 *.bak
 ```
+
+## Folder layout
+
+| Folder | What goes in it | In git |
+|---|---|---|
+| `script/` | The code, `job_kit.py`, `tests/`, `pytest.ini`, and SQL the script itself runs | yes |
+| `queries/` | Look-up `.sql` the engineer runs by hand in the database. The script never reads it. | yes |
+| `docs/diagrams/` | Charts (`.html`) | yes |
+| `meetings/` | Meeting notes | no |
+| `drafts/` | Messages Claude writes for people: questions for the creator or a colleague | no |
+| `data/` | Exports and samples the engineer puts there | no |
+
+The notes (`ticket.md`, `CLAUDE.md`, `requirements.md`, `PLAN.md`, `tracking_log.md`,
+`review-notes.md`) and `.gitignore` stay in the top folder: the dashboard and the hooks read them there.
 
 ## Common mistakes
 

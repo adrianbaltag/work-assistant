@@ -143,6 +143,24 @@ def test_a_windows_chart_path_is_a_note_too():
     assert hooks.is_note(PureWindowsPath(r"docs\diagrams\order-flow.html"))
 
 
+# Decided 2026-12-05 (folder layout v2): a look-up query the engineer runs by hand in the database is a note too.
+# Only a .sql file directly in queries/ counts. SQL the script itself runs lives in script/, which stays gated.
+@pytest.mark.parametrize("name", ["queries/late_orders.sql", "Queries/Late_Orders.SQL"])
+def test_a_query_in_queries_is_a_note(name):
+    assert hooks.is_note(PurePosixPath(name))
+
+
+@pytest.mark.parametrize("name", ["late_orders.sql", "queries/old/late_orders.sql", "script/late_orders.sql",
+                                  "script/queries/late_orders.sql", "queries/late_orders.py",
+                                  "queries/late_orders.csv", "query/late_orders.sql"])
+def test_sql_elsewhere_and_other_files_in_queries_are_not_notes(name):
+    assert not hooks.is_note(PurePosixPath(name))
+
+
+def test_a_windows_query_path_is_a_note_too():
+    assert hooks.is_note(PureWindowsPath(r"queries\late_orders.sql"))
+
+
 # ---------- where a ticket stands, read from its files ----------
 
 @pytest.mark.parametrize("reqs, state", [
@@ -183,9 +201,9 @@ def test_the_state_of_a_ticket_comes_from_its_requirements_file(tmp_path, reqs, 
 def test_before_the_creators_yes_only_notes_can_be_written(tmp_path, reqs):
     settings, work = ticket(tmp_path, reqs)
     for note in ("requirements.md", "tracking_log.md", "ticket.md", "CLAUDE.md", "questions.md", ".gitignore",
-                 "docs/diagrams/current-process.html"):
+                 "docs/diagrams/current-process.html", "queries/late_orders.sql"):
         assert write(settings, work / note) == ""
-    for other in ("report.py", "PLAN.md", "tests/test_report.py", "data.csv"):
+    for other in ("report.py", "PLAN.md", "tests/test_report.py", "data.csv", "script/late_orders.sql"):
         message = write(settings, work / other)
         assert "Not written" in message and "ticket-flow:clear-ticket" in message
         assert "only notes" in message
@@ -457,16 +475,30 @@ def test_the_rule_block_commits_new_charts_at_the_tick():
     assert "docs/diagrams/" in commit
 
 
+@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md", "work_jira_rules.md"])
+def test_every_text_for_people_says_a_query_in_queries_is_a_note(name):
+    assert "`.sql`" in flat(name) and "directly in `queries/`" in flat(name)
+
+
+def test_the_rule_block_commits_new_queries_at_the_tick():
+    text = flat("work_jira_rules.md")
+    commit = text[text.index("if the folder has .git: `git add`"):text.index("Never push.")]
+    assert "queries/" in commit
+
+
 @pytest.mark.parametrize("message", ["NEW_FOLDER", "OLD_FOLDER", "TICKED", "NOTES_ONLY", "PLAN_ONLY", "CLOSED_NOTES",
                                      "LOCKED_CAN"])
 def test_every_notes_only_message_names_the_charts(message):
     """Retro 2026-12-05: pins the wording, so the old ".md files only" rule cannot come back in one message."""
     assert "charts in docs/diagrams/" in getattr(hooks, message)
+    assert ".sql in queries/" in getattr(hooks, message)
 
 
 def test_the_tick_commits_new_charts_in_the_hook_and_the_skill():
     commit = hooks.TICKED[hooks.TICKED.index("git add"):hooks.TICKED.index("git commit")]
     assert "new charts in docs/diagrams/" in commit
+    assert "new .sql in queries/" in commit
     skill = flat("ticket-flow/skills/build-milestone/SKILL.md")
     step = skill[skill.index("commit only what was looked at"):skill.index("Never add everything at once")]
     assert "new charts in `docs/diagrams/`" in step
+    assert "new `.sql` in `queries/`" in step

@@ -61,6 +61,7 @@ Check:
 - Risk: code that changes, deletes, closes or sends anything in a live system with no dry run and no way to undo it.
 - Secrets and data: a password, key or token in the code. A data file being added.
 - Project rules: anything that breaks a rule in the project's `CLAUDE.md`, or in `MY_DEFAULTS.md` if the project folder or the folder above it has one.
+- Folder layout: new code, its tests and the SQL it runs belong in `script/`. Code that reads a file in `queries/` is a finding: those are look-ups the engineer runs by hand, and they can change at any time without a review. Skip this check when the project's `CLAUDE.md` has a `Layout: old` line.
 
 ## A repair check
 

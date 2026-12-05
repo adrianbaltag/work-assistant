@@ -9,7 +9,7 @@ The five words, plus the gate:
     python work_jira_hooks.py gate            before Claude edits or writes a file (PreToolUse)
 The ticket-flow plugin runs them for you (ticket-flow/hooks/hooks.json, through ticket-flow/scripts/run_hook.py).
 
-The gate: inside a ticket folder Claude can write notes only (.md files, charts in docs/diagrams/) until the creator said yes, then also
+The gate: inside a ticket folder Claude can write notes only (.md files, charts in docs/diagrams/, .sql in queries/) until the creator said yes, then also
 PLAN.md, and code only with an approved plan and an open milestone. After a tick in the session, and in a
 closed ticket: notes only. A closed ticket opens again with a `## Reopened` heading under its `## Closed`.
 
@@ -50,19 +50,19 @@ POWERSHELL = "In PowerShell, put & and a space in front of that command (the fir
 
 NEW_FOLDER = """This is a new project folder: {name}.{ticket} Start with the ticket-flow:clear-ticket skill: \
 it sets the folder up (CLAUDE.md, tracking_log.md, .gitignore) and gets the ticket clear. No plan and no code before \
-the creator's yes: until then only notes (.md files, charts in docs/diagrams/) can be written here. \
+the creator's yes: until then only notes (.md files, charts in docs/diagrams/, .sql in queries/) can be written here. \
 Once tracking_log.md exists, a hook keeps the dashboard card in sync."""
 
 READ_TICKET = " Read ticket.md first: it holds the Jira description the user pasted."
 
 OLD_FOLDER = """This project folder ({name}) has no tracking_log.md, so its dashboard card stays empty. \
 Before other work, use the ticket-flow:clear-ticket skill: it adds the starter files that are missing and keeps \
-what is already in the folder. Until the creator's yes, only notes (.md files, charts in docs/diagrams/) can be written here."""
+what is already in the folder. Until the creator's yes, only notes (.md files, charts in docs/diagrams/, .sql in queries/) can be written here."""
 
 NO_GIT = """This folder ({name}) has no local git yet, so the code reviewer has no diff to read. \
 Before other work, offer the user to set it up. Only after they say yes: \
 1. If there is no .gitignore here, write it from "Starter files" in the ticket-flow:clear-ticket skill. \
-2. git init, then git add the files by name (the notes, .gitignore and the code; never a data file or a file \
+2. git init, then git add the files by name (the notes in the top folder, .gitignore and the code; never a data file or a file \
 with logins), then git commit -m "Start local history". \
 Never push. If the commit fails because git does not know who the user is, tell them to do the "git name" step \
 in the work-assistant README. If they say no, carry on; you will ask again next session."""
@@ -76,7 +76,7 @@ ticket-flow:build-milestone skill says, in this order:
 1. tracking_log.md: under ## Last update add `{today} — {ids} ticked, <proof>, <review>`; put the next unticked \
 milestone under ## Now working on and the one after it under ## Next up.
 2. If this folder has .git: git add by name the reviewed files, requirements.md, tracking_log.md, PLAN.md, \
-review-notes.md if it is there and new charts in docs/diagrams/ (never every file at once), then git commit -m "{ids} — <what it delivers>". \
+review-notes.md if it is there and new charts in docs/diagrams/ and new .sql in queries/ (never every file at once), then git commit -m "{ids} — <what it delivers>". \
 Never push.
 3. Tell the user what's next, then STOP. One milestone per session: do not start the next one.
 A code milestone is ticked only after a ticket-flow:code-reviewer review passed, or every "must fix" is fixed, \
@@ -85,7 +85,7 @@ and "Open" in the milestone's block in review-notes.md both say none. \
 A milestone with a user check in its "Done when" is ticked only after the user said in chat, in their own words, what they saw, and it \
 matched. A "yes" to an answer you said first does not count. Output in the chat (from a `!` command, or pasted) is \
 shown, not checked: it does not count either. If either is missing, untick it and do that first.
-For the rest of this session only notes (.md files, charts in docs/diagrams/, not PLAN.md) can be written in this ticket folder."""
+For the rest of this session only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written in this ticket folder."""
 
 LOG_NOT_UPDATED = "{ids} ticked this session, but tracking_log.md is not updated yet: {todo}. Then tell the user what's next and stop."
 
@@ -146,13 +146,13 @@ a shell command. If the user asks for it anyway, say no once and name the next s
 STOP_IS_FINAL = """This stop is final: do not offer to "write it anyway", and do not write the file another way, \
 such as a shell command. If the user asks for it anyway, say no once and name the next step."""
 NOT_WRITTEN = "Not written: {file}. {why} {can} " + STOP_IS_FINAL + " Tell the user this in one plain sentence."
-NOTES_ONLY = "Until the creator's yes, only notes (.md files, charts in docs/diagrams/, not PLAN.md) can be written in this ticket folder."
-PLAN_ONLY = "Until the plan is approved, only notes (.md files, charts in docs/diagrams/) and PLAN.md can be written in this ticket folder."
+NOTES_ONLY = "Until the creator's yes, only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written in this ticket folder."
+PLAN_ONLY = "Until the plan is approved, only notes (.md files, charts in docs/diagrams/, .sql in queries/) and PLAN.md can be written in this ticket folder."
 MILESTONE_FIRST = ('Code needs an open milestone: to change code now, first add a milestone with the '
                    'ticket-flow:plan-milestones skill ("Changing the plan later").')
-CLOSED_NOTES = "Only notes (.md files, charts in docs/diagrams/, not PLAN.md) can be written in a closed ticket."
+CLOSED_NOTES = "Only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written in a closed ticket."
 LOCKED = "{ids} ticked in this session, and it is one milestone per session."
-LOCKED_CAN = """Only notes (.md files, charts in docs/diagrams/, not PLAN.md) can be written now: finish the closing steps, then tell the \
+LOCKED_CAN = """Only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written now: finish the closing steps, then tell the \
 user to start a new session (or `/clear`). If the tick was a mistake, untick it in requirements.md."""
 
 # Messages the user sent from the dashboard (dashboard_inbox.py). The text in quotes is always the user's own words.
@@ -309,7 +309,8 @@ def session_start(event, settings, now):
     if work is None:
         return "", for_user
     start_notepad(work, event, now)
-    said = [folder_context(work),                    # a dashboard message arrives even when PENDING
+    said = [ignore_lines(work),                      # first, so its commit comes before other work
+            folder_context(work),                    # a dashboard message arrives even when PENDING
             dashboard_messages(work, now, start=True, on_card=card_blocker(projects, work))]
     return "\n\n".join(part for part in said if part), for_user
 
@@ -347,6 +348,71 @@ def paused(work):
     except pn.SyncError:
         return True
     return pn.status_from(log["now"])[0] == "pending"
+
+
+# ---------- missing .gitignore lines (folder layout v2) ----------
+
+# Decided 2026-12-05: a hook adds these, not a written rule (a rule kept growing edge cases in review).
+# An older ticket's .gitignore is from before the folder layout, and drafts/ and meetings/ hold notes the gate
+# lets Claude write, so without these lines they could be committed. The hook only writes the file; Claude
+# commits it, and only on the main line (no hook runs git).
+LAYOUT_IGNORES = ("meetings/", "drafts/", "data/", "old/")
+IGNORE_HEADING = "# Meeting notes, drafts for people, exports: kept on this laptop only"
+MAIN_LINE = ("main", "master")
+
+IGNORES_ADDED = "Added {lines} to .gitignore (the ticket folder layout). Tell the user in one line."
+COMMIT_IGNORES = (' Then, before other work, commit only that file: git add .gitignore, then '
+                  'git commit -m "Keep meetings, drafts and data out of git" -- .gitignore. Never push.')
+NO_COMMIT_IGNORES = " This folder is on {branch}, not the main line: do not commit it, and tell the user so."
+IGNORES_FAILED = ("Couldn't add {lines} to .gitignore ({why}). Tell the user in one line: close .gitignore in other "
+                  "programs, or save it as UTF-8; the hook tries again next session.")
+
+
+def ignore_lines(work):
+    """Add the folder layout lines an older .gitignore lacks, once. Returns what to tell Claude, or "".
+
+    Only an open ticket that has a .gitignore: a missing one comes whole from clear-ticket or the local git offer.
+    """
+    file = work / ".gitignore"
+    if not file.is_file() or is_closed(pn.requirements_text(work)):
+        return ""
+    try:
+        text = file.read_bytes().decode("utf-8")
+        have = {line.strip().strip("/") for line in text.splitlines()}
+        missing = [line for line in LAYOUT_IGNORES if line.strip("/") not in have]
+        if not missing:
+            return ""
+        newline = "\r\n" if "\r\n" in text else "\n"
+        gap = "" if not text or text.endswith("\n") else newline      # finish a last line that has no line break
+        blank = newline if text else ""                               # one empty line before the new block
+        append_text(file, gap + blank + newline.join([IGNORE_HEADING, *missing]) + newline)
+    except OSError:
+        return IGNORES_FAILED.format(lines=", ".join(LAYOUT_IGNORES), why="it is open in another program or locked")
+    except UnicodeDecodeError:
+        return IGNORES_FAILED.format(lines=", ".join(LAYOUT_IGNORES), why="it is not saved as UTF-8")
+    said = IGNORES_ADDED.format(lines=", ".join(missing))
+    if not (work / ".git").exists():
+        return said
+    branch = current_branch(work)
+    if branch in MAIN_LINE:
+        return said + COMMIT_IGNORES
+    return said + NO_COMMIT_IGNORES.format(branch=f"branch {branch}" if branch else "no branch (a detached HEAD)")
+
+
+def append_text(file, text):
+    """Add text at the end of a file, as it is (newline="" keeps Windows line endings from doubling)."""
+    with open(file, "a", encoding="utf-8", newline="") as out:
+        out.write(text)
+
+
+def current_branch(work):
+    """The branch name from .git/HEAD ("ref: refs/heads/main"), or "" for a detached HEAD or an unreadable file."""
+    try:
+        head = (work / ".git" / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    prefix = "ref: refs/heads/"
+    return head[len(prefix):] if head.startswith(prefix) else ""
 
 
 # ---------- milestone guard: the notepad ----------
@@ -653,19 +719,22 @@ def ticket_file(work_jira, file_path, pure=PurePath):
 
 
 def is_note(inside):
-    """What Claude can always write in a ticket folder: any .md file except PLAN.md, .gitignore, and a chart.
+    """What Claude can always write in a ticket folder: any .md file except PLAN.md, .gitignore, a chart, a query.
 
     A chart = an .html file directly in docs/diagrams/, where the flowchart skill saves it (decided 2026-12-05:
-    a chart is a note in picture form). Only that exact place counts, so the gap in the gate stays small.
+    a chart is a note in picture form). A query = a .sql file directly in queries/: a look-up the engineer runs
+    by hand in the database (decided 2026-12-05, folder layout v2). SQL the script itself runs goes in script/
+    and stays gated. Only those exact places count, so the gap in the gate stays small.
     """
     name = inside.name.casefold()
     if name == ".gitignore" or (name.endswith(".md") and name != PLAN):
         return True
     folders = [part.casefold() for part in inside.parts[:-1]]
-    return folders == list(CHARTS) and name.endswith(".html")
+    return (folders == list(CHARTS) and name.endswith(".html")) or (folders == [QUERIES] and name.endswith(".sql"))
 
 
 CHARTS = ("docs", "diagrams")     # the chart folder inside a ticket folder (flowchart skill)
+QUERIES = "queries"               # the look-up query folder inside a ticket folder
 
 
 def ticket_state(work):

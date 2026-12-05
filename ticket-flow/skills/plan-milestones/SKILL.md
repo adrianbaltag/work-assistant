@@ -18,8 +18,8 @@ Python developer would do anyway.
 - Talk in plain, simple words. Ask ONE question per message, then wait, unless a step says
   ONE message.
 - Only plan. No code and no tests in this session. Building starts in a new session (or `/clear`).
-  A hook holds this line: until the plan is approved, only notes (`.md` files, charts in `docs/diagrams/`) and `PLAN.md`
-  can be written in the ticket folder.
+  A hook holds this line: until the plan is approved, only notes (`.md` files, charts in `docs/diagrams/`, look-up `.sql`
+  in `queries/`) and `PLAN.md` can be written in the ticket folder.
 - Plan version 1 only: what is inside the fence in `requirements.md`. "Later" is not planned.
 - Never fill a gap with a guess. A gap is a question for the engineer or a senior colleague.
 - The plan never changes what the creator agreed to. If it has to, the creator must say yes
@@ -78,6 +78,14 @@ behind, or moved, without the engineer.
    run, what is read-only. Use a line from it where `requirements.md` is silent. No such
    file: carry on and do not mention it.
 4. The ticket's `CLAUDE.md`. Its rules apply to the plan.
+
+New code and its tests go in `script/` (the folder layout: `ticket-flow:clear-ticket`, "Folder
+layout"). The first milestone with code also writes `script/pytest.ini` (`[pytest]`,
+`pythonpath = .`, `testpaths = tests`), so the tests run from `script/`. A ticket whose
+`CLAUDE.md` has a `Layout: old` line keeps its code in the top folder: no `script/` there.
+
+**Code in the top folder** (an old ticket): offer a Tidy milestone once. Read `TIDY.md`, next
+to this file.
 
 ## Step 2: close what is still open
 
@@ -175,7 +183,7 @@ line for each test or function.
 ```markdown
 ### M2 — build the late orders report
 
-Files: `late_orders.py`, `tests/test_late_orders.py`
+Files: `script/late_orders.py`, `script/tests/test_late_orders.py`
 
 1. Test `test_reads_export`: a sample file with 3 rows gives 3 dicts with keys order, due, shipped.
 2. Run the tests: it fails, the function is missing.
@@ -260,6 +268,7 @@ Plans meet reality. When a build session shows that the plan is wrong:
 | A milestone truly does not fit one session | Split it: M3 becomes M3a and M3b. |
 | A step in `PLAN.md` was wrong | Fix the step. |
 | A milestone is missing | Add it with the next free number. |
+| Code sits in the top folder (an old ticket) | Offer the Tidy milestone once: read `TIDY.md`, next to this file. |
 | The job turned out risky: it would change a live system, and `requirements.md` has no `RISKY:` line | Say so. The engineer decides if the job goes on as risky work, never you. If it does: put `RISKY: <what it changes>` at the top of `requirements.md` (the one line a plan change adds above `## Milestones`), and add what "Risky work" in Step 4 asks for. The dry run comes before any change. |
 | The creator wants something new | That is not a plan change. It goes to `ticket-flow:clear-ticket`: the creator confirms the new contract, or it waits under "Later". |
 

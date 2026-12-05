@@ -14,7 +14,7 @@ One milestone, one session: test first, code, proof, an independent review, the 
   session. Why: a fresh session reads the plan again instead of trusting its memory, each
   review covers one small piece, and the dashboard card stays true.
   A hook holds this line: code can be written only with an approved plan and an open
-  milestone, and after the tick only notes (`.md` files, charts in `docs/diagrams/`) can be written in this session.
+  milestone; after the tick only notes (`.md`, charts in `docs/diagrams/`, `.sql` in `queries/`) in this session.
 - **No code without a failing test first.**
 - **No "done" and no tick without fresh proof.** If you did not run the check in this message,
   you cannot say it passes.
@@ -388,7 +388,7 @@ In this order:
 4. If the folder has `.git`, commit only what was looked at:
    - Delete `.claude/review.diff`.
    - Add by name the files that were in a review, and `requirements.md`, `tracking_log.md`
-     and `PLAN.md`. Also `review-notes.md` if it is there, new charts in `docs/diagrams/`, and
+     and `PLAN.md`. Also `review-notes.md` if there, new charts in `docs/diagrams/`, new `.sql` in `queries/`, and
      `CLAUDE.md` if you changed it: `git add <file> ...`. Never add everything at once. A new test file made for a
      small "good to know" fix (Step 5) goes in too.
    - Run `git status`. Any other new or changed file was not reviewed, so do not add it. Tell
@@ -411,7 +411,7 @@ ticked, Part 1 and Part 2 below), or when the engineer tells you the ticket is d
 engineer can close it at any stage: before the creator's yes, before a plan, or with
 milestones still open (a dropped ticket). Then go straight to "Close the ticket" below.
 
-**Part 1: show the creator.** Write a message for the engineer to paste. Short and plain:
+**Part 1: show the creator.** Write a message in `drafts/` for the engineer to paste. Short and plain:
 
 - the real issue, in one line, as the creator confirmed it
 - what version 1 does now, following the Then lines of the contract

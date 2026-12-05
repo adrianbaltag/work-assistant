@@ -365,10 +365,11 @@ With this set up, the dashboard follows that work by itself:
 | When | What happens | Tokens? |
 |---|---|---|
 | You click **+ New project** with the box **Work project** ticked | The app makes the card and `work_jira\<ID>\`, with your Jira description and "Created by" in `ticket.md`. If that folder already exists, the app leaves it as it was and tells you for 5 seconds that the description was not saved. | none |
-| You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `ticket.md`, makes the starter files (`CLAUDE.md`, `tracking_log.md`, `.gitignore`) and gets the ticket clear with you. | Claude's normal work |
+| You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `ticket.md`, makes the starter files (`CLAUDE.md`, `tracking_log.md`, `.gitignore`) and folders, and gets the ticket clear with you. | Claude's normal work |
 | You start Claude in a set-up project that is not PENDING | A hook reads `requirements.md` and names the next step: **clear-ticket** (no creator's yes yet), **plan-milestones** (yes, but no approved plan), **build-milestone** (an open milestone; or all ticked: close the ticket). A ticket from before the plugin (no `Status` line): Claude asks you everything once, in one message: did the creator confirm it, was there a "but", who is the creator, and do you approve the milestones? | a few |
 | Claude is about to write a file inside a project folder | A hook (the gate) checks where the ticket stands, and stops code that comes too early. See [The gate](#the-gate-no-code-before-the-yes) below. | none, unless a write is stopped |
 | You start Claude in a set-up project (it has `tracking_log.md`) that is not PENDING and has no `.git` folder | Before anything else, a hook tells Claude to offer you local git (see "Local git in each ticket folder" below). Yes = Claude writes the `.gitignore` if there is none and makes the first commit. No = it asks again next session. | a few |
+| You start Claude in an open ticket whose `.gitignore` is from before the folder layout | A hook adds the missing lines (`meetings/`, `drafts/`, `data/`, `old/`), once. On `main` or `master` Claude commits `.gitignore` by name; on another branch it only tells you. | a few |
 | A folder in `work_jira` has no card (an older folder, or one you made by hand) | The next time Claude Code starts, a hook makes a card, named after the folder. If the folder has a `tracking_log.md`, the card is filled from it at once; if not, it fills in once Claude works in that folder. Type a better name on the card any time: the sync never changes it. | none |
 | The folder has a `tracking_log.md` but still no card (rare: the start-up hook could not make it) | After Claude's reply, a hook asks Claude to run one `project_note.py create` command. | a few |
 | Claude updates `tracking_log.md` | After Claude's reply, a hook copies it to the card. The same copy also runs when Claude Code starts and every 30 seconds while the dashboard is open, so a session you ended with Esc, or a line you typed in the log by hand, still reaches the card. What is copied: *Next up* → `next:`, *Last update* → a History line, *Now working on* starting with `PENDING (who, date): reason` → status pending + `blocked_by:`. If `requirements.md` has milestones, they win: first unticked → `working_on:` (e.g. `M8 of 12 · hourly job runs`), the one after it → `next:` (e.g. `M9 · email the report`; short name = text before "· Done when"). Last milestone or all done: `next:` from *Next up*. No milestones: `working_on:` = *Now working on* (when PENDING, only the text after the reason). The dashboard re-reads the cards every 30 seconds, fits the window width, and cuts long text with "…" (hover for all). | none |
@@ -407,7 +408,22 @@ that from `requirements.md`:
 | Every milestone is ticked | notes and `PLAN.md` (new code needs a new milestone first) |
 | The ticket is closed | notes only (a fault: say `reopen: <what broke>`; a new wish is a new ticket, with its own folder) |
 
-A note is any `.md` file except `PLAN.md`, `.gitignore`, and a chart: an `.html` file directly in `docs/diagrams/`, where the flowchart skill saves it.
+A note is any `.md` file except `PLAN.md`, `.gitignore`, a chart (an `.html` file directly in `docs/diagrams/`, where the flowchart skill saves it), and a look-up query (a `.sql` file directly in `queries/`, that you run by hand in the database).
+
+Folders in a ticket (the clear-ticket skill makes them in a new ticket):
+
+| Folder | What goes in it | In git |
+|---|---|---|
+| `script/` | the code, its tests, and SQL the script itself runs | yes |
+| `queries/` | look-up `.sql` you run by hand (the script never reads it) | yes |
+| `docs/diagrams/` | charts | yes |
+| `meetings/` | your meeting notes | no |
+| `drafts/` | messages Claude writes for you to send (questions for the creator or a colleague) | no |
+| `data/` | exports and samples you put there | no |
+
+An older ticket with code in its top folder: Claude offers once to tidy it, as a milestone of its
+own (a quick test before and after the move shows nothing broke). Say no and it keeps the old
+layout and never asks again.
 When the gate stops a write, Claude gets a plain message
 that names the next step (which skill), and tells you.
 

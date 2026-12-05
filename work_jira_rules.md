@@ -3,7 +3,7 @@
 Put the block below in `work_jira\CLAUDE.md`, in place of the older "Milestones" block.
 It has two parts: "Milestones" and "Dashboard messages". If you pasted an older copy
 (no "Dashboard messages" part, no "A stop by the gate is final" line, no "reopen" line,
-or no docs/diagrams/ charts in the gate line), paste this one over it.
+or no `queries/` in the gate line), paste this one over it.
 The ticket-flow hooks (README, "Sync with work_jira") check part of it.
 
 ```markdown
@@ -11,14 +11,23 @@ The ticket-flow hooks (README, "Sync with work_jira") check part of it.
 - A ticket goes through the ticket-flow skills, in this order:
   clear-ticket (until the creator's yes), plan-milestones (until you
   approve the plan), build-milestone (one milestone per session).
-- The gate: in a ticket folder only notes (.md files, and .html charts
-  directly in docs/diagrams/) can be written before the creator's yes;
+- The gate: in a ticket folder only notes (.md files, .html charts
+  directly in docs/diagrams/, look-up `.sql` directly in `queries/`)
+  can be written before the creator's yes;
   then also PLAN.md; code only with an approved plan and an open
   milestone; after a tick, notes only until a new session (or `/clear`).
   A stop by the gate is final. Never offer a way round it ("write it
   anyway"), and never write the file another way, such as a shell
   command. If the user asks for it anyway, say no once and name the
   next step.
+- Ticket folders: code and its tests in script/, run there with
+  `cd script`, then `python -m pytest` (not in a ticket whose
+  CLAUDE.md says `Layout: old`), look-up SQL in
+  queries/, meeting notes in meetings/, messages you write for people
+  in drafts/, exports in data/ (ticket-flow:clear-ticket, "Folder
+  layout"). Code in an old ticket's top folder, no `Layout:` line in
+  its CLAUDE.md, and no Tidy milestone yet: offer the Tidy milestone
+  once (ticket-flow:plan-milestones, "Code in the top folder").
 - Milestone line: `- [ ] M1 — <what it delivers> · Done when: <proof>`.
   Proof = named pytest tests that pass (code milestone),
   `user check — <what the user looks at>` (review, Spyder, prod), or
@@ -51,8 +60,8 @@ The ticket-flow hooks (README, "Sync with work_jira") check part of it.
      `YYYY-MM-DD — M<n> ticked, <proof>, <review>`; put the next unticked
      milestone under ## Now working on and the one after it under ## Next up
   4. if the folder has .git: `git add` the reviewed files and the md
-     files by name (review-notes.md if it is there), and new charts in
-     docs/diagrams/, then
+     files by name (review-notes.md if it is there), new charts in
+     docs/diagrams/ and new .sql in queries/, then
      `git commit -m "M<n> — <what it delivers>"`. Never push.
   5. tell the user what's next, then STOP.
 

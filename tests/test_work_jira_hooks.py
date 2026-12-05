@@ -630,3 +630,132 @@ def test_session_start_never_offers_git_in_a_folder_still_being_set_up(tmp_path)
     old = work_project(tmp_path, "DEMO-2", log=None, files=["notes.md"])
     for work in (new, old):
         assert "git init" not in begin(settings, work)[0]
+
+
+# ---------- missing .gitignore lines (folder layout v2, decided 2026-12-05: a hook, not a written rule) ----------
+
+OLD_IGNORE = "# Python caches\n__pycache__/\n*.csv\n"
+NEW_LINES = ["meetings/", "drafts/", "data/", "old/"]
+
+
+def on_branch(work, branch):
+    (work / ".git").mkdir(exist_ok=True)
+    (work / ".git" / "HEAD").write_text(f"ref: refs/heads/{branch}\n", encoding="utf-8")
+
+
+def old_ignore(work, text=OLD_IGNORE, newline="\n"):
+    with open(work / ".gitignore", "w", encoding="utf-8", newline="") as file:
+        file.write(text.replace("\n", newline))
+
+
+def test_an_old_gitignore_gets_the_missing_lines_and_claude_commits_it_on_the_main_line(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work)
+    context, _ = begin(settings, work)
+    text = (work / ".gitignore").read_text(encoding="utf-8")
+    assert text.startswith(OLD_IGNORE)                                    # the old lines stay
+    assert all(line in text.splitlines() for line in NEW_LINES)
+    assert "git add .gitignore" in context and "git commit" in context and "Never push" in context
+    assert '-- .gitignore' in context                                     # review 2026-12-05: never what is already staged
+
+
+def test_master_is_the_main_line_too(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "master")
+    old_ignore(work)
+    assert "git commit" in begin(settings, work)[0]
+
+
+def test_the_lines_are_added_once(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work)
+    begin(settings, work)
+    after_first = (work / ".gitignore").read_text(encoding="utf-8")
+    context, _ = begin(settings, work, session="second-session")
+    assert (work / ".gitignore").read_text(encoding="utf-8") == after_first
+    assert ".gitignore" not in context
+
+
+def test_only_the_missing_lines_are_added_in_any_spelling_git_reads_the_same(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work, OLD_IGNORE + "meetings\n/drafts/\n/data\n")
+    begin(settings, work)
+    added = (work / ".gitignore").read_text(encoding="utf-8")[len(OLD_IGNORE) + len("meetings\n/drafts/\n/data\n"):]
+    assert "old/" in added.splitlines()
+    assert not any(line in added.splitlines() for line in ("meetings/", "drafts/", "data/"))
+
+
+def test_on_another_branch_the_lines_are_added_but_not_committed(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "fix/report")
+    old_ignore(work)
+    context, _ = begin(settings, work)
+    assert "drafts/" in (work / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "fix/report" in context and "do not commit" in context and "git commit" not in context
+
+
+def test_a_detached_head_is_not_the_main_line(tmp_path):
+    settings, work = ticket(tmp_path)
+    (work / ".git" / "HEAD").write_text("3f2a9c1d0b8e7f6a5c4b3a2918d7e6f5a4b3c2d1\n", encoding="utf-8")
+    old_ignore(work)
+    context, _ = begin(settings, work)
+    assert "do not commit" in context and "git commit" not in context
+
+
+def test_without_git_the_lines_are_added_and_nothing_is_committed(tmp_path):
+    settings, work = ticket(tmp_path, git=False)
+    old_ignore(work)
+    context, _ = begin(settings, work)
+    assert "drafts/" in (work / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "git add .gitignore" not in context
+
+
+def test_no_gitignore_means_nothing_is_written(tmp_path):
+    """The starter file comes from clear-ticket (or the local git offer), with every line in it."""
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    begin(settings, work)
+    assert not (work / ".gitignore").exists()
+
+
+def test_a_closed_ticket_is_left_as_it_is(tmp_path):
+    settings, work = ticket(tmp_path, reqs=REQS + "\n## Closed (2026-11-20): done\n")
+    on_branch(work, "main")
+    old_ignore(work)
+    context, _ = begin(settings, work)
+    assert (work / ".gitignore").read_text(encoding="utf-8") == OLD_IGNORE
+    assert "git add .gitignore" not in context
+
+
+def test_windows_line_endings_stay_windows_line_endings(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work, newline="\r\n")
+    begin(settings, work)
+    raw = (work / ".gitignore").read_bytes()
+    assert b"drafts/\r\n" in raw and b"\n" not in raw.replace(b"\r\n", b"")
+
+
+def test_a_gitignore_that_cannot_be_changed_is_said_in_plain_words(tmp_path, monkeypatch):
+    """Decided 2026-12-05 (2B): the user hears it and what to do. Never a crash at session start."""
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work)
+    def locked(*args, **kwargs):
+        raise PermissionError("locked")
+    monkeypatch.setattr(hooks, "append_text", locked)
+    context, _ = begin(settings, work)
+    assert (work / ".gitignore").read_text(encoding="utf-8") == OLD_IGNORE
+    assert "git add .gitignore" not in context
+    assert "Couldn't add" in context and "close .gitignore" in context and "UTF-8" in context and "next session" in context
+
+
+def test_a_gitignore_in_another_code_page_is_said_too(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    (work / ".gitignore").write_bytes("# r\xe9sum\xe9s\n*.csv\n".encode("cp1252"))
+    context, _ = begin(settings, work)
+    assert "Couldn't add" in context and "UTF-8" in context

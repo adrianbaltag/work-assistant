@@ -234,8 +234,9 @@ def test_every_skill_and_agent_the_hooks_name_is_in_the_plugin():
     have = set(SKILLS) | {f.stem for f in (PLUGIN / "agents").glob("*.md")}
 
     assert named == have                             # all four are named, and nothing that does not exist
-    for old in ("clear-requirements", "grill-me", "writing-plans", "/code-review low", "/close-out", "git add ."):
+    for old in ("clear-requirements", "grill-me", "writing-plans", "/code-review low", "/close-out"):
         assert old not in source
+    assert not re.search(r"git add \.(?!\w)", source)   # "add everything"; `git add .gitignore` names one file
 
 
 def fenced(text, holds):
@@ -1003,3 +1004,127 @@ def test_the_approval_of_an_old_plan_is_committed_by_name():
     assert "`git add requirements.md`" in row and "git commit" in row and "Never push" in row
     assert "Step 7, item 3" in row                               # the same way the plan commit does it
     assert row.index("add the `Plan approved by` line") < row.index("git commit") < row.index("starts in a new session")
+
+
+# ---------- folder layout v2 (decided 2026-12-05) ----------
+
+RULE_BLOCK = PLUGIN.parent / "work_jira_rules.md"
+NEW_IGNORES = ["meetings/", "drafts/", "data/", "old/"]
+FOLDERS = ["`script/`", "`queries/`", "`meetings/`", "`drafts/`", "`data/`"]
+
+
+def tidy_text():
+    return (PLUGIN / "skills" / "plan-milestones" / "TIDY.md").read_text(encoding="utf-8")
+
+
+def starter_gitignore():
+    starter = between(skill_text("clear-ticket"), "\n## Starter files", "\n## Folder layout")   # its examples hold ## lines
+    return re.search(r"`\.gitignore`:\s*```text\n(.*?)```", starter, flags=re.S).group(1)
+
+
+def test_the_starter_gitignore_keeps_meetings_drafts_data_and_old_out_of_git():
+    lines = starter_gitignore().splitlines()
+    for ignored in NEW_IGNORES:
+        assert ignored in lines
+
+
+def test_a_new_ticket_gets_the_five_folders():
+    step_0 = one_line(section(skill_text("clear-ticket"), "Step 0"))
+    for folder in FOLDERS:
+        assert folder in step_0
+
+
+def test_messages_for_people_are_saved_in_drafts():
+    assert "in `drafts/`" in one_line(between(skill_text("clear-ticket"), "\n## Step 5", "\n## Step 6"))
+    assert "message in `drafts/`" in one_line(skill_text("build-milestone"))
+
+
+def test_both_pointers_in_plan_milestones_find_the_tidy_steps():
+    """TIDY.md is a side file: only a pointer brings Claude there (plan-milestones Step 1, and a plan change)."""
+    assert "# Tidy an old ticket" in tidy_text()
+    step_1 = one_line(section(skill_text("plan-milestones"), "Step 1"))
+    assert "**Code in the top folder**" in step_1 and "`TIDY.md`" in step_1
+    row = table_row(section(skill_text("plan-milestones"), "Changing the plan later"), "Code sits in the top folder")
+    assert "`TIDY.md`" in row
+
+
+def test_the_rule_block_points_at_the_tidy_heading_plan_milestones_really_has():
+    """The rule block loads in every session, so it is what notices an old ticket that is already building."""
+    block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
+    assert '(ticket-flow:plan-milestones, "Code in the top folder")' in block
+    assert "**Code in the top folder**" in skill_text("plan-milestones")
+
+
+def test_the_reviewer_checks_the_folder_layout():
+    check = line_starting(reviewer_text(), "- Folder layout:")
+    assert "`script/`" in check and "`queries/`" in check and "`Layout: old`" in check
+
+
+def test_tidy_renumbers_an_open_milestone_in_every_file_that_names_it():
+    """Review finding 2026-12-05: build-milestone finds a milestone's steps in PLAN.md by its ID."""
+    step_5 = one_line(between(tidy_text(), "\n5. ", "\n6. "))       # item() stops at a nested bullet
+    for file in ("`requirements.md`", "`PLAN.md`", "`tracking_log.md`", "`review-notes.md`"):
+        assert file in step_5
+
+
+def test_tidy_says_where_it_goes_when_no_milestone_is_open():
+    """Review finding 2026-12-05: a first plan has no open milestone, and neither has a ticket whose milestones are all ticked."""
+    step_5 = one_line(between(tidy_text(), "\n5. ", "\n6. "))       # item() stops at a nested bullet
+    assert "M1 of the new plan" in step_5
+    assert "next free number" in step_5
+
+
+def test_older_ignore_lines_come_from_the_hook_not_from_a_written_rule():
+    """Decided 2026-12-05 (hook + B): a written rule kept growing edge cases. An old CLAUDE.md is left alone."""
+    assert "Missing folder lines" not in RULE_BLOCK.read_text(encoding="utf-8")
+    assert "session-start hook" in one_line(section(skill_text("clear-ticket"), "Step 0"))
+    assert "only time an existing starter file changes" not in one_line(tidy_text())
+
+
+def test_a_new_local_git_adds_only_the_notes_in_the_top_folder():
+    """Else meeting notes in meetings/ (notes to the gate) are committed in a ticket with an old .gitignore."""
+    assert "the notes in the top folder" in hooks.NO_GIT
+
+
+def test_a_ticket_that_said_no_to_tidy_keeps_its_code_in_the_top_folder():
+    """Review finding 2026-12-05: the rule block and plan-milestones say script/, so both name the exception."""
+    block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
+    assert "`Layout: old`" in block[block.index("- Ticket folders:"):block.index("- Milestone line:")]
+    new_code = one_line(between(skill_text("plan-milestones"), "New code and its tests go in", "**Code in the top folder**"))
+    assert "`Layout: old`" in new_code
+
+
+def test_a_yes_to_tidy_is_not_offered_again():
+    """Review finding 2026-12-05: a no leaves a Layout: old line, a yes leaves the Tidy milestone line."""
+    offer = one_line(between(tidy_text(), "## Offer it once", "One message"))
+    assert "no Tidy milestone" in offer
+    block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
+    assert "no Tidy milestone yet" in block[block.index("- Ticket folders:"):block.index("- Milestone line:")]
+
+
+def test_a_no_to_tidy_is_committed_on_the_main_line_only():
+    """Review finding 2026-12-05: else the next build stops on CLAUDE.md as a leftover change."""
+    no = one_line(between(tidy_text(), "- **No:**", "- **Yes:**"))
+    assert "`git add CLAUDE.md`" in no and "git commit" in no and "Never push" in no
+    assert "`main` or `master`" in no and "On another branch: do not commit" in no
+
+
+def test_the_folder_list_lives_in_the_rule_block_not_in_a_tickets_claude_md():
+    """Decided 2026-12-05 (1B): one place for every ticket, and no CLAUDE.md can clash with `Layout: old`."""
+    starter = fenced(skill_text("clear-ticket"), "# <TICKET-KEY>\n\n- What was agreed")
+    assert "script/" not in starter
+    block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
+    folders = block[block.index("- Ticket folders:"):block.index("- Milestone line:")]
+    assert "`cd script`" in folders and "python -m pytest" in folders and "`Layout: old`" in folders
+
+
+def test_a_no_to_tidy_commits_only_claude_md():
+    """Review finding 2026-12-05: a plain git commit also takes what an earlier session staged."""
+    no = one_line(between(tidy_text(), "- **No:**", "- **Yes:**"))
+    assert '-- CLAUDE.md' in no
+
+
+def test_tidy_writes_the_starter_gitignore_when_there_is_none():
+    """Review finding 2026-12-05: else old/ is not kept out of git (the hook only adds to a .gitignore that exists)."""
+    step_6 = one_line(between(tidy_text(), "\n6. ", "\n7. "))
+    assert "`.gitignore`" in step_6 and "none" in step_6
