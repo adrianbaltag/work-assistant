@@ -42,6 +42,9 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - Logins only from environment variables, never from a file.
 - Claude calls: basic Messages API only (the work gateway may not support betas or strict tools).
 - Slack: one app per person (Socket Mode spreads events across every connected copy of an app).
+- Ticket-flow behaviour that is mechanical (edit a file, check a branch or a path) goes in a hook with unit
+  tests; skill text is only for judgment.
+  <!-- Retro 2026-12-05: .gitignore lines as skill text took 4 review rounds of edge cases; a hook ended it. -->
 
 <!-- handoffs/ (gitignored) holds session handoffs and probe logs with real IDs: never commit it. -->
 <!-- The Stop hook in .claude/settings.local.json is Mac-only, so it lives in a gitignored file. -->

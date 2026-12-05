@@ -97,6 +97,10 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
 
 - **`python` on a work Mac.** The plugin's hooks start with the plain command `python` (tested on
   Windows and on one Mac). A Mac that only has `python3` cannot start them. Not tried on a work Mac yet.
+- **Some commits may take files staged earlier.** `git add X` then a plain `git commit` also commits
+  what an earlier session staged (e.g. plan-milestones "Plan changed"). Found in review 2026-12-05;
+  the new commits already use `git commit -m "..." -- <files>`. Fix: a test that every `git commit` in
+  the plugin text except the tick names its files after `--`, then fix what it finds.
 - **The gate only sees Claude's file tools.** A file written by a shell command is not stopped; the
   review's git diff is the backstop. Code kept outside the ticket folder is not checked at all.
 - **The gate is a guard rail, not a lock.** Claude can write the `Status` and `Plan approved by` lines

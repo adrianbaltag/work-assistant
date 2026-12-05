@@ -95,10 +95,20 @@ def test_the_reviewer_can_only_read():
 # ---------- review findings, 2026-11-15: each test below failed before its fix ----------
 
 def section(text, heading):
-    """The text of one `## ` section of a skill, from its heading to the next `## ` heading."""
+    """The text of one `## ` section of a skill, from its heading to the next `## ` heading.
+
+    A `## ` line inside a ``` example block (a requirements.md or tracking_log.md example) does not end it.
+    """
     start = text.index("\n## " + heading)
-    end = text.find("\n## ", start + 1)
-    return text[start:end if end != -1 else len(text)]
+    line_start = text.index("\n", start + 1) + 1        # the line after the heading
+    fenced = False
+    for line in text[line_start:].splitlines(keepends=True):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif line.startswith("## ") and not fenced:
+            return text[start:line_start - 1]
+        line_start += len(line)
+    return text[start:]
 
 
 def table_row(text, starts_with):
@@ -612,10 +622,21 @@ def test_the_engineer_is_asked_again_after_every_extra_round():
 # (This replaced a `Staged since the last review` line in the block, and three tests that held it in place.)
 
 def item(text, starts_with):
-    """One bullet or numbered item of a skill, with the lines it wraps onto."""
+    """One bullet or numbered item of a skill, with the lines it wraps onto and the bullets nested under it.
+
+    It ends at an empty line, or at the next bullet or numbered item that is not indented deeper than it.
+    """
     start = text.index("\n" + starts_with) + 1
-    end = re.search(r"\n(?=\s*- |\s*\d+\. |\n)", text[start:])
-    return text[start:start + end.start()] if end else text[start:]
+    indent = len(starts_with) - len(starts_with.lstrip())
+    lines = text[start:].split("\n")
+    kept = [lines[0]]
+    for line in lines[1:]:
+        if not line.strip():
+            break
+        if len(line) - len(line.lstrip()) <= indent and re.match(r"\s*(- |\d+\. )", line):
+            break
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def test_every_finding_is_saved_the_moment_a_review_comes_back():
@@ -1018,7 +1039,7 @@ def tidy_text():
 
 
 def starter_gitignore():
-    starter = between(skill_text("clear-ticket"), "\n## Starter files", "\n## Folder layout")   # its examples hold ## lines
+    starter = section(skill_text("clear-ticket"), "Starter files")
     return re.search(r"`\.gitignore`:\s*```text\n(.*?)```", starter, flags=re.S).group(1)
 
 
@@ -1035,7 +1056,7 @@ def test_a_new_ticket_gets_the_five_folders():
 
 
 def test_messages_for_people_are_saved_in_drafts():
-    assert "in `drafts/`" in one_line(between(skill_text("clear-ticket"), "\n## Step 5", "\n## Step 6"))
+    assert "in `drafts/`" in one_line(section(skill_text("clear-ticket"), "Step 5"))
     assert "message in `drafts/`" in one_line(skill_text("build-milestone"))
 
 
@@ -1062,14 +1083,14 @@ def test_the_reviewer_checks_the_folder_layout():
 
 def test_tidy_renumbers_an_open_milestone_in_every_file_that_names_it():
     """Review finding 2026-12-05: build-milestone finds a milestone's steps in PLAN.md by its ID."""
-    step_5 = one_line(between(tidy_text(), "\n5. ", "\n6. "))       # item() stops at a nested bullet
+    step_5 = one_line(item(tidy_text(), "5. "))
     for file in ("`requirements.md`", "`PLAN.md`", "`tracking_log.md`", "`review-notes.md`"):
         assert file in step_5
 
 
 def test_tidy_says_where_it_goes_when_no_milestone_is_open():
     """Review finding 2026-12-05: a first plan has no open milestone, and neither has a ticket whose milestones are all ticked."""
-    step_5 = one_line(between(tidy_text(), "\n5. ", "\n6. "))       # item() stops at a nested bullet
+    step_5 = one_line(item(tidy_text(), "5. "))
     assert "M1 of the new plan" in step_5
     assert "next free number" in step_5
 
