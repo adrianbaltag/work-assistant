@@ -119,12 +119,23 @@ CASES = [
     ("Move to Completed button", (".btn.complete", "color"), [(".btn.complete", "background")]),
     ("Move to Completed button, hovered", (".btn.complete", "color"),
      [(".btn.complete:not([disabled]):hover", "background")]),
+    ("Yes, delete button", (".btn.danger.solid", "color"), [(".btn.danger.solid", "background")]),
+    ("Yes, delete button, hovered", (".btn.danger.solid", "color"),
+     [(".btn.danger.solid:not([disabled]):hover", "background")]),
 ]
+
+
+# Your choice (2026-12-04): words use your exact red and blue, even below 4.5:1. Such a case shows as
+# SKIPPED with its ratio, so it stays visible. Any other colour below 4.5:1 still fails.
+YOUR_TEXT_COLOURS = {"#B84D4D", "#7795B8"}
 
 
 @pytest.mark.parametrize("name, text, layers", CASES, ids=[c[0] for c in CASES])
 def test_small_text_is_easy_to_read(name, text, layers):
-    ratio = contrast(value(*text), behind(*layers))
+    colour = value(*text)
+    ratio = contrast(colour, behind(*layers))
+    if colour.upper() in YOUR_TEXT_COLOURS and ratio < AA:
+        pytest.skip(f"{name}: {ratio:.2f}:1, below {AA}:1 by your choice (2026-12-04)")
     assert ratio >= AA, f"{name}: {ratio:.2f}:1, needs {AA}:1"
 
 
@@ -168,3 +179,25 @@ def test_words_coloured_in_the_page_scripts_use_the_lighter_shades():
 
 def test_the_slack_tag_uses_the_same_purple_as_the_initials():
     assert RULES[".dd-tag"]["color"] == RULES[".av"]["color"] == "var(--slack-text)"
+
+
+@pytest.mark.parametrize("hovered, resting, prop", [
+    (".btn.danger.solid:not([disabled]):hover", ".btn.danger.solid", "background"),   # Yes, delete
+    (".tflag:hover", ".tflag.on", "color"),            # an empty To do flag under the mouse vs a flag that is on
+])
+def test_a_hover_looks_different(hovered, resting, prop):
+    assert value(hovered, prop) != value(resting, prop), f"{hovered} looks the same as {resting}"
+
+
+@pytest.mark.parametrize("selector", ['.nav[aria-current="page"]', ".btn.primary",
+                                      '.tiles button[aria-selected="true"]'])
+def test_a_chosen_or_main_thing_has_the_off_white_line(selector):
+    # Your pick (2026-12-04, A): the accent is near-black, so what is chosen also gets the off-white bottom line.
+    assert "var(--pop)" in RULES[selector].get("box-shadow", ""), f"{selector} has no off-white line"
+
+
+def test_a_hovered_todo_flag_stays_visible():
+    # Icons need 3:1. Under the mouse the row is hovered too, so the flag sits on the hovered row.
+    row = value(".trow:hover", "background")
+    flag = mix(value(".tflag:hover", "color"), row)
+    assert contrast(flag, row) >= 3, f"hovered flag {flag} on {row}: {contrast(flag, row):.2f}:1, needs 3:1"
