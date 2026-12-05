@@ -455,3 +455,18 @@ def test_the_rule_block_commits_new_charts_at_the_tick():
     text = flat("work_jira_rules.md")
     commit = text[text.index("if the folder has .git: `git add`"):text.index("Never push.")]
     assert "docs/diagrams/" in commit
+
+
+@pytest.mark.parametrize("message", ["NEW_FOLDER", "OLD_FOLDER", "TICKED", "NOTES_ONLY", "PLAN_ONLY", "CLOSED_NOTES",
+                                     "LOCKED_CAN"])
+def test_every_notes_only_message_names_the_charts(message):
+    """Retro 2026-12-05: pins the wording, so the old ".md files only" rule cannot come back in one message."""
+    assert "charts in docs/diagrams/" in getattr(hooks, message)
+
+
+def test_the_tick_commits_new_charts_in_the_hook_and_the_skill():
+    commit = hooks.TICKED[hooks.TICKED.index("git add"):hooks.TICKED.index("git commit")]
+    assert "new charts in docs/diagrams/" in commit
+    skill = flat("ticket-flow/skills/build-milestone/SKILL.md")
+    step = skill[skill.index("commit only what was looked at"):skill.index("Never add everything at once")]
+    assert "new charts in `docs/diagrams/`" in step
