@@ -201,3 +201,66 @@ def test_a_hovered_todo_flag_stays_visible():
     row = value(".trow:hover", "background")
     flag = mix(value(".tflag:hover", "color"), row)
     assert contrast(flag, row) >= 3, f"hovered flag {flag} on {row}: {contrast(flag, row):.2f}:1, needs 3:1"
+
+
+# Automatic checks (retro 2026-12-04): the hand list above missed "Yes, delete", so these find the rules themselves.
+def solid(selector, prop):
+    """The solid (6-digit) colour a rule gives prop, or None (no such prop, see-through, gradient, not a hex)."""
+    if prop not in RULES.get(selector, {}):
+        return None
+    try:
+        found = value(selector, prop)
+    except (AssertionError, KeyError):
+        return None
+    return found if len(found) == 7 else None
+
+
+def resting(selector):
+    """The rule a hover rule changes: '.btn:not([disabled]):hover' -> '.btn'."""
+    return re.sub(r"(:not\(\[disabled\]\))?:hover$", "", selector)
+
+
+def filled_text_cases():
+    """Every rule (and its hover) that paints solid text on a solid background, as (name, text colour, background)."""
+    cases = []
+    for selector in RULES:
+        base = resting(selector)
+        text_rule = selector if "color" in RULES[selector] else base
+        text, fill = solid(text_rule, "color"), solid(selector, "background")
+        if text and fill and RULES[selector]["background"].startswith("var("):
+            cases.append((selector, text, fill))
+    return cases
+
+
+@pytest.mark.parametrize("selector, text, fill", filled_text_cases(), ids=[c[0] for c in filled_text_cases()])
+def test_text_on_every_filled_background_is_easy_to_read(selector, text, fill):
+    ratio = contrast(text, fill)
+    if text.upper() in YOUR_TEXT_COLOURS and ratio < AA:
+        pytest.skip(f"{selector}: {ratio:.2f}:1, below {AA}:1 by your choice (2026-12-04)")
+    assert ratio >= AA, f"{selector}: {text} on {fill} is {ratio:.2f}:1, needs {AA}:1"
+
+
+VISIBLE = ("background", "color", "border-color", "box-shadow")
+SAME_ON_PURPOSE = {'.nav[aria-current="page"]:hover'}   # the page you are on does not change under the mouse
+
+
+def hover_rules():
+    return [s for s in RULES if s.endswith(":hover") and resting(s) in RULES and s not in SAME_ON_PURPOSE]
+
+
+@pytest.mark.parametrize("selector", hover_rules())
+def test_every_hover_changes_something_you_can_see(selector):
+    # Two tokens with the same value made two hovers do nothing (2026-12-04). A hover must change at least one
+    # of the colours it sets.
+    hover = RULES[selector]
+    looked = [p for p in VISIBLE if p in hover]
+    if not looked:
+        pytest.skip("this hover sets no colour (it changes something else)")
+    def seen(rule, prop):
+        own = RULES[rule]
+        text = own.get(prop, "")
+        for _ in range(5):
+            text = re.sub(r"var\((--[\w-]+)\)", lambda m: own.get(m.group(1), ROOT.get(m.group(1), m.group(0))), text)
+        return text.upper()
+    assert any(seen(selector, p) != seen(resting(selector), p) for p in looked), \
+        f"{selector} looks the same as {resting(selector)} for {looked}"

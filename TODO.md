@@ -52,6 +52,12 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
 
 ## Dashboard
 
+- **The automatic colour checks only see what one CSS rule sets by itself** (`tests/test_css_contrast.py`,
+  set aside 2026-12-04). Missed: text inherited from a wider rule (plain `.btn`, chosen tile), fills written
+  as a plain hex, see-through fills (stay in the hand list), a hover whose resting rule uses `border:`
+  shorthand or sets no background, hovers not at the end of the selector (`button.pend:hover .go`), and no
+  test that the finders return anything. Fix if needed: resolve colours through parent rules, mix tints over
+  the backgrounds they sit on, add a "finds known rules" test.
 - **A bad note's message sits in the "working on" column.** A note that is not UTF-8 shows as its own row
   and the fix-it text is carried in `working_on` (and in a `problem` field the page does not draw yet).
   Fix if needed: draw `problem` on the row and on the card in its own style.
