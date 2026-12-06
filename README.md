@@ -524,8 +524,8 @@ python --version
 
 It should print `Python 3.10` or newer.
 
-**3. Install the ticket-flow plugin.** One plugin holds the three skills, the code reviewer and the
-hooks. It is installed from the app folder you already have, so nothing is downloaded:
+**3. Install the ticket-flow plugin.** One plugin holds the five skills (three for tickets, plus flowcharts and
+page design), the code reviewer and the hooks. It is installed from the app folder you already have, so nothing is downloaded:
 
 ```powershell
 cd $HOME\Desktop\work-assistant
@@ -683,7 +683,7 @@ The skills are adapted from [obra/superpowers](https://github.com/obra/superpowe
 
 **Used the four older skills?** Before the plugin, this repo came with four skills (`writing-plans`,
 `test-driven-development`, `verification-before-completion`, `receiving-code-review`). They are no
-longer in the repo: the hooks don't name them, and the plugin's three skills cover the same ground.
+longer in the repo: the hooks don't name them, and the plugin's three ticket skills cover the same ground.
 If you copied them into `$HOME\.claude\skills`, you can take them out again.
 
 **Turn off the plugins you don't need.** The superpowers plugin pushes Claude to "check skills and

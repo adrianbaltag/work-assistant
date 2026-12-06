@@ -5,6 +5,8 @@ guard the few lines that must stay exact: the milestone lines the dashboard read
 writes and the next one looks for, and the reviewer staying read-only.
 """
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -1375,3 +1377,78 @@ def test_a_docs_agent_that_brings_no_note_is_handled_like_a_no():
     failed = docs[docs.index("No note comes back"):]
     assert "the docs could not be read" in failed and "as for a no" in failed
     assert "`(unchecked)`" in docs.split("**No.**")[1]
+
+
+# ---------- 0.2.3 (plan 2026-12-05): flowchart + ui-standards move into the plugin ----------
+# Copied whole from the engineer's own skills. These checks guard what had to change for a team plugin.
+
+MOVED = ["flowchart", "ui-standards"]
+
+
+def our_own_text(name):
+    """The files we wrote for a moved skill. The catalog in ui-standards (data/, references/) is third-party."""
+    folder = PLUGIN / "skills" / name
+    return "".join(path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.md")))
+
+
+def test_the_plugin_has_five_skills_each_named_after_its_folder():
+    folders = sorted(path.name for path in (PLUGIN / "skills").iterdir() if path.is_dir())
+    assert folders == sorted(SKILLS + MOVED)
+    for name in folders:
+        meta, _ = front_matter(skill_text(name))
+        assert meta["name"] == name
+
+
+def test_no_moved_file_names_one_person_or_one_persons_home_folder():
+    for path in (PLUGIN / "skills").rglob("*"):
+        if path.is_file() and path.suffix in (".md", ".css", ".html", ".py"):
+            text = path.read_text(encoding="utf-8")
+            for word in ("Adrian", "~/.claude", "%USERPROFILE%"):
+                assert word not in text, f"{word} in {path.relative_to(PLUGIN)}"
+
+
+@pytest.mark.parametrize("name", MOVED)
+def test_a_moved_skill_talks_about_the_engineer_not_me(name):
+    """Each colleague has the plugin: "me", "my", "his" would mean whoever wrote the skill."""
+    found = re.findall(r"\b(me|my|mine|his|he|him)\b", our_own_text(name), flags=re.I)
+    assert found == []
+
+
+def test_the_search_tool_runs_from_the_plugin_folder(tmp_path):
+    """Run from another folder, so it must find its data next to itself, not in the shell's folder."""
+    search = PLUGIN / "skills" / "ui-standards" / "scripts" / "search.py"
+    result = subprocess.run([sys.executable, str(search), "keyboard focus modal", "--domain", "ux", "-n", "1"],
+                            cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert "focus" in result.stdout.lower()
+
+
+def test_the_search_command_uses_the_skill_folder_on_both_systems():
+    text = one_line(section(skill_text("ui-standards"), "The search tool"))
+    assert 'python3 "${CLAUDE_SKILL_DIR}/scripts/search.py"' in text
+    assert 'python "${CLAUDE_SKILL_DIR}\\scripts\\search.py"' in text   # Windows: `python`, like the hooks
+    assert "py -3" not in text
+    assert "Base directory for this skill" in text                       # backup when the variable is not filled in
+
+
+@pytest.mark.parametrize("file_name", ["ui-standards/LICENSE-ui-ux-pro-max.txt", "flowchart/template.html",
+                                       "flowchart/drawio.md", "ui-standards/default-look.css",
+                                       "ui-standards/samples.md"])
+def test_the_files_the_moved_skills_open_came_along(file_name):
+    assert (PLUGIN / "skills" / file_name).is_file()
+
+
+def test_the_flowchart_names_the_ui_skill_by_its_plugin_name():
+    text = skill_text("flowchart")
+    assert "`ticket-flow:ui-standards`" in text
+    assert not re.search(r"(?<!:)`ui-standards`", text)
+
+
+def test_ui_standards_uses_dataviz_only_if_it_is_installed():
+    """Colleagues may not have the dataviz skill."""
+    line = next(line for line in skill_text("ui-standards").splitlines() if "dataviz" in line)
+    assert "if it's installed" in line
+
+
+def test_ui_standards_has_no_line_about_this_repo():
+    assert "Work Assistant" not in skill_text("ui-standards")

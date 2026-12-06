@@ -11,6 +11,8 @@ and `settings.ini` live there, not in the plugin.
 | `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. |
 | `plan-milestones` (skill) | Cuts the confirmed ticket into milestones, each with a proof. |
 | `build-milestone` (skill) | Builds one milestone per session: test, code, proof, review, tick. |
+| `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
+| `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock). |
 
@@ -117,5 +119,8 @@ you see one line when Claude starts, and the hooks do nothing: they never stop C
 
 ## Credit
 
-The skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
-(`LICENSE-superpowers.txt`).
+The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
+(`LICENSE-superpowers.txt`). The `ui-standards` catalog and search tool come from
+[ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
+(`skills/ui-standards/LICENSE-ui-ux-pro-max.txt`). `flowchart`'s draw.io part is based on
+[jgraph/drawio-mcp](https://github.com/jgraph/drawio-mcp), Apache-2.0.

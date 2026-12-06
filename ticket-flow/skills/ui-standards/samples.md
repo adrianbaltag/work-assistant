@@ -1,14 +1,14 @@
 # Three sample looks
 
-<!-- Added 2026-12-04. Adrian's choices: colours only, ask the mood first, dark only, same on both machines. -->
+<!-- Added 2026-12-04. Choices: colours only, ask the mood first, dark only, same on both machines. -->
 
-Adrian picks a palette by looking at it, not by reading hex codes.
+The engineer picks a palette by looking at it, not by reading hex codes.
 
 1. **Ask first:** "Do you have colours, palette pictures or a site you like? Send them all, then I
-   build." Wait for the answer. He has some: build one look per picture or code he sent, skip the
-   catalog, and go to step 3. He has none: ask "What feeling should it have?" (calm, sharp, warm, ...).
-   <!-- Retro 2026-12-04: 3 rounds of catalog palettes were rejected before his own pictures came. -->
-2. **Pick 3 palettes** (only when he sent nothing). Search the catalog with his words and the product
+   build." Wait for the answer. They have some: build one look per picture or code they sent, skip the
+   catalog, and go to step 3. They have none: ask "What feeling should it have?" (calm, sharp, warm, ...).
+   <!-- Retro 2026-12-04: 3 rounds of catalog palettes were rejected before the engineer's own pictures came. -->
+2. **Pick 3 palettes** (only when they sent nothing). Search the catalog with their words and the product
    type: `--domain color -n 6`. Choose 3 that are clearly different from each other.
    - Dark only. The catalog gives light colours: work out the dark set for each.
    - Each palette fills the colour tokens of `default-look.css`, same names: background, surfaces,
@@ -27,5 +27,5 @@ Adrian picks a palette by looking at it, not by reading hex codes.
 4. **Hand it over.** Give the command to open it (`open design-system/preview-looks.html`; on
    Windows `start design-system\preview-looks.html`). Ask: "Which number, or what should change?"
    A change ("2, but a darker background") means: update the page, ask again.
-5. **After his pick:** put that look's colour tokens into the one `:root` block of the main
+5. **After their pick:** put that look's colour tokens into the one `:root` block of the main
    stylesheet. Ask if the preview page should be deleted. Then carry on with the build step.

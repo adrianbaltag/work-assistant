@@ -3,7 +3,7 @@
 <!-- Own short version, 2026-12-04. Based on github.com/jgraph/drawio-mcp (plugins/claude-code/skills/drawio
      and shared/), Apache-2.0, commit a4cc631. Local only: no website, no fetched rules, no scripts. -->
 
-Only when I ask for a draw.io file, so that someone can drag boxes by hand. Everything stays on this
+Only when the engineer asks for a draw.io file, so that someone can drag boxes by hand. Everything stays on this
 machine: never open the draw.io website, never build a link that carries the diagram.
 
 ## Steps
@@ -17,11 +17,11 @@ machine: never open the draw.io website, never build a link that carries the dia
      `"<app>" -x -f xml -o docs/diagrams/<name>.drawio <temp>/<name>.mmd`.
      Done when the `.drawio` file exists and is not empty.
    - No app: write the draw.io XML yourself (last part of this file). Say once that the free draw.io
-     desktop app gives a neater layout. Installing it is my call.
-3. **Hand over.** Open the file (`open <file>` on Mac, `start "" <file>` on Windows) and tell me the path.
-4. **Changes later.** If I may have moved boxes by hand in draw.io, drawing it again loses my layout:
+     desktop app gives a neater layout. Installing it is the engineer's call.
+3. **Hand over.** Open the file (`open <file>` on Mac, `start "" <file>` on Windows) and tell the engineer the path.
+4. **Changes later.** If the engineer may have moved boxes by hand in draw.io, drawing it again loses their layout:
    ask first. A changed label alone: edit that `value="..."` in the file, nothing else.
-5. **Picture, only when I ask:** needs the app.
+5. **Picture, only when the engineer asks:** needs the app.
    `"<app>" -x -f png -e -b 10 -o docs/diagrams/<name>.drawio.png docs/diagrams/<name>.drawio`
 6. The app stops with `GPU process isn't usable`: run the same command again with `--disable-gpu`.
 

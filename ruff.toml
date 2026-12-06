@@ -5,3 +5,4 @@
 "project_note.py" = ["T201"]
 "work_jira_hooks.py" = ["T201"]
 "tools/demo_ticket.py" = ["T201"]
+"ticket-flow/skills/ui-standards/scripts/*.py" = ["T201"]   # third-party search tool (MIT), copied unchanged
