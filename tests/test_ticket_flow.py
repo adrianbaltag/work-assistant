@@ -1462,12 +1462,18 @@ def test_the_flowchart_has_no_draw_io_part():
         assert "draw.io" not in text and "drawio" not in text
 
 
-def test_the_main_readme_lists_all_five_skills_and_credits_the_catalog():
-    """Review 2026-12-05: both READMEs get every ticket-flow change (CLAUDE.md)."""
-    readme = (PLUGIN.parent / "README.md").read_text(encoding="utf-8")
-    start = readme.index("### What is in the ticket-flow plugin")
-    table = readme[start:readme.index("**Used the four older skills?**", start)]   # the table and its credit line
-    for name in SKILLS + MOVED:
-        assert f"| `{name}` (skill) |" in table
-    assert "ui-ux-pro-max-skill" in table and "LICENSE-ui-ux-pro-max.txt" in table
-    assert "The skills are adapted from" not in table
+def test_both_readmes_list_every_skill_folder_and_credit_the_catalog():
+    """Review 2026-12-05: both READMEs get every ticket-flow change (CLAUDE.md). The list comes from the
+    folders, so a new skill fails here until both tables have its row."""
+    main = (PLUGIN.parent / "README.md").read_text(encoding="utf-8")
+    start = main.index("### What is in the ticket-flow plugin")
+    main_table = main[start:main.index("**Used the four older skills?**", start)]   # the table and its credit line
+    plugin = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    plugin_table = plugin[plugin.index("| Part |"):plugin.index("## The flow")]
+    for folder in (PLUGIN / "skills").iterdir():
+        if folder.is_dir():
+            for table in (main_table, plugin_table):
+                assert f"| `{folder.name}` (skill) |" in table, folder.name
+    for credits in (main_table, plugin[plugin.index("## Credit"):]):
+        assert "ui-ux-pro-max-skill" in credits and "LICENSE-ui-ux-pro-max.txt" in credits
+        assert "The skills are adapted from" not in credits

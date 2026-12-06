@@ -38,6 +38,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 ## Rules
 
 - PUBLIC repo: never commit tokens, real Slack workspace/user/channel IDs, or company URLs. Tests use made-up IDs.
+- Text or code copied from another project ships with its licence file: check this in the plan.
+  <!-- Retro 2026-12-05: a draw.io side file (Apache-2.0) reached review before anyone asked. -->
 - Target = Windows PowerShell + Python 3.10: no 3.11+ syntax; paths via pathlib; README commands in PowerShell.
 - Tests never touch the network: Claude and Slack clients are always fakes passed in.
 - Every error a person can see is plain English and says what to do.
