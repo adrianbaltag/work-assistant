@@ -56,3 +56,8 @@ slack_count_here=yes
 
 # Make it glow for mentions of groups you are in (like @rf-team)? yes or no. Missing = yes.
 slack_count_groups=yes
+
+# Only for people who change this app's code. The tests fail when a project or ticket folder name from
+# this laptop appears in the app's files (the code is public). A harmless folder name (like notes) can
+# go here, comma separated, so the tests let it through. Empty = check every name.
+public_ok=
