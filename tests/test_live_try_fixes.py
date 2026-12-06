@@ -18,7 +18,7 @@ import project_note as pn
 import work_jira_hooks as hooks
 from test_project_note import history_of, projects, work_project
 from test_review_fixes import claude_lines, log_text, write_log
-from test_ticket_flow import between, section, skill_text, table_row
+from test_ticket_flow import between, section, skill_text, table_row, whole_skill
 from test_two_way_hooks import BLOCKER, NOTE, TODAY, ask, rule_block, send, write_in_log
 from test_work_jira_hooks import NOW, begin, ticket
 
@@ -224,7 +224,7 @@ def test_clear_ticket_asks_real_questions_only_where_a_wrong_guess_costs():
 
 def test_clear_ticket_no_longer_says_every_guess_is_a_question():
     clear = skill_text("clear-ticket")
-    assert "Both must turn into a question" not in clear
+    assert "Both must turn into a question" not in whole_skill("clear-ticket")
     assert "It becomes a question" not in table_row(clear, "Treating a Guess as settled")
     assert "assume list" in table_row(clear, "Treating a Guess as settled")
     assert "real question or on an assume list" in section(clear, "Step 4")  # the check before going on

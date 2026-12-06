@@ -1,6 +1,6 @@
 # Tidy an old ticket
 
-<!-- Decided 2026-12-05 (folder layout v2, grill-me with the user). -->
+<!-- Decided 2026-12-05 (folder layout v2, with the user). -->
 
 An old ticket keeps its code in the top folder. The Tidy milestone moves it into the folder
 layout (`ticket-flow:clear-ticket`, "Folder layout"). It is a milestone like any other:
@@ -55,6 +55,6 @@ Yes or no."
    there are tests, and the starter `.gitignore` (`ticket-flow:clear-ticket`, "Starter files")
    if the folder has none, so `old/` stays out of git.
 7. Get the yes. A first plan: with the rest of the plan, as in Step 7 of `SKILL.md`. Else as
-   in "Changing the plan later" (`SKILL.md`): changed lines and price, the engineer's yes,
+   in "Changing the plan later" (`PLAN-CHANGES.md`): changed lines and price, the engineer's yes,
    today's date on `Plan approved by`, a line in `tracking_log.md`, and `## Now working on`
    set to the Tidy milestone.

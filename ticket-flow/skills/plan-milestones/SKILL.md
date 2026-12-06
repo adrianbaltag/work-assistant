@@ -1,8 +1,10 @@
 ---
 name: plan-milestones
-description: Turns a ticket the creator has confirmed into milestones, each small enough for one session and each with a proof. Use after clear-ticket is done (requirements.md says CONFIRMED BY CREATOR), whenever the user says "plan the milestones", "plan this ticket", "what do we build first", or asks to split, add or change a milestone. Also use it when the engineer says "reopen" or that something in a closed ticket broke. Use it before any code. Writes the milestone lines into requirements.md and short steps into PLAN.md. No code and no tests come out of this skill. Adapted from obra/superpowers (MIT, © 2025 Jesse Vincent).
+description: Turns a ticket the creator has confirmed into milestones, each small enough for one session and each with a proof. Use after clear-ticket is done (requirements.md says CONFIRMED BY CREATOR), whenever the user says "plan the milestones", "plan this ticket", "what do we build first", or asks to split, add or change a milestone. Also when the engineer says "reopen" or that something in a closed ticket broke. Use it before any code. Writes the milestone lines into requirements.md and short steps into PLAN.md; no code, no tests.
 argument-hint: <nothing, or the change you want in the plan>
 ---
+
+<!-- Adapted from obra/superpowers (MIT, © 2025 Jesse Vincent). The licence: `ticket-flow/LICENSE-superpowers.txt`. -->
 
 # Plan milestones
 
@@ -261,67 +263,15 @@ On their yes, in this order:
 
 ## Changing the plan later
 
-Plans meet reality. When a build session shows that the plan is wrong:
-
-| What happened | Do this |
-|---|---|
-| A milestone truly does not fit one session | Split it: M3 becomes M3a and M3b. |
-| A step in `PLAN.md` was wrong | Fix the step. |
-| A milestone is missing | Add it with the next free number. |
-| Code sits in the top folder (an old ticket) | Offer the Tidy milestone once: read `TIDY.md`, next to this file. |
-| The job turned out risky: it would change a live system, and `requirements.md` has no `RISKY:` line | Say so. The engineer decides if the job goes on as risky work, never you. If it does: put `RISKY: <what it changes>` at the top of `requirements.md` (the one line a plan change adds above `## Milestones`), and add what "Risky work" in Step 4 asks for. The dry run comes before any change. |
-| The creator wants something new | That is not a plan change. It goes to `ticket-flow:clear-ticket`: the creator confirms the new contract, or it waits under "Later". |
-
-Never renumber or reword a ticked milestone. Show the engineer the changed lines and the new
-price (as in Step 7), get their yes, put today's date on the `Plan approved by` line, and add
-a line under `## Last update` in `tracking_log.md` that says what changed and why.
-
-Then commit the change, if the folder has `.git`, so the next session does not find it as
-leftover changes. In the middle of building a milestone: the changed files go in with that
-milestone's commit. At any other time: add the files you changed, by name
-(`git add requirements.md PLAN.md tracking_log.md`), then `git commit -m "Plan changed"`.
-Never push.
+A build session shows the plan is wrong (a milestone too big or missing, a wrong step, an old
+ticket's code in the top folder, a job that turned out risky): read `PLAN-CHANGES.md`, next to
+this file.
 
 ## Reopening the ticket
 
-The engineer says something in a closed ticket broke, or needs a small change:
-"reopen: <what broke>", or the same in other words. No reason given: ask what broke.
-
-1. **The folder.** If the folder above this one holds the hidden file
-   `.work-assistant-completed`, or this folder is not inside the work_jira folder, stop: the
-   dashboard's ✓ Complete moved it to the folder for completed projects. Tell the engineer to
-   Restore it on the dashboard's Completed tab first, then open Claude in the folder under
-   work_jira. Why: only Restore brings a folder back, and the hooks watch only work_jira.
-2. **Ask first, once:** "Is this a fault or a small change in what was agreed (reopen), or a
-   new wish (a new ticket)?" A new wish: say it is a new ticket with its own folder, made with
-   **+ New project** on the dashboard, and it starts there with `ticket-flow:clear-ticket`.
-   Stop.
-3. A fault or a small change: add at the end of `requirements.md`. Everything above stays as
-   it is, the old `## Closed` too.
-
-   ```markdown
-   ## Reopened (<date>): <what broke>
-   ```
-
-   `<what broke>` is in the engineer's own words. This heading opens the ticket again: the
-   hooks and the dashboard read the newest of `## Closed` and `## Reopened`.
-4. **Log and commit the reopen now**, before anything else: in `tracking_log.md` add under
-   `## Last update` `YYYY-MM-DD — ticket reopened: <what broke>`, and put
-   `Reopened: <what broke>` under `## Now working on` in place of `Ticket closed`. If the folder has `.git`:
-   `git add requirements.md tracking_log.md`, then `git commit -m "Ticket reopened"`. Never
-   push. Why first: a later session comes back at step 5 and must find the reopen done.
-5. **The fix milestone.** A ticket closed before it had a plan, or with milestones still
-   open, gets no new milestone: Step 0 names its next step. Every milestone ticked: code
-   waits for a new one. Propose it by "Changing the plan later" above: the next free number,
-   its "Done when", and the price. After the engineer's yes: add it as a milestone line under
-   the `## Reopened` heading (the hooks look for it there: until then a session is sent back
-   to this step, never to closing), put it under `## Now working on` in `tracking_log.md`, and
-   finish as "Changing the plan later" says (`git commit -m "Plan changed"`). The reopen line
-   is never written again here. A no, or no answer yet: stop; a later session comes back here.
-6. Tell the engineer the fix milestone is built in a new session (or `/clear`). Stop.
-
-When the fix is ticked, the ticket closes again by "Closing the ticket" in
-`ticket-flow:build-milestone`: Part 1 shows the creator the fix.
+The engineer says something in a closed ticket broke, or needs a small change ("reopen: <what
+broke>"): read `REOPENING.md`, next to this file. Its steps keep their numbers: step 5 is the fix
+milestone.
 
 ## Common mistakes
 

@@ -22,6 +22,20 @@ def skill_text(name):
     return (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
 
 
+def side_files(name):
+    """The .md files next to a skill's SKILL.md: text only some runs need, opened through a pointer line."""
+    return sorted(path for path in (PLUGIN / "skills" / name).glob("*.md") if path.name != "SKILL.md")
+
+
+def side_file(name, file_name):
+    return (PLUGIN / "skills" / name / file_name).read_text(encoding="utf-8")
+
+
+def whole_skill(name):
+    """SKILL.md and every side file next to it: for checks that a word is in none of them."""
+    return skill_text(name) + "".join(path.read_text(encoding="utf-8") for path in side_files(name))
+
+
 def front_matter(text):
     """The `key: value` lines between the first two `---` lines, as a dict, plus the body below them."""
     _, head, body = text.split("---\n", 2)
@@ -133,7 +147,7 @@ def test_build_milestone_knows_a_closed_ticket_and_a_result_that_waits_for_the_c
 
 def test_a_result_the_creator_did_not_accept_takes_the_ticket_out_of_waiting():
     """Else the card keeps saying "waiting for the creator" while the missing milestone is built."""
-    row = table_row(skill_text("build-milestone"), '"It does not do X", and X is in the contract')
+    row = table_row(side_file("build-milestone", "CLOSING.md"), '"It does not do X", and X is in the contract')
 
     assert "PENDING" in row                          # the waiting line comes out of tracking_log.md
     assert "`## Now working on`" in row              # and the new milestone takes its place
@@ -143,7 +157,7 @@ def test_a_result_the_creator_did_not_accept_takes_the_ticket_out_of_waiting():
 @pytest.mark.parametrize("name", SKILLS)
 def test_no_skill_commits_files_nobody_looked_at(name):
     """`git add .` would commit data files and logins that were kept out of the review on purpose."""
-    assert "git add ." not in skill_text(name)
+    assert "git add ." not in whole_skill(name)
 
 
 def between(text, start, end):
@@ -165,12 +179,11 @@ def test_the_checks_before_building_are_only_for_an_open_milestone():
 
 def test_every_edit_the_skills_make_outside_a_milestone_is_committed():
     """Else the next session finds its own files as "leftover changes" and stops."""
-    build = skill_text("build-milestone")
-    plan = skill_text("plan-milestones")
+    closing = side_file("build-milestone", "CLOSING.md")
 
-    assert "git commit" in between(build, "**Part 1: show the creator.**", "**Part 2: the reply.**")
-    assert "git commit" in table_row(build, '"It does not do X", and X is in the contract')
-    assert "git commit" in section(plan, "Changing the plan later")
+    assert "git commit" in between(closing, "**Part 1: show the creator.**", "**Part 2: the reply.**")
+    assert "git commit" in table_row(closing, '"It does not do X", and X is in the contract')
+    assert "git commit" in side_file("plan-milestones", "PLAN-CHANGES.md")
 
 
 @pytest.mark.parametrize("name", ["ticket.md", ".gitignore", "CLAUDE.md"])
@@ -226,7 +239,7 @@ def test_without_git_the_list_of_changed_files_is_kept_for_a_later_session():
 
     assert REVIEW_FILES in no_git                                # saved in a file, not kept in the session's head
     assert REVIEW_FILES in table_row(build, "The first open milestone is already built")
-    assert REVIEW_FILES in section(build, "Step 5")              # a fix round brings the list up to date
+    assert REVIEW_FILES in repair_check_text()              # a fix round brings the list up to date
     assert REVIEW_FILES in section(build, "Step 6")              # taken away at the tick: the next milestone starts clean
 
 
@@ -235,7 +248,7 @@ def test_without_git_the_list_of_changed_files_is_kept_for_a_later_session():
 @pytest.mark.parametrize("name", SKILLS)
 def test_no_skill_keeps_a_phase_line_up_to_date(name):
     """The Phase line is gone (decided 2026-11-15): the hooks read the next step from the ticket's files."""
-    assert "Phase" not in skill_text(name)
+    assert "Phase" not in whole_skill(name)
 
 
 def test_every_skill_and_agent_the_hooks_name_is_in_the_plugin():
@@ -274,7 +287,7 @@ def test_the_gate_reads_the_status_lines_exactly_as_clear_ticket_writes_them(tmp
 
 
 def test_the_gate_reads_the_plan_and_the_end_exactly_as_the_skills_write_them(tmp_path):
-    plan, build = skill_text("plan-milestones"), skill_text("build-milestone")
+    plan, closing = skill_text("plan-milestones"), side_file("build-milestone", "CLOSING.md")
     approved_line = "Plan approved by <engineer> (YYYY-MM-DD)"
     assert f"`{approved_line}`" in plan
     confirmed = "**Status:** CONFIRMED BY CREATOR (2026-11-15)\n\n"
@@ -288,10 +301,10 @@ def test_the_gate_reads_the_plan_and_the_end_exactly_as_the_skills_write_them(tm
     all_ticked = confirmed + approved.replace("- [ ]", "- [x]")
     (work / "requirements.md").write_text(all_ticked, encoding="utf-8")
     assert hooks.ticket_state(work) == "done"
-    closed = re.sub(r"^ +", "", fenced(build, "## Closed"), flags=re.M)
+    closed = re.sub(r"^ +", "", fenced(closing, "## Closed"), flags=re.M)
     (work / "requirements.md").write_text(all_ticked + "\n" + closed, encoding="utf-8")
     assert hooks.ticket_state(work) == "closed"
-    as_in_the_skill = fenced(build, "## Closed")                 # with the indent the example has inside its list
+    as_in_the_skill = fenced(closing, "## Closed")                 # with the indent the example has inside its list
     assert as_in_the_skill.startswith("   ## Closed")
     (work / "requirements.md").write_text(all_ticked + "\n" + as_in_the_skill, encoding="utf-8")
     assert hooks.ticket_state(work) == "closed"
@@ -312,7 +325,7 @@ def test_a_ticket_planned_before_the_plugin_gets_its_approval_line_without_a_new
 
 def pending_lines():
     """Every `PENDING (creator, ...)` line the skills tell Claude to write, filled in with made-up words."""
-    clear, build = skill_text("clear-ticket"), skill_text("build-milestone")
+    clear, build = skill_text("clear-ticket"), skill_text("build-milestone") + side_file("build-milestone", "CLOSING.md")
     templates = re.findall(r"`(PENDING \(creator, YYYY-MM-DD\): [^`]+)`", clear + build)
     assert len(templates) == 2                                   # waiting for answers, waiting for the result
     confirm = re.search(r"`(waiting for <name> to confirm the real issue\.)`", clear).group(1)
@@ -360,7 +373,7 @@ def test_every_skill_sends_a_new_wish_on_a_closed_ticket_to_a_new_folder():
 
     build = skill_text("build-milestone")
     assert "own folder" in table_row(section(build, "Step 0"), "`requirements.md` has a `## Closed` section")
-    assert "own folder" in table_row(build, '"Yes, but can it also ..."')
+    assert "own folder" in table_row(side_file("build-milestone", "CLOSING.md"), '"Yes, but can it also ..."')
     assert "own folder" in hooks.STEPS["closed"]
 
 
@@ -447,37 +460,37 @@ def test_only_the_first_review_is_full_and_later_ones_check_the_repairs():
     """Else every review reads everything again at full strictness, and the review never settles."""
     reviewer = reviewer_text()
     check = section(reviewer, "A repair check")
-    step_4, step_5 = section(skill_text("build-milestone"), "Step 4"), section(skill_text("build-milestone"), "Step 5")
+    step_4, repairs = section(skill_text("build-milestone"), "Step 4"), repair_check_text()
 
     assert "Then review the rest of the changes as usual" not in reviewer
     assert "Do not review the milestone again" in check
     assert "full and strict" in step_4
-    assert "three reviews at most" in step_5
-    assert "two rounds" in step_5                                # the stop rule stays...
-    assert "another round, split the milestone, or think the approach over" in step_5     # ...with its three ways out
+    assert "three reviews at most" in repairs
+    assert "two rounds" in repairs                                # the stop rule stays...
+    assert "another round, split the milestone, or think the approach over" in repairs     # ...with its three ways out
 
 
 def test_a_repair_check_gets_the_old_findings_and_a_diff_of_only_the_repairs():
     build = skill_text("build-milestone")
-    step_4, step_5 = section(build, "Step 4"), section(build, "Step 5")
+    step_4, step_5, repairs = section(build, "Step 4"), section(build, "Step 5"), repair_check_text()
 
     assert "`git diff HEAD --output=.claude/review.diff`" in step_4          # review 1: everything that changed
     stage = step_5.index("`git add <file> <file> ...`")                      # the reviewed files are staged, by name...
-    repairs_only = step_5.index("`git diff --output=.claude/review.diff`")   # ...so a plain diff shows the repairs only
-    assert stage < repairs_only
-    start = step_5[step_5.index("Start a NEW reviewer"):]
+    assert stage < step_5.index("A repair check: read `REPAIR-CHECK.md`")    # ...before the repair check...
+    assert "`git diff --output=.claude/review.diff`" in repairs              # ...so a plain diff shows the repairs only
+    start = repairs[repairs.index("Start a NEW reviewer"):]
     assert "word for word" in start and "Repair check" in start
-    no_git = between(step_5, "- Without `.git`:", "- Start a NEW reviewer")
+    no_git = between(repairs, "- Without `.git`:", "- Start a NEW reviewer")
     assert REVIEW_FILES in no_git and "only those files" in no_git           # no git: the files the repairs touched
 
 
 def test_a_repair_check_reports_the_repairs_and_nothing_new_below_must_fix():
     check = section(reviewer_text(), "A repair check")
-    step_5 = section(skill_text("build-milestone"), "Step 5")
+    repairs = repair_check_text()
 
     for words in ("`FIXED`", "`NOT FIXED`", "`broken by a repair`", "`new, outside the repairs`"):
         assert words in check                                    # the reviewer writes them...
-        assert words in step_5                                   # ...and the skill knows what each one means
+        assert words in repairs                                   # ...and the skill knows what each one means
     assert 'No new "good to know"' in check
     assert "\nREPAIRS\n" in section(reviewer_text(), "What you write")
 
@@ -502,7 +515,7 @@ def test_what_is_not_fixed_goes_to_review_notes_and_the_log_gets_one_line():
     block = review_notes_example()                               # one block per milestone
     assert "## M<n>" in block and "\nLeft as it is (the engineer's choice):\n" in block
     assert "`review-notes.md`" in step_5                         # (the shape of the block has its own test below)
-    assert "review: not fixed (" not in build                    # the old way: one log line per finding
+    assert "review: not fixed (" not in whole_skill("build-milestone")                    # the old way: one log line per finding
 
     log_lines = re.findall(r"`(2026-\d\d-\d\d — M\d[^`]*)`", step_6)
     assert any("4 notes in review-notes.md" in line for line in log_lines)
@@ -543,7 +556,7 @@ def test_what_a_repair_broke_holds_the_tick_only_with_a_real_case_and_a_reason()
     """Else a repair that makes a log line less clear holds the tick, and the review never settles."""
     check = section(reviewer_text(), "A repair check")
     writes = section(reviewer_text(), "What you write")
-    step_5 = section(skill_text("build-milestone"), "Step 5")
+    repairs = repair_check_text()
 
     broke = line_starting(check, "2. Anything a repair broke")
     assert "a real case and one of the four reasons" in broke    # the same bar as every other "must fix"
@@ -551,8 +564,8 @@ def test_what_a_repair_broke_holds_the_tick_only_with_a_real_case_and_a_reason()
     assert "\nREPAIR NOTES\n" in writes
     assert "REPAIR NOTES" in line_starting(writes, "- `VERDICT: PASS`")      # and it does not change the verdict
     assert "REPAIR NOTES" not in line_starting(writes, "- `VERDICT: FIX`")
-    assert "one of the four reasons" in table_row(step_5, "`broken by a repair`")
-    notes_row = table_row(step_5, "`REPAIR NOTES`")
+    assert "one of the four reasons" in table_row(repairs, "`broken by a repair`")
+    notes_row = table_row(repairs, "`REPAIR NOTES`")
     assert "does not hold the tick" in notes_row and "picks" in notes_row    # the engineer sees it and picks
 
 
@@ -578,10 +591,10 @@ def test_review_notes_keeps_the_open_findings_and_the_number_of_repair_checks():
 
 
 def test_the_number_of_repair_checks_is_written_down_as_soon_as_one_comes_back():
-    step_5 = section(skill_text("build-milestone"), "Step 5")
+    repairs = repair_check_text()
 
-    assert "add 1 to `Repair checks so far`" in step_5
-    assert "`Repair checks so far: 2`" in between(step_5, "One round is:", "If the session ends")     # the stop rule reads it
+    assert "add 1 to `Repair checks so far`" in repairs
+    assert "`Repair checks so far: 2`" in between(repairs, "One round is:", "**Picked up from an earlier session.**")     # the stop rule reads it
 
 
 def test_the_rule_block_for_the_work_folder_follows_the_skills():
@@ -600,18 +613,23 @@ def test_the_rule_block_for_the_work_folder_follows_the_skills():
 
 # ---------- review round 2 of the new review, 2026-11-16: the test below failed before its fix ----------
 
+def repair_check_text():
+    """Step 5's repair check, stop rule and pick-up, in a side file since 0.2.0."""
+    return side_file("build-milestone", "REPAIR-CHECK.md")
+
+
 def picked_up_part():
-    """The part of Step 5 for a milestone an earlier session left open. It is the last part of the step."""
-    step_5 = section(skill_text("build-milestone"), "Step 5")
-    return step_5[step_5.index("**Picked up from an earlier session.**"):]
+    """The part of the repair check for a milestone an earlier session left open. It is the last part of the file."""
+    repairs = repair_check_text()
+    return repairs[repairs.index("**Picked up from an earlier session.**"):]
 
 
 def test_the_engineer_is_asked_again_after_every_extra_round():
     """Else "another round" takes the count to 3, no rule fires any more, and round 4 starts unasked."""
-    step_5 = section(skill_text("build-milestone"), "Step 5")
+    repairs = repair_check_text()
 
     assert "2 or more" in picked_up_part()
-    stop_rule = between(step_5, "One round is:", "If the session ends")
+    stop_rule = between(repairs, "One round is:", "**Picked up from an earlier session.**")
     assert "`Repair checks so far: 2` or more" in stop_rule
     assert "after every extra round" in stop_rule
 
@@ -658,9 +676,9 @@ def test_every_finding_is_saved_the_moment_a_review_comes_back():
     answer = item(saving, "- The engineer's answer moves it")
     assert '"Open"' in answer and '"Left as it is"' in answer and "reason" in answer
     assert "`FIXED`" in item(saving, '- A finding leaves "Open"')            # fixed and checked: only then is it gone
-    back = between(step_5, "As soon as it comes back", "What comes back:")
+    back = between(repair_check_text(), "As soon as it comes back", "What comes back:")
     assert "`NOT FIXED`" in back and '"No answer yet"' in back   # a repair that failed is the engineer's call again
-    ends = between(step_5, "If the session ends with the milestone still open", "**Picked up")
+    ends = step_5[step_5.index("If the session ends with the milestone still open"):]
     assert "put every finding" not in ends and "The block already holds every finding" in ends
 
 
@@ -670,7 +688,7 @@ def test_a_milestone_picked_up_again_gets_a_repair_check_and_no_new_full_review(
     picked_up = picked_up_part()
 
     assert "has a block for" in row and "`review-notes.md`" in row           # the full review is done: its findings are saved
-    assert "Picked up from an earlier session" in row and "Step 5" in row
+    assert "Picked up from an earlier session" in row and "`REPAIR-CHECK.md`" in row
     assert "No block" in row and row.index("No block") < row.index("Step 4")  # the review never ran: it is still owed
     assert "do not run it again" in picked_up
     assert "`Repair checks so far`" in picked_up                 # the count of rounds survives the break
@@ -693,11 +711,11 @@ def test_no_session_trusts_what_an_earlier_session_staged():
     row = table_row(section(build, "Step 0"), "The first open milestone is already built")
     picked_up = picked_up_part()
 
-    assert "Staged since the last review" not in build           # nothing about files is remembered across sessions
+    assert "Staged since the last review" not in whole_skill("build-milestone")        # nothing about files is remembered across sessions
     assert "stage" not in row.lower()                            # Step 0 stages nothing
     assert "Stage nothing" in item(picked_up, "2. ")
     always = item(picked_up, "3. ")
-    assert "whatever the table above says" in always and "`none`" in always  # at least one check before the tick...
+    assert "whatever the table in Step 5 says" in always and "`none`" in always  # at least one check before the tick...
     assert "by hand" in always and "Step 3" in always            # ...because the code may have changed since the last one
     whole = picked_up[picked_up.index("Every repair check in this session"):]
     assert "the first one too" in whole and "WHOLE milestone" in whole
@@ -725,12 +743,12 @@ def test_the_tick_waits_until_every_finding_has_an_answer():
 
 def test_after_two_repair_checks_the_engineer_is_asked_before_any_further_one():
     """Else a note fix that grew, with no "must fix" open, starts repair check 3, 4, ... without asking."""
-    step_5 = section(skill_text("build-milestone"), "Step 5")
+    repairs = repair_check_text()
     ask_first = "says 2 or more, ask the engineer first"
 
-    assert ask_first in between(step_5, "**The repair check.**", "- With `.git`:")   # a session with no break...
+    assert ask_first in between(repairs, "**The repair check.**", "- With `.git`:")   # a session with no break...
     assert ask_first in picked_up_part()                                             # ...reads the same as a picked-up one
-    assert "whatever is open" in between(step_5, "One round is:", "If the session ends")
+    assert "whatever is open" in between(repairs, "One round is:", "**Picked up from an earlier session.**")
 
 
 def test_the_rule_block_holds_the_tick_until_every_finding_has_an_answer():
@@ -743,8 +761,8 @@ def test_the_rule_block_holds_the_tick_until_every_finding_has_an_answer():
 
 def test_a_clean_milestone_closes_after_two_rounds_with_no_question():
     """Else a clean `VERDICT: PASS` at the second repair check meets "Stop, and ask: split or think it over?"."""
-    step_5 = section(skill_text("build-milestone"), "Step 5")
-    stop_rule = between(step_5, "One round is:", "If the session ends")
+    repairs = repair_check_text()
+    stop_rule = between(repairs, "One round is:", "**Picked up from an earlier session.**")
 
     assert "Stop. Tell the engineer" not in stop_rule            # the stop has its condition again...
     assert 'If a repair check would be next, or a "must fix" is still open, stop.' in stop_rule
@@ -753,7 +771,7 @@ def test_a_clean_milestone_closes_after_two_rounds_with_no_question():
     assert "Neither one" not in stop_rule and "with no question" not in stop_rule
     assert "start no repair check on your own" in stop_rule and "whatever is open" in stop_rule   # that part stays
     # the list above the stop rule decides, at any count: a clean milestone closes, notes reach the engineer
-    after_a_check = between(step_5, "What comes back:", "One round is:")
+    after_a_check = between(repairs, "What comes back:", "One round is:")
     assert '\n- Nothing is under "No answer yet": go to Step 6.\n' in after_a_check
     notes = " ".join(item(after_a_check, "- Something is:").split())
     assert "tell the engineer in one message" in notes and "move each finding by their answer" in notes
@@ -801,8 +819,8 @@ def test_the_milestone_example_has_one_build_milestone_and_the_engineers_checks(
 def test_plan_milestones_no_longer_says_split_when_unsure():
     plan = skill_text("plan-milestones")
 
-    assert "Unsure: split it" not in plan
-    assert "the whole script" not in plan                        # the old mistake row said: split it
+    assert "Unsure: split it" not in whole_skill("plan-milestones")
+    assert "the whole script" not in whole_skill("plan-milestones")                        # the old mistake row said: split it
     assert "Unsure" in one_line(section(plan, "Step 6")) and "keep it as one" in one_line(section(plan, "Step 6"))
     assert "ONE build milestone" in table_row(plan, "A milestone for each function")
     too_big = between(section(skill_text("build-milestone"), "Step 0"), "**Too big?**", "**The log.**")
@@ -815,7 +833,7 @@ def test_the_price_is_said_before_the_engineer_approves():
 
     assert "`<N> milestones = <N> sessions, <R> reviews`" in step_7
     assert step_7.index("sessions, <R> reviews") < step_7.index('"Do you approve this plan?"')
-    assert "price" in section(plan, "Changing the plan later")   # a changed plan is approved again, so it has a price too
+    assert "price" in side_file("plan-milestones", "PLAN-CHANGES.md")   # a changed plan is approved again, so it has a price too
 
 
 # -- no branches in a ticket folder (the try made a branch nobody planned) --
@@ -833,7 +851,7 @@ def test_the_skills_that_commit_say_no_branch_and_the_main_line(name):
 
 @pytest.mark.parametrize("name", SKILLS)
 def test_no_skill_makes_or_switches_a_branch(name):
-    text = skill_text(name)
+    text = whole_skill(name)
 
     for command in ("git checkout", "git switch", "git branch"):
         assert command not in text
@@ -858,7 +876,7 @@ def test_every_skill_says_the_plugin_decides_the_steps_and_own_code_rules_still_
 def test_no_skill_names_one_persons_own_skills(name):
     """Colleagues have other skills: the rule is about kinds of rules, not about one person's list."""
     for own in ("grill-me", "close-out", "model-advice"):
-        assert own not in skill_text(name)
+        assert own not in whole_skill(name)
 
 
 # -- a user check: the engineer says what they see, before Claude says what was expected --
@@ -867,7 +885,7 @@ def test_a_user_check_asks_an_open_question_and_never_says_the_answer_first():
     build = skill_text("build-milestone")
     step_3 = one_line(section(build, "Step 3"))
 
-    assert "what they should see" not in build                   # the old row told Claude to say the answer first
+    assert "what they should see" not in whole_skill("build-milestone")                   # the old row told Claude to say the answer first
     assert "Ask an open question" in step_3
     assert "Never say the expected answer first" in step_3
     assert "Compare only after their answer" in step_3
@@ -904,10 +922,9 @@ def test_the_proof_of_the_creators_yes_has_two_labels_and_no_check_nobody_made()
 
 def test_closing_a_ticket_writes_only_what_really_happened():
     """The same proof, at the end of the ticket: pasted, told by the engineer, or closed by the engineer."""
-    build = skill_text("build-milestone")
-    closing = one_line(section(build, "Closing the ticket"))
+    closing = one_line(side_file("build-milestone", "CLOSING.md"))
 
-    assert "Pasted:\n" in fenced(build, "## Closed")
+    assert "Pasted:\n" in fenced(side_file("build-milestone", "CLOSING.md"), "## Closed")
     assert "`Told by <engineer>: <what the creator said>`" in closing
     assert "say only what really happened" in closing
     assert 'unless you asked it in this chat and the engineer answered' in closing
@@ -962,7 +979,7 @@ def test_the_branch_check_in_build_milestone_is_for_every_row_that_goes_on():
 
 
 def test_clear_ticket_commits_nothing_so_it_needs_no_branch_check():
-    assert "git commit" not in skill_text("clear-ticket")
+    assert "git commit" not in whole_skill("clear-ticket")
 
 
 # ---------- decided 2026-11-18: seven wording points (a-g), each test below failed before its fix ----------
@@ -974,7 +991,7 @@ def test_claude_never_adds_the_risky_line_itself_to_settle_a_finding():
     assert "Never add a `RISKY:` line yourself" in step_5
     assert "the job turned out risky" in step_5                  # Claude stops and says so...
     assert "dry run" in step_5 and "`ticket-flow:plan-milestones`" in step_5     # ...and the plan gets its dry run
-    row = table_row(section(skill_text("plan-milestones"), "Changing the plan later"), "The job turned out risky")
+    row = table_row(side_file("plan-milestones", "PLAN-CHANGES.md"), "The job turned out risky")
     assert "The engineer decides" in row and "dry run" in row    # the normal planning path takes it from there
 
 
@@ -1002,7 +1019,7 @@ def test_a_user_check_gets_its_own_milestone_only_when_the_build_session_cannot_
 def test_the_engineers_own_project_is_not_asked_about_a_but():
     """There is no creator, so nobody retold a yes that could have dropped a "but"."""
     step_8 = one_line(section(skill_text("clear-ticket"), "Step 8"))
-    part_2 = one_line(between(skill_text("build-milestone"), "**Part 2: the reply.**", "| What comes back"))
+    part_2 = one_line(between(side_file("build-milestone", "CLOSING.md"), "**Part 2: the reply.**", "| What comes back"))
 
     assert "skip this question" in step_8 and 'see "No ticket"' in step_8
     assert "own project" in part_2 and "skip this question" in part_2
@@ -1010,8 +1027,8 @@ def test_the_engineers_own_project_is_not_asked_about_a_but():
 
 def test_after_two_rounds_the_findings_and_the_round_question_come_in_one_message():
     """Else the engineer answers "which ones do I fix?", and is asked "another round?" right after."""
-    step_5 = section(skill_text("build-milestone"), "Step 5")
-    stop_rule = one_line(between(step_5, "One round is:", "If the session ends"))
+    repairs = repair_check_text()
+    stop_rule = one_line(between(repairs, "One round is:", "**Picked up from an earlier session.**"))
 
     assert "in ONE message" in stop_rule
     ask = one_line(item(picked_up_part(), "1. "))                # a picked-up session always has a repair check next
@@ -1039,7 +1056,7 @@ def tidy_text():
 
 
 def starter_gitignore():
-    starter = section(skill_text("clear-ticket"), "Starter files")
+    starter = side_file("clear-ticket", "STARTER-FILES.md")
     return re.search(r"`\.gitignore`:\s*```text\n(.*?)```", starter, flags=re.S).group(1)
 
 
@@ -1057,7 +1074,7 @@ def test_a_new_ticket_gets_the_five_folders():
 
 def test_messages_for_people_are_saved_in_drafts():
     assert "in `drafts/`" in one_line(section(skill_text("clear-ticket"), "Step 5"))
-    assert "message in `drafts/`" in one_line(skill_text("build-milestone"))
+    assert "message in `drafts/`" in one_line(side_file("build-milestone", "CLOSING.md"))
 
 
 def test_both_pointers_in_plan_milestones_find_the_tidy_steps():
@@ -1065,7 +1082,7 @@ def test_both_pointers_in_plan_milestones_find_the_tidy_steps():
     assert "# Tidy an old ticket" in tidy_text()
     step_1 = one_line(section(skill_text("plan-milestones"), "Step 1"))
     assert "**Code in the top folder**" in step_1 and "`TIDY.md`" in step_1
-    row = table_row(section(skill_text("plan-milestones"), "Changing the plan later"), "Code sits in the top folder")
+    row = table_row(side_file("plan-milestones", "PLAN-CHANGES.md"), "Code sits in the top folder")
     assert "`TIDY.md`" in row
 
 
@@ -1132,7 +1149,7 @@ def test_a_no_to_tidy_is_committed_on_the_main_line_only():
 
 def test_the_folder_list_lives_in_the_rule_block_not_in_a_tickets_claude_md():
     """Decided 2026-12-05 (1B): one place for every ticket, and no CLAUDE.md can clash with `Layout: old`."""
-    starter = fenced(skill_text("clear-ticket"), "# <TICKET-KEY>\n\n- What was agreed")
+    starter = fenced(side_file("clear-ticket", "STARTER-FILES.md"), "# <TICKET-KEY>\n\n- What was agreed")
     assert "script/" not in starter
     block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
     folders = block[block.index("- Ticket folders:"):block.index("- Milestone line:")]
@@ -1149,3 +1166,47 @@ def test_tidy_writes_the_starter_gitignore_when_there_is_none():
     """Review finding 2026-12-05: else old/ is not kept out of git (the hook only adds to a .gitignore that exists)."""
     step_6 = one_line(between(tidy_text(), "\n6. ", "\n7. "))
     assert "`.gitignore`" in step_6 and "none" in step_6
+
+
+# ---------- plugin 0.2.0: text moved to side files (decided 2026-12-05) ----------
+
+@pytest.mark.parametrize("name", SKILLS)
+def test_every_side_file_is_named_in_its_skill(name):
+    """A side file no pointer names is never opened."""
+    text = skill_text(name)
+    for path in side_files(name):
+        assert f"`{path.name}`" in text, f"{path.name} is not named in {name}/SKILL.md"
+
+
+# Sections that hooks, the rule block or another skill send Claude to by name. The heading stays in
+# SKILL.md even when its text moves to a side file, so these pointers keep working.
+POINTED_AT = [
+    ("build-milestone", "Closing the ticket"),
+    ("clear-ticket", "Starter files"),
+    ("clear-ticket", "Folder layout"),
+    ("plan-milestones", "Reopening the ticket"),
+    ("plan-milestones", "Changing the plan later"),
+]
+
+
+@pytest.mark.parametrize("name, heading", POINTED_AT)
+def test_a_section_other_files_point_at_is_still_a_heading_in_its_skill(name, heading):
+    pointers = Path(hooks.__file__).read_text(encoding="utf-8") + RULE_BLOCK.read_text(encoding="utf-8")
+    pointers += "".join(skill_text(other) for other in SKILLS) + tidy_text()
+    assert f'"{heading}"' in pointers or f'\\"{heading}\\"' in pointers    # the list above is still in use
+    assert re.search(rf"^## {re.escape(heading)}$", skill_text(name), flags=re.M)
+
+
+# The quoted phrases of the descriptions before 0.2.0: the words that make Claude pick the skill.
+TRIGGERS = {
+    "build-milestone": ['"build M1"', '"next milestone"', '"continue the ticket"', '"start building"'],
+    "clear-ticket": ['"what does this ticket want"'],
+    "plan-milestones": ['"plan the milestones"', '"plan this ticket"', '"what do we build first"', '"reopen"'],
+}
+
+
+@pytest.mark.parametrize("name", SKILLS)
+def test_a_shorter_description_keeps_every_trigger_phrase(name):
+    description = front_matter(skill_text(name))[0]["description"]
+    for phrase in TRIGGERS[name]:
+        assert phrase in description

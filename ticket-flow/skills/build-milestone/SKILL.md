@@ -1,8 +1,10 @@
 ---
 name: build-milestone
-description: Builds ONE milestone of a planned ticket in one session - test first, then the code, then the proof, then an independent strict code review, then the tick. Use when the user says "build M1", "next milestone", "continue the ticket" or "start building", or opens a ticket that has an approved plan and an open milestone. Also use when review findings come back, before ticking a milestone or saying anything is done or fixed, when the last milestone is ticked and the ticket must be closed with the creator, when the engineer says the ticket is done (at any stage). Adapted from obra/superpowers (MIT, © 2025 Jesse Vincent).
+description: Builds ONE milestone of a planned ticket per session - test first, code, proof, an independent strict review, the tick. Use when the user says "build M1", "next milestone", "continue the ticket" or "start building", or opens a ticket with an approved plan and an open milestone. Also when review findings come back, before ticking a milestone or saying anything is done or fixed, when the last milestone is ticked and the ticket must be closed with the creator, and when the engineer says the ticket is done (at any stage).
 argument-hint: <milestone ID, or the creator's reply to the result>
 ---
+
+<!-- Adapted from obra/superpowers (MIT, © 2025 Jesse Vincent). The licence: `ticket-flow/LICENSE-superpowers.txt`. -->
 
 # Build milestone
 
@@ -48,7 +50,7 @@ Read `requirements.md`, `PLAN.md` and `tracking_log.md`. Take the first row that
 | A milestone was already ticked in this session | Stop. Tell the engineer to start a new session (or `/clear`) for the next one. |
 | Every milestone is ticked, and `## Now working on` in `tracking_log.md` says `waiting for <name> to confirm the result` | The result is already with the creator. Go to "Closing the ticket", Part 2, and ask the engineer for the reply. |
 | Every milestone is ticked | Nothing was sent yet. Go to "Closing the ticket", Part 1. |
-| The first open milestone is already built: the newest line under `## Last update` in `tracking_log.md` says `M<n> built, tests pass, waiting for review`, or `review-notes.md` has a block for it | Do not build it again. Go to Step 3 and get the whole proof again: run the suite, and ask for a user check again if "Done when" has one. An earlier session's proof does not count. Then: if `review-notes.md` has a block for this milestone, the full review is done, so go to "Picked up from an earlier session" in Step 5. No block: the full review never ran, so go to Step 4. The files to review: with `.git`, the changed files in the folder; without it, the files listed in `.claude/review-files.txt`. |
+| The first open milestone is already built: the newest line under `## Last update` in `tracking_log.md` says `M<n> built, tests pass, waiting for review`, or `review-notes.md` has a block for it | Do not build it again. Go to Step 3 and get the whole proof again: run the suite, and ask for a user check again if "Done when" has one. An earlier session's proof does not count. Then: if `review-notes.md` has a block for this milestone, the full review is done, so go to "Picked up from an earlier session" in `REPAIR-CHECK.md`, next to this file. No block: the full review never ran, so go to Step 4. The files to review: with `.git`, the changed files in the folder; without it, the files listed in `.claude/review-files.txt`. |
 | There is an open milestone | Take the FIRST open one. Tell the engineer which one it is and what its "Done when" says. |
 
 **The branch.** Whichever row you took, unless it told you to stop: if the folder has `.git`,
@@ -268,7 +270,7 @@ the "good to know" notes: a later review adds no new ones. When the answer comes
 finding in the block before you repair anything.
 
 **Repair what the engineer picked.** (A session that picked the milestone up stages nothing
-and checks the whole milestone: see the last part of this step.)
+and checks the whole milestone: see "Picked up from an earlier session" in `REPAIR-CHECK.md`.)
 
 1. If the folder has `.git`, first stage the files the last review looked at, by name:
    `git add <file> <file> ...` (never a data file or a file with logins, never everything
@@ -284,86 +286,19 @@ and checks the whole milestone: see the last part of this step.)
 
 | What you repaired | Then |
 |---|---|
-| At least one "must fix" | A repair check (below). |
+| At least one "must fix" | A repair check: read `REPAIR-CHECK.md`, next to this file. |
 | Only "good to know" notes, and every fix stayed small | No new review. Go to Step 6. |
-| Only "good to know" notes, and a fix grew | A fix grew when it adds new behaviour, or touches a code file the note does not name (its own test does not count). Tell the engineer that it grew, and why. Then a repair check (below). |
+| Only "good to know" notes, and a fix grew | A fix grew when it adds new behaviour, or touches a code file the note does not name (its own test does not count). Tell the engineer that it grew, and why. Then a repair check (`REPAIR-CHECK.md`). |
 | Nothing | Go to Step 6. |
 
-**The repair check.** It does not review the milestone again. It checks only the repairs: is
-each old finding really fixed, and did a repair break something?
-If `Repair checks so far` says 2 or more, ask the engineer first, as the stop rule says.
-
-- With `.git`: for each new file a repair made, by name, run `git add -N <file>`. Then save
-  only the repairs: `git diff --output=.claude/review.diff`. There is no `HEAD` in it this
-  time, so it leaves out what you staged.
-- Without `.git`: add the files the repairs made or changed to `.claude/review-files.txt`.
-  The reviewer gets only those files this time, not the whole list.
-- Start a NEW reviewer, never the old one. Give it only these:
-  - the words "Repair check"
-  - the "Open" list from `review-notes.md`, copied word for word, each finding under the
-    heading it had (`MUST FIX`, `GOOD TO KNOW` or `REPAIR NOTES`)
-  - the path of the diff file, or the list of the files the repairs touched
-  - the milestone ID, and the paths of `PLAN.md` and `requirements.md`
-
-As soon as it comes back, before anything else, bring the block up to date:
-add 1 to `Repair checks so far`. Take each `FIXED` finding off. Move each `NOT FIXED` one to
-"No answer yet", with what the reviewer says still goes wrong. Put what is new there too.
-
-What comes back:
-
-| It says | What it means |
-|---|---|
-| `FIXED` | The old finding is gone, and its test would catch it if it came back. |
-| `NOT FIXED` | The old finding is still there. It keeps the heading it had. |
-| `broken by a repair` under `MUST FIX` | Something worked before the repair and does not now, with a real case and one of the four reasons. A "must fix". |
-| `new, outside the repairs` | A new "must fix" the reviewer ran into. It adds no new "good to know" notes. |
-| `REPAIR NOTES` | A repair broke something that fits none of the four reasons. It does not hold the tick. The engineer sees it and picks, as with a "good to know" note. |
-
-- Nothing is under "No answer yet": go to Step 6.
-- Something is: tell the engineer in one message, as above, and move each finding by their
-  answer. After `VERDICT: PASS` none of it holds the tick, and what they pick is repaired
-  like any "good to know" note. After `VERDICT: FIX` it is the next round, if the stop rule
-  below allows one. Both start at step 1 of "Repair what the engineer picked".
-
-One round is: the repairs, then one repair check. So a milestone gets three reviews at most:
-the full one and two repair checks, in one session or in several. After two rounds (the
-block says `Repair checks so far: 2` or more), start no repair check on your own,
-whatever is open. If a repair check would be next, or a "must fix" is still open, stop.
-Tell the engineer plainly where things stand and ask what to do:
-another round, split the milestone, or think the approach over. If findings wait for an
-answer too, ask both in ONE message: the findings, then this question. No tick while a
-"must fix" is open. "Another round" is one round: ask again after every extra round.
+**A repair check, or a milestone picked up from an earlier session:** read `REPAIR-CHECK.md`,
+next to this file. It holds the repair check, what comes back, the stop rule (two rounds at
+most) and "Picked up from an earlier session".
 
 If the session ends with the milestone still open, add under `## Last update` in
 `tracking_log.md`:
 `YYYY-MM-DD — M<n> built, tests pass, waiting for review: <N> findings open in review-notes.md`.
 The block already holds every finding, so nothing else has to be saved.
-
-**Picked up from an earlier session.** Step 0 sends you here when `review-notes.md` has a
-block for this milestone. The full review is done: do not run it again. Trust nothing an
-earlier session staged or knew about files. In this order:
-
-1. Something is under "No answer yet": tell the engineer and move each finding by their
-   answer, as in "Tell the engineer". Never repair a finding the engineer did not pick.
-   If `Repair checks so far` says 2 or more, the stop rule's question goes in the same message.
-2. For each finding under "Open", see if its repair is there: a test that shows the problem,
-   and it passes. If not, repair it now, test first. Stage nothing in this session: skip
-   step 1 of "Repair what the engineer picked".
-3. Then run a repair check, whatever the table above says, also when "Open" says `none`:
-   the code may have changed since the last review, by hand or in Step 3 of this session.
-   If `Repair checks so far` says 2 or more, ask the engineer first, as the stop rule says.
-   When the check comes back, go on at "As soon as it comes back" above.
-
-Every repair check in this session, the first one too, gets the WHOLE milestone:
-
-- With `.git`: `git add -N` each new file, by name, then
-  `git diff HEAD --output=.claude/review.diff`, as in Step 4. If `git status` shows an
-  untracked code or test file you did not make, ask the engineer first if it belongs to
-  this milestone.
-- Without `.git`: add the files this session made or changed to `.claude/review-files.txt`,
-  then give it the whole list.
-- In place of the words "Repair check", say: "Repair check on a picked-up milestone. This
-  holds the whole milestone, not only the repairs. Check only these findings."
 
 ## Step 6: close the milestone
 
@@ -406,66 +341,9 @@ In this order:
 
 ## Closing the ticket
 
-The ticket is done when the creator says the result solves their problem (every milestone is
-ticked, Part 1 and Part 2 below), or when the engineer tells you the ticket is done. The
-engineer can close it at any stage: before the creator's yes, before a plan, or with
-milestones still open (a dropped ticket). Then go straight to "Close the ticket" below.
-
-**Part 1: show the creator.** Write a message in `drafts/` for the engineer to paste. Short and plain:
-
-- the real issue, in one line, as the creator confirmed it
-- what version 1 does now, following the Then lines of the contract
-- how they can see it for themselves
-- what waits for later, from the fence
-- last line: "Does this solve it? Reply yes, or tell me what is missing."
-
-In `tracking_log.md`, set `## Now working on` to
-`PENDING (creator, YYYY-MM-DD): waiting for <name> to confirm the result.`
-
-If the folder has `.git`, commit this edit by name, so the next session does not find it
-as a leftover change: `git add tracking_log.md`, then
-`git commit -m "Result sent to the creator"`. Never push. Then stop.
-
-**Part 2: the reply.** The engineer brings it, pasted or in their own words. That is their
-call, as in clear-ticket. If it was not pasted, ask once: "Did they add any 'but' or any
-extra wish?" The engineer's own project (the yes in `requirements.md` says `own project`):
-there is no creator, so skip this question.
-
-| What comes back | What it is | Do this |
-|---|---|---|
-| "Yes", "Works, thanks" | A real yes | Close the ticket (below). |
-| "Yes, but can it also ..." | Version 1 is fine, and there is a new wish | Close the ticket. The wish is new work: a new ticket with its own folder, which starts there with `ticket-flow:clear-ticket`. Say so to the engineer. |
-| "It does not do X", and X is in the contract | Not done | Add a milestone for X by the rules in `ticket-flow:plan-milestones`. In `tracking_log.md`, take out the PENDING line and put the new milestone under `## Now working on`. If the folder has `.git`, commit the files you changed, by name, with `git commit -m "M<n> added"`. Build the milestone in a new session (or `/clear`). |
-| "It does not do X", and X is not in the contract | A new wish, not a fault | The same as "yes, but". Ask the creator if version 1 does what was agreed. |
-| The engineer says "the ticket is done" | The engineer closes it | Close the ticket, and write that the engineer said so. |
-
-**Close the ticket:**
-
-1. Add at the end of `requirements.md`. The Status line stays as it is. A ticket that was
-   reopened gets a new `## Closed` below its `## Reopened` line: never change or remove the
-   old ones. The newest of the two headings decides.
-
-   ```markdown
-   ## Closed
-   Pasted:
-   > <the creator's exact words>
-   (<name>, <where: Slack, Jira comment, email, call>, <date>)
-   ```
-
-   No paste: in place of the first two lines write `Told by <engineer>: <what the creator said>`.
-   Closed by the engineer: write `Closed by <engineer> (<date>): <what they said>`.
-   These three are the only labels, and the lines say only what really happened. Never write
-   that something was checked or ruled out ("confirmed, no but") unless you asked it in this
-   chat and the engineer answered. Then add their answer as a line of its own:
-   `Asked about a "but": <the engineer's answer>`.
-2. In `tracking_log.md`: take out the PENDING line if there is one, write `Ticket closed` under
-   `## Now working on` and `Nothing` under `## Next up`, and add under `## Last update`:
-   `YYYY-MM-DD — ticket closed, confirmed by <name>`. When the engineer closed it, the line
-   is `YYYY-MM-DD — ticket closed by <engineer>`.
-3. If the folder has `.git`: add the files you just changed, by name
-   (`git add requirements.md tracking_log.md`, and `CLAUDE.md` if `git status` shows it
-   changed), then `git commit -m "Ticket closed"`. Never push.
-4. Tell the engineer the ticket is closed. Stop.
+The last milestone is ticked, the creator replied to the result, or the engineer says the
+ticket is done: read `CLOSING.md`, next to this file. It holds Part 1 (show the creator),
+Part 2 (the reply) and "Close the ticket".
 
 ## Stop and start over when
 

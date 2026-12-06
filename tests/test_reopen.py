@@ -11,7 +11,7 @@ import pytest
 
 import work_jira_hooks as hooks
 from test_completed import card, client, folders, ticket as work_folder, rows   # noqa: F401 (fixtures)
-from test_ticket_flow import PLUGIN, front_matter, section, skill_text, table_row
+from test_ticket_flow import PLUGIN, front_matter, section, side_file, skill_text, table_row
 from test_ticket_gate import ALL_TICKED, CLOSED, CONFIRMED, OLD, PLANNED, WAITING, ticket, write
 from test_work_jira_hooks import begin
 
@@ -138,7 +138,7 @@ def test_the_reopen_is_logged_and_committed_before_the_fix_milestone_and_every_p
     came in at the milestone step and either wrote "ticket reopened" twice or never. Now the reopen is logged and
     committed first, and the fix-milestone step only adds the milestone ("Plan changed")."""
     import re
-    reopening = section(skill_text("plan-milestones"), "Reopening the ticket")
+    reopening = side_file("plan-milestones", "REOPENING.md")
     fix_step = re.search(r"^(\d+)\. \*\*The fix milestone\.\*\*", reopening, re.M)
     step = f"step {fix_step.group(1)}"
     assert reopening.index("ticket reopened: <what broke>") < fix_step.start()
@@ -160,7 +160,7 @@ def test_build_milestone_closes_the_ticket_at_any_stage_when_the_engineer_says_s
     # "take the first row that fits": the engineer's word and a closed ticket come before every stage row
     assert step_0.index(done_row) < step_0.index("`## Closed`") < step_0.index("Status is not `CONFIRMED BY CREATOR`")
 
-    closing = section(skill_text("build-milestone"), "Closing the ticket")
+    closing = side_file("build-milestone", "CLOSING.md")
     assert not closing.split("\n", 2)[2].strip().startswith("Every milestone is ticked")
     assert "at any stage" in closing
 
@@ -186,14 +186,14 @@ def test_plan_milestones_says_how_to_reopen():
     assert "reopen" in fields["description"]
     assert "the ticket is done" in front_matter(skill_text("build-milestone"))[0]["description"]
 
-    reopening = " ".join(section(text, "Reopening the ticket").split())
+    reopening = " ".join(side_file("plan-milestones", "REOPENING.md").split())
     assert "a fault or a small change" in reopening and "new wish" in reopening       # Claude asks first
     assert "## Reopened (<date>): <what broke>" in reopening                          # the very heading the hook reads
     assert "the engineer's own words" in reopening
     assert ".work-assistant-completed" in reopening and "Restore" in reopening        # the folder must come back first
     assert "PROD_SCRIPTS" not in reopening        # review 2026-11-21: only the default name; the tag file finds it
     assert "under the `## Reopened` heading" in reopening        # where the hooks look for the fix milestone
-    assert '"Changing the plan later" above' in reopening                                   # the fix = a new milestone
+    assert '"Changing the plan later" (`PLAN-CHANGES.md`)' in reopening                                   # the fix = a new milestone
     assert "YYYY-MM-DD — ticket reopened: <what broke>" in reopening
     assert 'git commit -m "Ticket reopened"' in reopening
     assert "new session" in reopening                                                  # built in a new session
