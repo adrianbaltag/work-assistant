@@ -1432,7 +1432,7 @@ def test_the_search_command_uses_the_skill_folder_on_both_systems():
 
 
 @pytest.mark.parametrize("file_name", ["ui-standards/LICENSE-ui-ux-pro-max.txt", "flowchart/template.html",
-                                       "flowchart/drawio.md", "ui-standards/default-look.css",
+                                       "ui-standards/default-look.css",
                                        "ui-standards/samples.md"])
 def test_the_files_the_moved_skills_open_came_along(file_name):
     assert (PLUGIN / "skills" / file_name).is_file()
@@ -1452,3 +1452,22 @@ def test_ui_standards_uses_dataviz_only_if_it_is_installed():
 
 def test_ui_standards_has_no_line_about_this_repo():
     assert "Work Assistant" not in skill_text("ui-standards")
+
+
+def test_the_flowchart_has_no_draw_io_part():
+    """Review 2026-12-05: the team won't use draw.io, so its side file (based on Apache-2.0 work) is not shipped."""
+    folder = PLUGIN / "skills" / "flowchart"
+    assert not (folder / "drawio.md").exists()
+    for text in (our_own_text("flowchart"), (PLUGIN / "README.md").read_text(encoding="utf-8")):
+        assert "draw.io" not in text and "drawio" not in text
+
+
+def test_the_main_readme_lists_all_five_skills_and_credits_the_catalog():
+    """Review 2026-12-05: both READMEs get every ticket-flow change (CLAUDE.md)."""
+    readme = (PLUGIN.parent / "README.md").read_text(encoding="utf-8")
+    start = readme.index("### What is in the ticket-flow plugin")
+    table = readme[start:readme.index("**Used the four older skills?**", start)]   # the table and its credit line
+    for name in SKILLS + MOVED:
+        assert f"| `{name}` (skill) |" in table
+    assert "ui-ux-pro-max-skill" in table and "LICENSE-ui-ux-pro-max.txt" in table
+    assert "The skills are adapted from" not in table

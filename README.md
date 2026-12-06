@@ -672,14 +672,18 @@ by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
 | `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. You answer four questions first; "I don't know" is fine. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". |
 | `plan-milestones` (skill) | Cuts the confirmed ticket into as few milestones as the work needs, each with a proof. Says the price (sessions and reviews) before you approve. Lines in `requirements.md`, short steps in `PLAN.md`. You approve the plan. |
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
+| `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
+| `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). What is not fixed goes in `review-notes.md`. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock). |
 
 You don't have to remember the names: the hooks name the right skill at the right moment, and you
 can also just say "clear this ticket", "plan the milestones" or "build the next milestone".
 
-The skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
-(`ticket-flow\LICENSE-superpowers.txt`).
+The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
+(`ticket-flow\LICENSE-superpowers.txt`). The `ui-standards` catalog and search tool come from
+[ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
+(`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`).
 
 **Used the four older skills?** Before the plugin, this repo came with four skills (`writing-plans`,
 `test-driven-development`, `verification-before-completion`, `receiving-code-review`). They are no

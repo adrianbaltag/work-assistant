@@ -122,5 +122,4 @@ you see one line when Claude starts, and the hooks do nothing: they never stop C
 The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
 (`LICENSE-superpowers.txt`). The `ui-standards` catalog and search tool come from
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
-(`skills/ui-standards/LICENSE-ui-ux-pro-max.txt`). `flowchart`'s draw.io part is based on
-[jgraph/drawio-mcp](https://github.com/jgraph/drawio-mcp), Apache-2.0.
+(`skills/ui-standards/LICENSE-ui-ux-pro-max.txt`).

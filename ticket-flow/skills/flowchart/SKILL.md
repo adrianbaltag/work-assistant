@@ -4,7 +4,7 @@ description: Draw or change a flowchart as one HTML file that opens in any brows
 ---
 <!-- Built 2026-12-04, written by the rules of writing-for-agents. Moved into ticket-flow 2026-12-05 (0.2.3).
      Why HTML: the whole team has Claude, so Claude is the editor. One file, nothing to install, easy to send.
-     draw.io is the side road for hand editing (drawio.md, from jgraph/drawio-mcp, Apache-2.0).
+     The side file for a hand-edited diagram app was dropped 2026-12-05 (0.2.3): the team won't use it.
      Google Drawings was checked and dropped: programs cannot write to it. -->
 
 A flowchart is one HTML file. People look at it in a browser. To change it, they ask Claude.
@@ -71,8 +71,3 @@ When the engineer asks for a chart of this project, or of a part of it:
 - Top to bottom. Left to right only when the engineer asks.
 - Words: 1 to 5 in a box, 1 to 3 on an arrow. A decision is a question, and its arrows say Yes and No.
 - No tokens, real host names, real IDs or company links in a chart.
-
-## Side file
-
-- The engineer asks for a draw.io file (someone must drag boxes by hand): read `drawio.md` and follow it
-  instead of the steps above.
