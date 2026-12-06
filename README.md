@@ -406,7 +406,7 @@ that from `requirements.md`:
 | Approved plan with an open milestone | everything |
 | A milestone was ticked in this session | notes only, until you start a new session (or `/clear`) |
 | Every milestone is ticked | notes and `PLAN.md` (new code needs a new milestone first) |
-| The ticket is closed | notes only (a fault: say `reopen: <what broke>`; a new wish is a new ticket, with its own folder) |
+| The ticket is closed | notes only, reading is always fine (a fault: say `reopen: <what broke>`; a new wish is a new ticket, with its own folder) |
 
 A note is any `.md` file except `PLAN.md`, `.gitignore`, a chart (an `.html` file directly in `docs/diagrams/`, where the flowchart skill saves it), and a look-up query (a `.sql` file directly in `queries/`, that you run by hand in the database).
 

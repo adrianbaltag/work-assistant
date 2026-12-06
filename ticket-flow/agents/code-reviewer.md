@@ -57,6 +57,7 @@ Check:
 - The contract: for each Then and And in `requirements.md` that this milestone covers, is it really true in the code?
 - Bad input and failures: an empty value, a missing file, a source that is down, the job running twice. Does the code hold up, or does it do the wrong thing quietly?
 - Tests: new logic with no test. A test that would still pass if the code were broken. A test that reads or changes a live system.
+- Weak tests. A weak test breaks when the code is rearranged but does the same thing, checks that one of the code's own functions "was called", looks inside the code's own working data to see what happened, works out the expected value the same way the code does, or fakes one of the code's own functions instead of the outside world. These are always GOOD TO KNOW, never MUST FIX: a weak test is not a wrong result. Only a test that reads a live system stays a must fix, as above.
 - Failures that tell nobody: an error that is swallowed, or a failure path that logs nothing.
 - Risk: code that changes, deletes, closes or sends anything in a live system with no dry run and no way to undo it.
 - Secrets and data: a password, key or token in the code. A data file being added.

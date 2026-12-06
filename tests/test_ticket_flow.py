@@ -860,7 +860,7 @@ def test_no_skill_makes_or_switches_a_branch(name):
 # -- who decides the steps (the try got two plans and two reviewers: the plugin's and the engineer's own) --
 
 STEPS_RULE = ("**This plugin decides the steps in a ticket folder:** plan, review, tick, commit, close. "
-              "The engineer's own rules, skills and agents for planning, reviewing, committing or closing work "
+              "The engineer's own rules, skills and agents for planning, reviewing, debugging, committing or closing work "
               "stay quiet here")
 
 
@@ -1210,3 +1210,63 @@ def test_a_shorter_description_keeps_every_trigger_phrase(name):
     description = front_matter(skill_text(name))[0]["description"]
     for phrase in TRIGGERS[name]:
         assert phrase in description
+
+
+# ---------- 0.2.1 (plan 2026-12-05): the new rules for building ----------
+
+def rule_block_text():
+    text = RULE_BLOCK.read_text(encoding="utf-8")
+    return " ".join(text[text.index("```markdown"):text.rindex("```")].split())
+
+
+def test_the_rule_block_says_how_to_say_it_again():
+    """Once, in the rule block: every skill would need it, and the block is read in every work_jira session."""
+    block = rule_block_text()
+    assert "The user says they don't understand: say it a new way" in block
+    assert "where we are in one line" in block and "one small example" in block and "the one thing you need" in block
+    header = " ".join(RULE_BLOCK.read_text(encoding="utf-8").split("```markdown")[0].split())
+    assert "no \"they don't understand\" line" in header                     # an older paste is pasted over
+    for name in SKILLS:
+        assert "they don't understand" not in whole_skill(name)      # said once, in the block
+
+
+BAD_TEST_SIGNS = ["Breaks when the code is rearranged", "own functions \"was called\"",
+                  "Looks inside the code's own working data", "Works out the expected value the same way the code does"]
+
+
+def test_step_2_fakes_only_the_outside_world_and_lists_the_bad_test_signs():
+    step_2 = one_line(section(skill_text("build-milestone"), "Step 2"))
+    assert "Fake only the outside world" in step_2 and "never your own functions" in step_2
+    for sign in BAD_TEST_SIGNS:
+        assert sign in step_2.split("Do this instead")[1]               # in the table
+
+
+def test_the_reviewer_reports_the_bad_test_signs_as_good_to_know_only():
+    """Q4 = B: the reviewer checks the tests too. A weak test never holds the tick; a live one still does."""
+    text = one_line(reviewer_text())
+    for sign in BAD_TEST_SIGNS:
+        assert sign.lower() in text.lower()
+    assert "fakes one of the code's own functions" in text
+    signs = text[text.index("A weak test"):]
+    signs = signs[:signs.index("as above")]
+    assert "always GOOD TO KNOW" in signs and "never MUST FIX" in signs
+    assert "a test that reads a live system" in signs                 # that one stays a must fix, as before
+
+
+def test_bugs_md_holds_the_debugging_steps_and_build_milestone_points_at_it_twice():
+    bugs = one_line(side_file("build-milestone", "BUGS.md"))
+    for step in ("One command that fails", "Shrink it", "3 to 5 possible causes", "One change at a time", "Fix it"):
+        assert step in bugs
+    assert "never a live system" in bugs.lower()
+    assert "Show the engineer the list before" in bugs                # they may know which cause it is
+    assert "[DEBUG-" in bugs and "remove" in bugs.lower()              # tagged logs, all taken out after
+    assert "After 3 failed fixes: stop" in bugs and '"Changing the plan later"' in bugs
+    assert "Step 2 rule" in bugs                                        # the fix still goes test first
+    for left_out in ("bisect", "Playwright", "tracing.md", "Adrian"):
+        assert left_out not in bugs
+
+    build = skill_text("build-milestone")
+    bug_line = one_line(section(build, "Step 2"))
+    assert "A bug you meet on the way" in bug_line and "read `BUGS.md`, next to this file" in bug_line
+    stop = one_line(section(build, "Stop and start over when"))
+    assert "you cannot say why a test failed (read `BUGS.md`)" in stop

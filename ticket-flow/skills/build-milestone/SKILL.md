@@ -31,7 +31,7 @@ One milestone, one session: test first, code, proof, an independent review, the 
   switch, merge or delete a branch by yourself, even when the engineer's own rules say that
   work goes on a branch. A folder that is already on another branch: Step 0 says what to do.
 - **This plugin decides the steps in a ticket folder:** plan, review, tick, commit, close. The
-  engineer's own rules, skills and agents for planning, reviewing, committing or closing work
+  engineer's own rules, skills and agents for planning, reviewing, debugging, committing or closing work
   stay quiet here: do not run them on top of these steps. Their rules for HOW code is written
   (logging, code checks such as ruff, style) still count.
 - The ticket's `CLAUDE.md`, and `MY_DEFAULTS.md` if there is one in the project folder or the
@@ -44,7 +44,7 @@ Read `requirements.md`, `PLAN.md` and `tracking_log.md`. Take the first row that
 | What you find | Do this |
 |---|---|
 | The engineer says the ticket is done (dropped, or done another way) | Close it, at any stage: before the creator's yes, before a plan, or with milestones still open. Go to "Close the ticket" in "Closing the ticket", and write that the engineer said so. |
-| `requirements.md` has a `## Closed` section | Look at the newest of `## Closed` and `## Reopened`: if `## Reopened` is lower in the file, the ticket is open again: if every milestone is ticked and no milestone line under it yet, the fix milestone is missing, so stop, the next step is `ticket-flow:plan-milestones`, "Reopening the ticket", step 5; else take the next row that fits. Else the ticket is closed. Say so. If the engineer says something broke or needs a small change ("reopen: <what broke>"), the next step is `ticket-flow:plan-milestones`, "Reopening the ticket". A new wish is a new ticket with its own folder: it starts there, with `ticket-flow:clear-ticket`. Else stop. |
+| `requirements.md` has a `## Closed` section | Look at the newest of `## Closed` and `## Reopened`: if `## Reopened` is lower in the file, the ticket is open again: if every milestone is ticked and no milestone line under it yet, the fix milestone is missing, so stop, the next step is `ticket-flow:plan-milestones`, "Reopening the ticket", step 5; else take the next row that fits. Else the ticket is closed. Say so. If the engineer says something broke or needs a small change ("reopen: <what broke>"), the next step is `ticket-flow:plan-milestones`, "Reopening the ticket". A new wish is a new ticket with its own folder: it starts there, with `ticket-flow:clear-ticket`. Else stop. Reading the ticket and answering questions about it is always fine: only writing is limited. |
 | Status is not `CONFIRMED BY CREATOR` | Stop. The next step is the `ticket-flow:clear-ticket` skill. |
 | No milestone lines, or no `Plan approved by` line | Stop. The next step is the `ticket-flow:plan-milestones` skill. |
 | A milestone was already ticked in this session | Stop. Tell the engineer to start a new session (or `/clear`) for the next one. |
@@ -90,7 +90,8 @@ If a "check only" milestone turns out to need code, it is a code milestone. All 
 Follow the milestone's steps in `PLAN.md`.
 
 1. **Write one test** for one behaviour, with the name from `PLAN.md` and the exact values
-   from `requirements.md`. Use the real code and small made-up sample data.
+   from `requirements.md`. Use the real code and small made-up sample data. Fake only the
+   outside world (database, API, email, clock), never your own functions.
 2. **Run it and watch it fail.** It must fail because the behaviour is missing, not because
    of a typo or a bad import. If it passes at once, it tests something that already works:
    change the test.
@@ -100,11 +101,21 @@ Follow the milestone's steps in `PLAN.md`.
 5. **Tidy up** names and repeats while the suite stays green. No new behaviour here.
 6. Next behaviour: back to 1.
 
+A test with one of these signs passes for the wrong reason, or breaks for none. Change it:
+
+| Sign | Do this instead |
+|---|---|
+| Breaks when the code is rearranged but does the same thing | Test through the function the job calls |
+| Checks that one of your own functions "was called" | Check the result |
+| Looks inside the code's own working data to see what happened | Check what the code gives back or writes out |
+| Works out the expected value the same way the code does | Write it as a plain number or text, from `requirements.md` |
+
 If you wrote code before its test, delete that code and start again from the test. Do not
 keep it "for reference".
 
 A bug you meet on the way: first a test that shows the bug and fails, then the fix. The test
-stays, so the bug cannot come back.
+stays, so the bug cannot come back. Its cause is not clear at once: read `BUGS.md`, next to
+this file.
 
 If the plan turns out to be wrong (a step that cannot work, a missing piece), stop and tell
 the engineer. Fix the plan together by the rules in `ticket-flow:plan-milestones`, then carry
@@ -349,7 +360,7 @@ Part 2 (the reply) and "Close the ticket".
 
 - you wrote code before its test
 - a new test passed the first time you ran it
-- you cannot say why a test failed
+- you cannot say why a test failed (read `BUGS.md`)
 - you are about to write "done", "fixed" or "works" without a run in this message
 - you think "too simple to test", "I'll add the test after" or "just this once"
 

@@ -108,7 +108,9 @@ STEPS = {
             'skill ("Closing the ticket").',
     "reopened": "{name} was reopened, and its fix milestone is not added yet. Next step: the "
                 'ticket-flow:plan-milestones skill ("Reopening the ticket", step 5).',
-    "closed": "{name} is closed. " + REOPEN_HOW,
+    # 0.2.1: at work a closed ticket was not even read ("guardrails"). The gate blocks writes only.
+    "closed": "{name} is closed. Reading the ticket and answering questions about it is always fine: "
+              "only writing is limited. " + REOPEN_HOW,
 }
 
 OLD_TICKET_BOTH = """{name} was started before ticket-flow: its requirements.md has no Status line and no \

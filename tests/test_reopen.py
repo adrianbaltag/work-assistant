@@ -224,3 +224,37 @@ def test_the_plugin_version_is_bumped_for_g4():
     """The Mac's copy of the plugin is keyed by version: every plugin change needs a new one."""
     version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
     assert tuple(int(part) for part in version.split(".")) >= (0, 1, 7)
+
+
+# ---------- 0.2.1: a closed ticket can still be read ----------
+# At work a closed ticket's code, read from another folder, was refused "due to guardrails": the closed wording
+# said only "stop". The gate only blocks writes, so every closed message says reading is fine.
+
+READING_IS_FINE = "Reading the ticket and answering questions about it is always fine: only writing is limited."
+
+
+def test_the_hook_says_reading_a_closed_ticket_is_fine_at_session_start_and_at_a_stop(tmp_path):
+    settings, work = ticket(tmp_path, CLOSED)
+    assert READING_IS_FINE in write(settings, work / "report.py")       # the gate's stop
+    (work / ".git").mkdir()
+    context, _ = begin(settings, work)
+    assert READING_IS_FINE in context                                    # session start
+
+
+@pytest.mark.parametrize("name", ["clear-ticket", "plan-milestones", "build-milestone"])
+def test_every_skill_says_reading_a_closed_ticket_is_fine(name):
+    row = " ".join(table_row(section(skill_text(name), "Step 0"), "`requirements.md` has a `## Closed` section").split())
+    assert READING_IS_FINE in row
+    assert row.index("stop") < row.index(READING_IS_FINE)               # the stop is for writing, said right after it
+
+
+def test_the_rule_block_and_both_readmes_say_reading_a_closed_ticket_is_fine():
+    assert "reading it is always fine" in rule_block()
+    for readme in ("README.md", "ticket-flow/README.md"):
+        text = " ".join((REPO / readme).read_text(encoding="utf-8").split())
+        assert "| The ticket is closed | notes only, reading is always fine" in text
+
+
+def test_the_plugin_version_is_bumped_for_the_new_build_rules():
+    version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    assert tuple(int(part) for part in version.split(".")) >= (0, 2, 1)

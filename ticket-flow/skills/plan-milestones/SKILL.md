@@ -28,7 +28,7 @@ Python developer would do anyway.
   again: stop and go back to the `ticket-flow:clear-ticket` skill.
 - Made-up names and data only in examples.
 - **This plugin decides the steps in a ticket folder:** plan, review, tick, commit, close. The
-  engineer's own rules, skills and agents for planning, reviewing, committing or closing work
+  engineer's own rules, skills and agents for planning, reviewing, debugging, committing or closing work
   stay quiet here: do not run them on top of these steps. Their rules for HOW code is written
   (logging, code checks such as ruff, style) still count.
 - **No branches in a ticket folder.** Every commit goes straight on the main line (the
@@ -43,7 +43,7 @@ Read `requirements.md` and look at its Status line.
 | What you find | Do this |
 |---|---|
 | The engineer says the ticket is done (dropped, or done another way) | Stop. It can close at any stage: the next step is `ticket-flow:build-milestone`, "Closing the ticket". |
-| `requirements.md` has a `## Closed` section | Check this first, and look at the newest of `## Closed` and `## Reopened`: if `## Reopened` is lower in the file, the ticket is open again, so take the next row that fits. Else the ticket is closed. Say so. If the engineer says something broke or needs a small change ("reopen: <what broke>"), go to "Reopening the ticket" below. No milestone is added to a closed ticket, and no plan is changed until it is reopened: a new wish is a new ticket with its own folder, and it starts there with `ticket-flow:clear-ticket`. Else stop. |
+| `requirements.md` has a `## Closed` section | Check this first, and look at the newest of `## Closed` and `## Reopened`: if `## Reopened` is lower in the file, the ticket is open again, so take the next row that fits. Else the ticket is closed. Say so. If the engineer says something broke or needs a small change ("reopen: <what broke>"), go to "Reopening the ticket" below. No milestone is added to a closed ticket, and no plan is changed until it is reopened: a new wish is a new ticket with its own folder, and it starts there with `ticket-flow:clear-ticket`. Else stop. Reading the ticket and answering questions about it is always fine: only writing is limited. |
 | `**Status:** CONFIRMED BY CREATOR` | Go on. |
 | `WAITING FOR CREATOR`, no Status line, or no file | Stop. Say that the plan waits for the creator's yes, and that the next step is the `ticket-flow:clear-ticket` skill. |
 
