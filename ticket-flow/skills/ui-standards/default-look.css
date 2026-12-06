@@ -1,0 +1,19 @@
+/* Adrian's default look. Approved 2026-12-03 on the "Network Alarms Console" sample page.
+   Shades of black, white as the only accent, colour kept for status alone. Font: Poppins.
+   Copy this block into the project's main stylesheet, then add to it. */
+:root{
+  color-scheme:dark;
+  --bg:#0A0A0A; --surface:#131313; --surface-raised:#1B1B1B; --surface-hover:#242424; --border:#2C2C2C; --border-strong:#3D3D3D;
+  --text:#F2F2F2; --text-muted:#A3A3A3; --text-faint:#8A8A8A; --on-light:#0A0A0A; --focus:#F2F2F2; --bar-neutral:#6B6B6B;
+  --critical:#DC3C3D; --major:#F18A59; --minor:#FBB315; --cleared:#0AAC23;
+  --critical-soft:#DC3C3D24; --major-soft:#F18A5924; --minor-soft:#FBB31524; --cleared-soft:#0AAC2324; --shadow:#000000A6;
+  --font:'Poppins',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --fs-xs:.75rem; --fs-sm:.8125rem; --fs-md:.9375rem; --fs-lg:1.0625rem; --fs-title:clamp(1.25rem,1rem + 1vw,1.5rem); --fs-kpi:clamp(1.75rem,1.3rem + 1.6vw,2.375rem);
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --lh-tight:1.15; --lh-body:1.5; --track-caps:.06em;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  --r-sm:4px; --r-md:8px; --r-lg:12px; --r-pill:999px; --line:1px; --stripe:3px; --ring:2px; --seg-gap:2px;
+  --icon:14px; --dot:8px; --row-h:44px;
+  --t-fast:150ms; --t-med:250ms; --t-enter:400ms; --t-stagger:40ms; --ease:cubic-bezier(.22,.61,.36,1);
+}
+/* Font: https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap
+   GSAP: ease 'power2.out'. Read durations from the tokens. Page settles in once, then charts rise. */

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How an alarm becomes a ticket</title>
+<!-- CHART MAP. Keep it in step with the drawing: change both together.
+Title: How an alarm becomes a ticket
+Direction: top to bottom
+Grid: 3 columns (centre x 120, 360, 600), rows 140 apart (centre y 58, 198, 338, 478)
+Boxes:
+  start   | ends     | col 1, row 0 | Alarm comes in
+  crit    | decision | col 1, row 1 | Critical?
+  log     | step     | col 2, row 1 | Write to the log
+  ticket  | step     | col 1, row 2 | Open a ticket
+  done    | ends     | col 1, row 3 | Done
+Arrows:
+  start -> crit
+  crit -> ticket | Yes
+  crit -> log | No
+  ticket -> done
+  log -> done
+-->
+<style>
+:root{
+  --bg:#F7F8FA; --card:#FFFFFF; --text:#1B1F24; --text-muted:#5B6472; --border:#DDE2EA;
+  --step-fill:#EEF4FF; --step-line:#9DB8F2;
+  --ends-fill:#E7F6EC; --ends-line:#8BCB9F;
+  --decision-fill:#FFF6E0; --decision-line:#E8C36A;
+  --wait-fill:#FFF0E5; --wait-line:#F0B48A;
+  --error-fill:#FDECEC; --error-line:#EBA3A3;
+  --data-fill:#F3EEFF; --data-line:#B9A6F0;
+  --other-fill:#F2F4F7; --other-line:#B8C0CC;
+  --arrow:#8A94A6; --print-bg:#FFFFFF;
+  --font:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --fs-title:clamp(1.25rem,1rem + 1vw,1.6rem); --fs-body:.9375rem; --fs-small:.8125rem; --fs-node:15px; --fs-edge:13px;
+  --fw-title:600; --lh-title:1.2; --lh-body:1.5;
+  --s2:8px; --s4:16px; --s5:24px; --s6:32px; --page:860px;
+  --r-sm:4px; --r-lg:12px; --line:1.5px; --line-hover:3px; --swatch:14px; --lift:8px;
+  --t-fast:150ms; --t-enter:450ms; --t-stagger:90ms; --ease:cubic-bezier(.22,.61,.36,1);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--fs-body);line-height:var(--lh-body)}
+main{max-width:var(--page);margin:0 auto;padding:var(--s6) var(--s4);display:grid;gap:var(--s5)}
+h1{margin:0;font-size:var(--fs-title);font-weight:var(--fw-title);line-height:var(--lh-title)}
+.sub{margin:var(--s2) 0 0;color:var(--text-muted)}
+.card{background:var(--card);border:var(--line) solid var(--border);border-radius:var(--r-lg);padding:var(--s5)}
+svg{display:block;width:100%;height:auto}
+.node rect,.node polygon{stroke-width:var(--line);transition:stroke-width var(--t-fast) var(--ease)}
+.node:hover rect,.node:hover polygon{stroke-width:var(--line-hover)}
+.node text{font-size:var(--fs-node);fill:var(--text);text-anchor:middle;dominant-baseline:central}
+.step rect{fill:var(--step-fill);stroke:var(--step-line)}
+.ends rect{fill:var(--ends-fill);stroke:var(--ends-line)}
+.decision polygon{fill:var(--decision-fill);stroke:var(--decision-line)}
+.wait rect{fill:var(--wait-fill);stroke:var(--wait-line)}
+.error rect{fill:var(--error-fill);stroke:var(--error-line)}
+.data rect{fill:var(--data-fill);stroke:var(--data-line)}
+.other rect{fill:var(--other-fill);stroke:var(--other-line)}
+.edge{fill:none;stroke:var(--arrow);stroke-width:var(--line)}
+.edge-label{font-size:var(--fs-edge);fill:var(--text-muted)}
+.legend{display:flex;flex-wrap:wrap;gap:var(--s4);margin:0;padding:0;list-style:none;color:var(--text-muted);font-size:var(--fs-small)}
+.legend li{display:flex;align-items:center;gap:var(--s2)}
+.swatch{width:var(--swatch);height:var(--swatch);border-radius:var(--r-sm);border:var(--line) solid}
+.swatch.ends{background:var(--ends-fill);border-color:var(--ends-line)}
+.swatch.step{background:var(--step-fill);border-color:var(--step-line)}
+.swatch.decision{background:var(--decision-fill);border-color:var(--decision-line)}
+.swatch.wait{background:var(--wait-fill);border-color:var(--wait-line)}
+.swatch.error{background:var(--error-fill);border-color:var(--error-line)}
+.swatch.data{background:var(--data-fill);border-color:var(--data-line)}
+.swatch.other{background:var(--other-fill);border-color:var(--other-line)}
+.notes h2{margin:0 0 var(--s4);font-size:var(--fs-body);font-weight:var(--fw-title)}
+.notes ul{margin:0;padding-left:var(--s5);display:grid;gap:var(--s2)}
+.notes code{font-family:var(--font-mono);font-size:var(--fs-small);color:var(--text-muted)}
+footer{color:var(--text-muted);font-size:var(--fs-small)}
+@media (prefers-reduced-motion:no-preference){
+  .node,.edge,.edge-label{opacity:0;animation:rise var(--t-enter) var(--ease) forwards;animation-delay:calc(var(--i) * var(--t-stagger))}
+  .node{transform:translateY(var(--lift))}
+  @keyframes rise{to{opacity:1;transform:none}}
+}
+@media print{body{background:var(--print-bg)}.card{border:0;padding:0}.node,.edge,.edge-label{opacity:1;animation:none;transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>How an alarm becomes a ticket</h1>
+    <p class="sub">What happens to a new alarm, step by step.</p>
+  </header>
+  <section class="card">
+    <svg viewBox="0 0 720 530" role="img" aria-label="How an alarm becomes a ticket" aria-describedby="d">
+      <desc id="d">An alarm comes in. If it is critical, a ticket is opened. If not, it is written to the log. Both paths end at Done.</desc>
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <g class="node ends" id="n-start" style="--i:0"><rect x="260" y="30" width="200" height="56" rx="28"/><text x="360" y="58">Alarm comes in</text></g>
+      <path class="edge" data-from="start" data-to="crit" style="--i:1" d="M360 86V144" marker-end="url(#arrow)"/>
+      <g class="node decision" id="n-crit" style="--i:1"><polygon points="360,148 460,198 360,248 260,198"/><text x="360" y="198">Critical?</text></g>
+      <path class="edge" data-from="crit" data-to="log" style="--i:2" d="M460 198H496" marker-end="url(#arrow)"/>
+      <text class="edge-label" style="--i:2" x="466" y="186">No</text>
+      <g class="node step" id="n-log" style="--i:2"><rect x="500" y="170" width="200" height="56" rx="8"/><text x="600" y="198">Write to the log</text></g>
+      <path class="edge" data-from="crit" data-to="ticket" style="--i:2" d="M360 248V306" marker-end="url(#arrow)"/>
+      <text class="edge-label" style="--i:2" x="372" y="272">Yes</text>
+      <g class="node step" id="n-ticket" style="--i:2"><rect x="260" y="310" width="200" height="56" rx="8"/><text x="360" y="338">Open a ticket</text></g>
+      <path class="edge" data-from="ticket" data-to="done" style="--i:3" d="M360 366V446" marker-end="url(#arrow)"/>
+      <path class="edge" data-from="log" data-to="done" style="--i:3" d="M600 226V478H464" marker-end="url(#arrow)"/>
+      <g class="node ends" id="n-done" style="--i:3"><rect x="260" y="450" width="200" height="56" rx="28"/><text x="360" y="478">Done</text></g>
+    </svg>
+  </section>
+  <ul class="legend" aria-label="Legend">
+    <li><span class="swatch ends"></span>Start and end</li>
+    <li><span class="swatch decision"></span>Decision</li>
+    <li><span class="swatch step"></span>Step</li>
+  </ul>
+  <!-- Charts drawn from a project's code add these two cards. Other charts leave them out. -->
+  <section class="card notes">
+    <h2>Where in the code</h2>
+    <ul>
+      <li>Critical?: <code>alarms.py is_critical</code></li>
+      <li>Open a ticket: <code>tickets.py open_ticket</code></li>
+    </ul>
+  </section>
+  <section class="card notes">
+    <h2>Not shown</h2>
+    <ul>
+      <li>The ticket system does not answer: the alarm is written to the log and tried again later.</li>
+    </ul>
+  </section>
+  <footer>To change this chart: open the file with Claude and say what to change. To share it: send the file itself.</footer>
+</main>
+</body>
+</html>
