@@ -4,3 +4,4 @@
 "check_setup.py" = ["T201"]
 "project_note.py" = ["T201"]
 "work_jira_hooks.py" = ["T201"]
+"tools/demo_ticket.py" = ["T201"]

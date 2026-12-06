@@ -10,6 +10,7 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - App: `.venv/bin/python app.py` → http://127.0.0.1:5050. Restart it after every code change.
 - Ruff: `ruff check --select T201,LOG,G <files>` (ruff is global, not in `.venv`).
 - Setup check with real logins: `.venv/bin/python check_setup.py` (sends one tiny real Claude message).
+- Plugin live try: `.venv/bin/python tools/demo_ticket.py <state>` makes a made-up ticket + card; `--remove DEMO-<n>` after.
 
 ## Files
 

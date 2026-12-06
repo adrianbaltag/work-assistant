@@ -1,0 +1,229 @@
+"""Make a made-up ticket folder (and its dashboard card) for a ticket-flow live try, and remove it after.
+
+    .venv/bin/python tools/demo_ticket.py closed            # makes work_jira/DEMO-9001 (next free number)
+    .venv/bin/python tools/demo_ticket.py --remove DEMO-9001
+
+States: the 8 the hooks know (work_jira_hooks.state_of_text). Folders come from settings.ini.
+Only names like DEMO-9001 can be removed, so a real ticket folder is never touched.
+Made-up content only: this repo is public.
+"""
+
+import argparse
+import re
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # run as a script: find notes.py etc.
+
+import notes                    # noqa: E402
+import project_note as pn       # noqa: E402
+
+STATES = ("new", "old", "waiting", "plan", "build", "done", "reopened", "closed")
+NAME = re.compile(r"DEMO-\d+")
+FIRST_NUMBER = 9001
+CREATOR = "Sam Example"
+ENGINEER = "Alex Example"
+WHAT = "List the files in one folder that are older than 7 days, in a short daily report."
+
+
+class DemoError(Exception):
+    """A plain-English reason the tool did nothing."""
+
+
+# ---------- the files of each state ----------
+
+def demo_files(name, state, today):
+    """{path inside the ticket folder: text} for a made-up ticket in this state. today = "YYYY-MM-DD"."""
+    files = {pn.TICKET: f"# {name}\n\nCreated by: {CREATOR}\n\n{pn.DESCRIPTION_HEADING}\n{WHAT}\n"}
+    if state == "new":                     # what + New project makes: clear-ticket Step 0 writes the rest
+        return files
+    files["CLAUDE.md"] = (f"# {name}\n\n- What was agreed with the creator: `requirements.md`\n"
+                          "- Where the work stands: `tracking_log.md` (the dashboard card is filled from it)\n")
+    files[".gitignore"] = "__pycache__/\n.pytest_cache/\n.claude/\n.env\n*.csv\nmeetings/\ndrafts/\ndata/\n"
+    files[pn.REQUIREMENTS] = requirements(name, state, today)
+    files[pn.TRACKING_LOG] = tracking_log(name, state, today)
+    if state in ("old", "build", "done", "reopened", "closed"):
+        files["script/x.py"] = SCRIPT
+    return files
+
+
+SCRIPT = '''"""Made-up demo script: list the files in a folder older than 7 days."""
+
+import sys
+import time
+from pathlib import Path
+
+WEEK = 7 * 24 * 3600
+
+
+def old_files(folder, now):
+    """The names of the files in folder last changed more than 7 days before now, sorted."""
+    return sorted(p.name for p in Path(folder).iterdir() if p.is_file() and now - p.stat().st_mtime > WEEK)
+
+
+if __name__ == "__main__":
+    print("\\n".join(old_files(sys.argv[1], time.time())))
+'''
+
+
+def requirements(name, state, today):
+    """requirements.md written so the hooks read it as this state."""
+    head = f"# {name} — requirements\n\n"
+    body = (f"## What the ticket says\n{WHAT}\n\n## What exists today\nNothing yet\n\n"
+            f"## What we know\n- [Known] The folder is on a shared drive ({CREATOR}, {today})\n")
+    if state == "old":                      # before ticket-flow: no Status line, milestones, one ticked
+        return head + body + "\n## Milestones\n" + milestone_lines(ticked=1) + "\n"
+    if state == "waiting":
+        return (head + f"**Status:** WAITING FOR CREATOR (since {today})\n\n" + body
+                + f"\n## Questions for the creator ({CREATOR})\n1. Should the report count folders too, "
+                "or only files?\n")
+    text = (head + f"**Status:** CONFIRMED BY CREATOR ({today})\n\n## The creator's yes\n"
+            f"Told by {ENGINEER}: yes, files only, one report a day.\n"
+            f'Asked about a "but": none ({ENGINEER}, {today})\n\n' + body)
+    if state == "plan":
+        return text
+    ticked = {"build": 1, "done": 3, "reopened": 3, "closed": 3}[state]
+    text += (f"\n## Milestones\nPlan approved by {ENGINEER} ({today})\n" + milestone_lines(ticked))
+    if state in ("reopened", "closed"):
+        text += f"\n## Closed\nTold by {ENGINEER}: {CREATOR} says the report works.\n"
+    if state == "reopened":
+        text += f"\n## Reopened ({today}): the report skips files with a space in the name\n"
+    return text
+
+
+def milestone_lines(ticked):
+    """The 3 made-up milestone lines, the first `ticked` of them ticked."""
+    lines = ["M1 — read the folder · Done when: test_lists_old_files, test_skips_new_files pass",
+             "M2 — write the daily report · Done when: test_writes_report pass",
+             f"M3 — run it on a real folder · Done when: user check — {ENGINEER} runs it and checks three files"]
+    return "".join(f"- [{'x' if i < ticked else ' '}] {line}\n" for i, line in enumerate(lines))
+
+
+def tracking_log(name, state, today):
+    """tracking_log.md with the 3 headings the dashboard reads, filled to match the state."""
+    now, after, last = {
+        "old": ("M2 — write the daily report", "M3 — run it on a real folder", "M1 done"),
+        "waiting": ("Wait for the creator's reply", "Get the creator's yes on the real issue", "questions sent"),
+        "plan": ("Plan the milestones", "Build M1", "creator said yes"),
+        "build": ("M2 — write the daily report", "M3 — run it on a real folder", "M1 done"),
+        "done": ("Close the ticket with the creator", "Nothing", "M3 done, every milestone ticked"),
+        "reopened": ("Add the fix milestone", "Build the fix", "reopened: files with a space are skipped"),
+        "closed": ("Nothing: the ticket is closed", "Nothing", "ticket closed"),
+    }[state]
+    return (f"# {name} — tracking log\n\n{pn.HEADINGS['now']}\n{now}\n\n{pn.HEADINGS['next']}\n{after}\n\n"
+            f"{pn.HEADINGS['last']}\n{today} — {last}\n")
+
+
+# ---------- make and remove ----------
+
+def taken(work_jira, projects, name):
+    """True when this name is a work folder, a card, or an archived card already."""
+    archive = Path(projects) / notes.ARCHIVE_FOLDER
+    archived = archive.is_dir() and any(notes.archived_name(p.name) == name for p in archive.iterdir())
+    return (Path(work_jira) / name).exists() or (Path(projects) / name).exists() or archived
+
+
+def next_name(work_jira, projects):
+    """The first free DEMO-<number>, from DEMO-9001 up."""
+    number = FIRST_NUMBER
+    while taken(work_jira, projects, f"DEMO-{number}"):
+        number += 1
+    return f"DEMO-{number}"
+
+
+def make(work_jira, projects, state, now):
+    """Make a made-up ticket folder in this state and its dashboard card. Returns (folder, card)."""
+    if state not in STATES:
+        raise DemoError(f"Unknown state {state!r}. Pick one of: {', '.join(STATES)}.")
+    name = next_name(work_jira, projects)
+    folder = Path(work_jira) / name
+    if folder.exists():
+        raise DemoError(f"{folder} already exists: nothing was changed. Remove it first, or pick another name.")
+    card = Path(projects) / name
+    ours = [] if card.exists() else [card]      # next_name checked it is free: a card there now is this run's
+    try:
+        folder.mkdir()
+        ours.insert(0, folder)
+        for inside, text in demo_files(name, state, now.strftime("%Y-%m-%d")).items():
+            file = folder / inside
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text, encoding="utf-8")
+        card, _ = pn.create(projects, folder, f"Demo ticket ({state})", "", now)
+    except OSError as err:              # not half made: take away what this run made (never anything else)
+        why = f"Could not make {name} ({err.strerror or err}: {err.filename or ''})."
+        stayed = []
+        for path in ours:
+            try:
+                if path.exists():
+                    shutil.rmtree(path)
+            except OSError:
+                stayed.append(f"Still there: {path}")
+        if stayed:
+            raise DemoError("\n".join([why] + stayed + [f"Remove it with: tools/demo_ticket.py --remove {name}"
+                                                       ])) from None
+        raise DemoError(f"{why} Nothing was made. Check that both folders in settings.ini exist and can be "
+                        "written to, then run this again.") from None
+    return folder, card
+
+
+def remove(work_jira, projects, name):
+    """Delete a demo ticket: its work folder, its card, and any archived copy of the card. Returns what went."""
+    if not NAME.fullmatch(name or ""):
+        raise DemoError(f"Only a demo ticket can be removed: a name like DEMO-9001, not {name!r}. "
+                        "Nothing was deleted.")
+    archive = Path(projects) / notes.ARCHIVE_FOLDER
+    found = [Path(work_jira) / name, Path(projects) / name]
+    if archive.is_dir():
+        found += sorted(p for p in archive.iterdir() if notes.archived_name(p.name) == name)
+    found = [p for p in found if p.exists()]
+    gone, stuck = [], []
+    for path in found:
+        try:
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            gone.append(path)
+        except OSError as err:          # a file open in another program (Windows), or no right to delete
+            stuck.append(f"Could not delete {path} ({err.strerror or err}).")
+    if stuck:
+        raise DemoError("\n".join([f"Deleted {p}" for p in gone] + stuck
+                                   + ["Close any program or Claude session using it, then run this again."]))
+    return gone
+
+
+# ---------- command line ----------
+
+def main(argv=None, settings=notes.SETTINGS_FILE, now=None):
+    """Make or remove one demo ticket. Returns the exit code (0 = done, 1 = nothing done)."""
+    parser = argparse.ArgumentParser(description="Made-up ticket folders for ticket-flow live tries.")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("state", nargs="?", choices=STATES, help="the state of the new demo ticket")
+    group.add_argument("--remove", metavar="DEMO-NUMBER", help="delete this demo ticket and its card")
+    args = parser.parse_args(argv)
+
+    folders = notes.load_settings(settings)
+    projects = folders.get("projects_folder", "").strip()
+    work_jira = folders.get("work_jira_folder", "").strip()
+    if not projects or not work_jira or not Path(projects).is_dir() or not Path(work_jira).is_dir():
+        print(f"Set projects_folder= and work_jira_folder= in {settings} to folders that exist, then run "
+              "this again.")
+        return 1
+    try:
+        if args.remove is not None:
+            gone = remove(work_jira, projects, args.remove)
+            print("\n".join(f"Deleted {p}" for p in gone) or f"Nothing named {args.remove} to remove.")
+        else:
+            folder, card = make(work_jira, projects, args.state, now or datetime.now())
+            print(f"Made {folder.name} ({args.state})\n  ticket folder: {folder}\n  dashboard card: {card}\n"
+                  f"Remove it after: tools/demo_ticket.py --remove {folder.name}")
+    except DemoError as err:
+        print(err)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
