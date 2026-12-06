@@ -196,6 +196,16 @@ def remove(work_jira, projects, name):
 
 # ---------- command line ----------
 
+PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
+
+
+def try_command(folder, work_jira):
+    """How to talk to Claude in the new ticket. --add-dir lets it read the plugin's side files and the folder
+    above (GLOSSARY.md, _docs); the -- keeps the message from being read as one more --add-dir folder."""
+    return (f"Try it, from the ticket folder ({folder}):\n"
+            f'  claude -p --permission-mode acceptEdits --add-dir "{PLUGIN}" --add-dir "{work_jira}" -- "<your message>"\n'
+            "  Next turns: the same command with --continue after -p.")
+
 def main(argv=None, settings=notes.SETTINGS_FILE, now=None):
     """Make or remove one demo ticket. Returns the exit code (0 = done, 1 = nothing done)."""
     parser = argparse.ArgumentParser(description="Made-up ticket folders for ticket-flow live tries.")
@@ -218,6 +228,7 @@ def main(argv=None, settings=notes.SETTINGS_FILE, now=None):
         else:
             folder, card = make(work_jira, projects, args.state, now or datetime.now())
             print(f"Made {folder.name} ({args.state})\n  ticket folder: {folder}\n  dashboard card: {card}\n"
+                  f"{try_command(folder, work_jira)}\n"
                   f"Remove it after: tools/demo_ticket.py --remove {folder.name}")
     except DemoError as err:
         print(err)

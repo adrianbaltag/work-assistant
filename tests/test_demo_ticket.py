@@ -2,6 +2,7 @@
 
 import os
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -132,6 +133,22 @@ def test_main_makes_and_removes_using_the_settings_folders(folders, tmp_path, ca
     assert demo.main(["--remove", "DEMO-9001"], settings=settings, now=NOW) == 0
     assert not (work_jira / "DEMO-9001").exists()
     assert not (projects / "DEMO-9001").exists()
+
+
+def test_main_prints_a_try_command_that_can_read_the_plugin_and_the_folder_above(folders, tmp_path, capsys):
+    """Retro 2026-12-05: without --add-dir, claude -p could not read the side files; without --, it ate the prompt."""
+    work_jira, projects = folders
+    settings = tmp_path / "settings.ini"
+    settings.write_text(f"projects_folder={projects}\nwork_jira_folder={work_jira}\n", encoding="utf-8")
+
+    assert demo.main(["new"], settings=settings, now=NOW) == 0
+    out = capsys.readouterr().out
+    plugin = Path(demo.__file__).resolve().parent.parent / "ticket-flow"
+    line = next(row for row in out.splitlines() if "claude -p" in row)
+    assert f'--add-dir "{plugin}"' in line and f'--add-dir "{work_jira}"' in line
+    assert line.rstrip().endswith('-- "<your message>"')
+    assert "--continue" in out                                         # how to send the next turn
+    assert str(work_jira / "DEMO-9001") in out                         # where to run it
 
 
 def test_main_says_what_to_do_when_work_jira_folder_is_not_set(folders, tmp_path, capsys):

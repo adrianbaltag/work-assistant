@@ -29,8 +29,9 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `ticket-flow/`: the Claude Code plugin (3 skills, strict reviewer, `hooks/hooks.json`). Its
   `scripts/run_hook.py` only finds this folder and runs `work_jira_hooks.py`. Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
-- `work_jira_rules.md`: the block people paste into `work_jira\CLAUDE.md`. A change to the ticket flow or
-  the gate also goes here and in both READMEs.
+- `work_jira_rules.md`: the block people paste into `work_jira\CLAUDE.md`. A change to the gate, or to what
+  Claude needs in every work_jira session, also goes here. Both READMEs get every ticket-flow change.
+  <!-- 2026-12-05: rules only a skill uses stay in the skill; the block is read in every session. -->
 - `check_setup.py`: setup checks; `SLACK_SCOPES` must match `slack-app-manifest.json` (a test enforces it).
 - `static/*.js`, `templates/index.html`: the page. The user doesn't write JS: keep it plain and commented.
 
