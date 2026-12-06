@@ -80,6 +80,8 @@ behind, or moved, without the engineer.
    run, what is read-only. Use a line from it where `requirements.md` is silent. No such
    file: carry on and do not mention it.
 4. The ticket's `CLAUDE.md`. Its rules apply to the plan.
+5. `GLOSSARY.md` in the folder above this one, if there is one: the team's word list. The plan
+   uses its words.
 
 New code and its tests go in `script/` (the folder layout: `ticket-flow:clear-ticket`, "Folder
 layout"). The first milestone with code also writes `script/pytest.ini` (`[pytest]`,
@@ -118,6 +120,8 @@ these, as usual: 1. ... 2. ... Anything different for this ticket?"
 
 Then ask one question: "Is this how you would do it?" Change it until the engineer agrees. A
 wrong approach costs one message to fix here, and a whole milestone later.
+
+The approach uses a library or tool new to this ticket: read `DOCS.md`, next to this file.
 
 ## Step 4: cut it into milestones
 
@@ -179,8 +183,8 @@ Rules for the lines:
 
 ## Step 5: the steps, in PLAN.md
 
-Write `PLAN.md` in the project folder. One section per milestone. Keep it short: about one
-line for each test or function.
+Write `PLAN.md` in the project folder. One section per milestone, about one line for each test
+or function. Keep it short: say each thing once, the reason in a few words.
 
 ```markdown
 ### M2 — build the late orders report

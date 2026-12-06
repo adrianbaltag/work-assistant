@@ -1270,3 +1270,108 @@ def test_bugs_md_holds_the_debugging_steps_and_build_milestone_points_at_it_twic
     assert "A bug you meet on the way" in bug_line and "read `BUGS.md`, next to this file" in bug_line
     stop = one_line(section(build, "Stop and start over when"))
     assert "you cannot say why a test failed (read `BUGS.md`)" in stop
+
+
+# ---------- 0.2.2 (plan 2026-12-05): the new rules for asking and planning ----------
+
+def step_4():
+    return one_line(section(skill_text("clear-ticket"), "Step 4"))
+
+
+def test_the_messages_for_people_say_i_dont_know_is_fine_and_ask_what_we_missed():
+    """Item 4: both messages invite "I don't know" and a last open question. Only the senior's gets a context paragraph."""
+    text = step_4()
+    creator = between(text, "Write the creator's message", "For the senior colleague")
+    senior = text[text.index("For the senior colleague"):]
+    for message in (creator, senior):
+        assert "\"I don't know\" is a fine answer" in message
+        assert "Anything we did not ask?" in message
+    assert "context paragraph" in senior and "context paragraph" not in creator
+
+
+def test_the_engineers_own_questions_come_in_one_message_with_a_suggested_answer_each():
+    """Item 5: rounds in Step 4 only. Step 2 stays one question per message, with no suggested answers."""
+    text = step_4()
+    own = text[text.index("Then ask the engineer's questions"):text.index("Write the creator's message")]
+    assert "in ONE numbered message" in own and "suggested answer" in own
+    assert "\"yes\" takes them all" in own and "next round" in own
+    assert "one at a time" not in own
+    assert "Step 4 for team defaults and the engineer's own questions" in rules("clear-ticket")
+    step_2 = one_line(section(skill_text("clear-ticket"), "Step 2"))
+    assert "one per message" in step_2 and "suggest" not in step_2
+
+
+KEEP_SHORT = "Keep it short: say each thing once, the reason in a few words."
+
+
+def test_one_word_list_for_all_of_work_jira_is_read_first_and_written_only_by_clear_ticket():
+    """Item 7 (Q2): GLOSSARY.md sits in the folder above the ticket. Both first skills read it; only clear-ticket writes."""
+    for name in ("clear-ticket", "plan-milestones"):
+        step_1 = one_line(section(skill_text(name), "Step 1"))
+        assert "`GLOSSARY.md` in the folder above this one, if there is one" in step_1
+    step_6 = one_line(section(skill_text("clear-ticket"), "Step 6"))
+    assert "An answer settles what a word means: read `WORD-LIST.md`, next to this file" in step_6
+
+    words = one_line(side_file("clear-ticket", "WORD-LIST.md"))
+    assert "right then" in words                                         # not saved up for later
+    assert "stays in `requirements.md`" in words                        # a word for this ticket only
+    assert "**<word>**" in words                                         # the entry shape
+    assert "No real names" in words and "logins" in words
+    assert KEEP_SHORT in words
+    for name in ("plan-milestones", "build-milestone"):
+        assert "WORD-LIST.md" not in whole_skill(name)                   # only clear-ticket writes it
+
+
+def test_closing_writes_a_short_flow_feedback_note_before_telling_the_engineer():
+    """Item 9 (Q3): 2-3 lines in drafts/ (out of git), no question to the engineer, nobody named."""
+    close = one_line(side_file("build-milestone", "CLOSING.md").split("**Close the ticket:**")[1])
+    assert close.index("Write `drafts/flow-feedback.md`") < close.index("Tell the engineer the ticket is closed")
+    feedback = close[close.index("Write `drafts/flow-feedback.md`"):]
+    assert "2 or 3 lines" in feedback and "slowed the engineer" in feedback
+    assert "`tracking_log.md`" in feedback and "`review-notes.md`" in feedback
+    assert "Ask the engineer nothing" in feedback
+    assert "the colleague who looks after ticket-flow" in feedback
+    assert "new dated block at the end" in feedback                     # reopened and closed again
+    assert "not committed" in feedback                                   # drafts/ stays out of git
+
+
+def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
+    """Item 10: a shared note per library in work_jira/_docs/, read from first-hand docs only if the engineer says yes."""
+    plan = skill_text("plan-milestones")
+    pointer = "The approach uses a library or tool new to this ticket: read `DOCS.md`, next to this file"
+    assert pointer in one_line(section(plan, "Step 3"))              # where the libraries are picked (review 2026-12-05)
+    assert "DOCS.md" not in section(plan, "Step 1")
+
+    docs = one_line(side_file("plan-milestones", "DOCS.md"))
+    assert "`_docs/<name>.md` in the folder above this one" in docs and "same version" in docs
+    assert "python -m pip show <name>" in docs
+    assert "extra tokens" in docs and "Ask first" in docs              # the engineer pays: they decide
+    assert "first-hand" in docs and "a link next to each fact" in docs
+    for part in ("## Answer", "## Key facts", "## Gotchas", "## Not confirmed"):
+        assert part in docs
+    assert "under one page" in docs
+    assert "unchecked" in docs                                           # a no: the plan goes on, facts marked
+    assert KEEP_SHORT in docs
+
+
+def test_the_shared_notes_and_the_word_list_are_no_card_and_no_ticket(tmp_path):
+    """Q7: a folder called docs would show as a card. `_docs` and GLOSSARY.md are left alone by the dashboard and the gate."""
+    work_jira = tmp_path / "work_jira"
+    (work_jira / "_docs").mkdir(parents=True)
+    assert not pn.is_project_folder(work_jira / "_docs")
+    assert hooks.ticket_file(work_jira, work_jira / "_docs" / "requests.md") is None
+    assert hooks.ticket_file(work_jira, work_jira / "GLOSSARY.md") is None
+
+
+def test_files_later_sessions_read_are_written_short():
+    """Item 11: the one line, wherever the plugin writes a file a later session reads (the word list and DOCS.md: above)."""
+    assert KEEP_SHORT in one_line(section(skill_text("plan-milestones"), "Step 5"))
+
+
+def test_a_docs_agent_that_brings_no_note_is_handled_like_a_no():
+    """Review 2026-12-05: no web at work, or an error: the plan must not wait forever or fall back to memory."""
+    docs = one_line(side_file("plan-milestones", "DOCS.md"))
+    assert "No note comes back" in docs
+    failed = docs[docs.index("No note comes back"):]
+    assert "the docs could not be read" in failed and "as for a no" in failed
+    assert "`(unchecked)`" in docs.split("**No.**")[1]

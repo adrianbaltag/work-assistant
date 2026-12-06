@@ -16,8 +16,8 @@ goes to the person who can close it.
 
 - Talk in plain, simple words. No jargon. If a technical word is needed, explain it once.
 - Ask ONE question per message, then wait, unless a step says ONE message (Step 0 for an
-  older ticket, Step 4 for team defaults). A wall of questions gets skimmed, and skimmed
-  answers are guesses.
+  older ticket, Step 4 for team defaults and the engineer's own questions). A wall of
+  questions gets skimmed, and skimmed answers are guesses.
 - No plan, no milestones, no code, no pseudo-code here. Those come after the creator's yes, in
   the next skill. Planning early hides the open questions behind work that looks like progress.
   A hook holds this line: until the yes, only notes (`.md` files, charts in `docs/diagrams/`, look-up `.sql` in `queries/`) can be
@@ -100,6 +100,8 @@ line to the engineer is enough: "I set up the folder."
    and label it **Guess (team default)**. Step 4 checks all of them with the engineer in one
    message. No such file, or it cannot be read: carry on and do not mention it. The file is
    optional.
+4. `GLOSSARY.md` in the folder above this one, if there is one: the team's word list. Use its
+   words, and a fog word it already settles is not asked again.
 
 Then say you have read it, and that four questions come first, one at a time, and that
 "I don't know" is a good answer.
@@ -171,8 +173,11 @@ Team defaults come first, if you used any. Show them all in ONE message, not one
 engineer leaves alone become **Known** `(team default, <date>)`. One that is different for
 this ticket becomes a normal question.
 
-Then ask the engineer's questions, one at a time, each with your suggested answer and a
-one-line reason.
+Then ask the engineer's questions in ONE numbered message, each with your suggested answer
+and a one-line reason. A "yes" takes them all; they can also answer by number ("2: no, it
+runs at night"). New questions that come from their answers are the next round, asked the
+same way. Why one message here: these are quick checks of your suggestions, not open
+questions like Step 2.
 
 Write the creator's message, ready to paste:
 
@@ -182,8 +187,13 @@ Write the creator's message, ready to paste:
 - then the assumptions, under "I will assume these unless you say no:", with letters
   (a, b, c), so the creator can answer "b is wrong"
 - more than about seven real questions: suggest a 15-minute call instead and give the list as the agenda
+- under the questions: "I don't know" is a fine answer.
+- last line: "Anything we did not ask?"
 
-Do the same, shorter, for the senior colleague.
+For the senior colleague, the same, shorter, with one context paragraph on top: the ticket and
+what it is for, in two or three plain sentences. They did not read the ticket; the creator
+wrote it. The same "I don't know" is a fine answer line and the same "Anything we did not ask?"
+last line.
 
 Check before you go on: every Guess and every Unknown is a real question or on an assume list.
 Nothing is left out because it seemed small.
@@ -259,6 +269,7 @@ With the answer:
 4. Look for anything new: a new rule, a new wish, a "you missed X". New things open new
    questions. Add them and go back to Step 4.
 5. An answer you cannot read clearly stays open. Ask again, do not guess what they meant.
+6. An answer settles what a word means: read `WORD-LIST.md`, next to this file.
 
 Replies from a senior colleague are handled the same way.
 
@@ -379,4 +390,4 @@ Which folder a file goes in, and what stays in the top folder: read "Folder layo
 | Insisting on a paste, or on a written recap of a call | Paste or tell is the engineer's call |
 | Writing a retold answer as if it were a quote | Say which it was: `Pasted:`, or `Told by <engineer>:` |
 | Writing "confirmed, no but" when nobody asked | Only what happened. A check goes in the file only if you asked it and the engineer answered. |
-| Asking about team defaults one by one | One message that lists them all |
+| Asking about team defaults, or your own Step 4 questions, one by one | One message that lists them all |

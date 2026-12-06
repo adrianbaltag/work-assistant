@@ -418,7 +418,7 @@ Folders in a ticket (the clear-ticket skill makes them in a new ticket):
 | `queries/` | look-up `.sql` you run by hand (the script never reads it) | yes |
 | `docs/diagrams/` | charts | yes |
 | `meetings/` | your meeting notes | no |
-| `drafts/` | messages Claude writes for you to send (questions for the creator or a colleague) | no |
+| `drafts/` | messages Claude writes for you to send (questions for the creator or a colleague), and `flow-feedback.md` at the close | no |
 | `data/` | exports and samples you put there | no |
 
 An older ticket with code in its top folder: Claude offers once to tidy it, as a milestone of its
@@ -439,6 +439,13 @@ Good to know:
   (`PROD_SCRIPTS`)? **Restore** it on the Completed tab first.
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its
   own folder. Claude can read the old folder's code from there.
+- **One word list for the team.** When an answer settles what a word means, Claude adds it to
+  `work_jira\GLOSSARY.md` (only the clear-ticket skill writes it). Every ticket reads it first.
+- **Notes on a new library.** When a plan uses a library new to the ticket, Claude asks before a
+  background agent reads its official docs (extra tokens). The short note lands in
+  `work_jira\_docs\<name>.md` for the whole team (the `_` keeps it off the dashboard).
+- **Flow feedback.** At the close Claude writes `drafts\flow-feedback.md`: 2 or 3 lines on what
+  slowed you in the flow. Pass it to the colleague who looks after ticket-flow, if you like.
 - **An older ticket** (no `Status` line) is closed too. Claude asks you everything in one message:
   did the creator confirm it, was there a "but", who is the creator, and do you approve the
   milestones. Your one answer opens it.

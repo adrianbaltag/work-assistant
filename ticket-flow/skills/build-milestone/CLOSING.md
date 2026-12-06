@@ -59,4 +59,10 @@ there is no creator, so skip this question.
 3. If the folder has `.git`: add the files you just changed, by name
    (`git add requirements.md tracking_log.md`, and `CLAUDE.md` if `git status` shows it
    changed), then `git commit -m "Ticket closed"`. Never push.
-4. Tell the engineer the ticket is closed. Stop.
+4. Write `drafts/flow-feedback.md`: 2 or 3 lines on what slowed the engineer or was unclear in
+   this flow (the steps, not the code), from `tracking_log.md`, `review-notes.md` and this
+   session. Ask the engineer nothing: you write it from what happened. Reopened and closed again:
+   add a new dated block at the end, never change the old one. `drafts/` is out of git, so it is
+   not committed.
+5. Tell the engineer the ticket is closed, and in one line that `drafts/flow-feedback.md` is
+   there for the colleague who looks after ticket-flow, if they want to pass it on. Stop.

@@ -20,11 +20,14 @@ and `settings.ini` live there, not in the plugin.
    first version). "I don't know" is fine: every guess and unknown goes to the ticket's
    creator, as a real question where a wrong guess does harm or changes what is built, and the
    rest as one list "I will assume these unless you say no". No plan until the creator says a
-   clear yes.
-2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan.
+   clear yes. A word the answers settle goes in the team's word list, `work_jira\GLOSSARY.md`.
+2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan. A
+   library new to the ticket: Claude asks before an agent reads its official docs (extra
+   tokens), and saves a short note for the team in `work_jira\_docs\`.
 3. **build-milestone.** One milestone per session: test first, code, proof, an independent strict
    review, the tick. Then a new session (or `/clear`) for the next one. After the last one, the creator's yes
-   closes the ticket.
+   closes the ticket. Claude then writes `drafts/flow-feedback.md`: 2 or 3 lines on what
+   slowed you in the flow.
 
 ## The gate
 
