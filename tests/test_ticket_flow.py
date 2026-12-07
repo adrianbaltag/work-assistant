@@ -1407,7 +1407,7 @@ def test_no_moved_file_names_one_person_or_one_persons_home_folder():
     for path in (PLUGIN / "skills").rglob("*"):
         if path.is_file() and path.suffix in (".md", ".css", ".html", ".py"):
             text = path.read_text(encoding="utf-8")
-            for word in ("Adrian", "~/.claude", "%USERPROFILE%"):
+            for word in ("Adrian", "~/.claude", "%USERPROFILE%", "scratchpad"):   # retro 2026-12-06: not on 2.1.267
                 assert word not in text, f"{word} in {path.relative_to(PLUGIN)}"
 
 

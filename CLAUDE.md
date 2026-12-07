@@ -7,12 +7,15 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 ## Run and test
 
 - Tests: `.venv/bin/python -m pytest` (Mac). All must pass before any commit.
+  The second brain is off in tests unless a test is marked `real_brain` (`tests/conftest.py`).
 - App: `.venv/bin/python app.py` → http://127.0.0.1:5050. Restart it after every code change.
 - Ruff: `ruff check --select T201,LOG,G <files>` (ruff is global, not in `.venv`).
 - Setup check with real logins: `.venv/bin/python check_setup.py` (sends one tiny real Claude message).
 - Plugin live try: `.venv/bin/python tools/demo_ticket.py <state>` makes a made-up ticket + card; `--remove DEMO-<n>` after.
 - Skill live try with a yes step (run in the work folder): `claude -p "<ask>" --add-dir <extra folder>
   --permission-mode acceptEdits`, check nothing was written, then `claude -p --continue "yes"` with the same flags.
+- Read a live try's log: add `--output-format stream-json --verbose > try.jsonl`, then
+  `.venv/bin/python tools/live_try_log.py try.jsonl` (tool calls by agent, errors, replies).
 - Hook try without Claude (Claude may refuse before a hook fires): pipe the event JSON to
   `python3 ticket-flow/scripts/run_hook.py <hook>`, for example a Write with `tool_input` to `gate`.
 
