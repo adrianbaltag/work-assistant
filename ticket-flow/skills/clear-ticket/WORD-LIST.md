@@ -1,7 +1,8 @@
 # The team's word list
 
 `GLOSSARY.md` in the folder above the ticket folder holds the words the whole team uses, so
-every ticket means the same thing by them. Only this skill writes it.
+every ticket means the same thing by them. Two skills write it: ticket-flow:clear-ticket and
+ticket-flow:second-brain (a team word settled outside clear-ticket).
 
 When an answer settles what a word means:
 

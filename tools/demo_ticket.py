@@ -201,7 +201,7 @@ PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
 
 def try_command(folder, work_jira):
     """How to talk to Claude in the new ticket. --add-dir lets it read the plugin's side files and the folder
-    above (GLOSSARY.md, _docs); the -- keeps the message from being read as one more --add-dir folder."""
+    above (GLOSSARY.md, _2nd_brain); the -- keeps the message from being read as one more --add-dir folder."""
     return (f"Try it, from the ticket folder ({folder}):\n"
             f'  claude -p --permission-mode acceptEdits --add-dir "{PLUGIN}" --add-dir "{work_jira}" -- "<your message>"\n'
             "  Next turns: the same command with --continue after -p.")

@@ -3,7 +3,8 @@
 Put the block below in `work_jira\CLAUDE.md`, in place of the older "Milestones" block.
 It has two parts: "Milestones" and "Dashboard messages". If you pasted an older copy
 (no "Dashboard messages" part, no "A stop by the gate is final" line, no "reopen" line,
-no `queries/` in the gate line, or no "they don't understand" line), paste this one over it.
+no `queries/` in the gate line, no "they don't understand" line, or no "second brain" line),
+paste this one over it.
 The ticket-flow hooks (README, "Sync with work_jira") check part of it.
 
 ```markdown
@@ -44,6 +45,9 @@ The ticket-flow hooks (README, "Sync with work_jira") check part of it.
   "No answer yet" and "Open" in review-notes.md both say none.
 - No branches in a ticket folder: every commit goes straight on the
   main line.
+- A lasting fact the user gives (a server, a path, who owns what) goes
+  in the second brain, `_2nd_brain`, with ticket-flow:second-brain,
+  not in auto memory: auto memory is kept per folder.
 - The user says they don't understand: say it a new way:
   where we are in one line, short sentences, one small example, then
   the one thing you need.

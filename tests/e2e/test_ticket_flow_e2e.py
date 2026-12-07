@@ -29,7 +29,7 @@ def box(tmp_path):
     shutil.copytree(REPO / "ticket-flow", plugin)
     home = tmp_path / "work-assistant"
     home.mkdir()
-    for name in ("work_jira_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py"):
+    for name in ("work_jira_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py", "second_brain.py"):
         shutil.copy(REPO / name, home / name)
     (home / ".venv" / "bin").mkdir(parents=True)
     (home / ".venv" / "bin" / "python").symlink_to(sys.executable)

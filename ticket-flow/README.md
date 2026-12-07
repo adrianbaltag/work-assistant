@@ -13,8 +13,9 @@ and `settings.ini` live there, not in the plugin.
 | `build-milestone` (skill) | Builds one milestone per session: test, code, proof, review, tick. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
+| `second-brain` (skill) | Your own folder of lasting facts, `work_jira\_2nd_brain\`: saves what you give right away, finds it later. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
-| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock). |
+| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index). |
 
 ## The flow
 
@@ -25,7 +26,7 @@ and `settings.ini` live there, not in the plugin.
    clear yes. A word the answers settle goes in the team's word list, `work_jira\GLOSSARY.md`.
 2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan. A
    library new to the ticket: Claude asks before an agent reads its official docs (extra
-   tokens), and saves a short note for the team in `work_jira\_docs\`.
+   tokens), and saves a short note in your second brain, `work_jira\_2nd_brain\libraries\`.
 3. **build-milestone.** One milestone per session: test first, code, proof, an independent strict
    review, the tick. Then a new session (or `/clear`) for the next one. After the last one, the creator's yes
    closes the ticket. Claude then writes `drafts/flow-feedback.md`: 2 or 3 lines on what
@@ -54,6 +55,16 @@ closes it at any stage. Something broke after the close: say `reopen: <what brok
 `## Reopened` under `## Closed`, and the fix is a new milestone. A new wish is a new ticket with
 its own folder. Limits, and what to do when a write is stopped:
 the app's README.md, "The gate: no code before the yes".
+
+## The second brain
+
+One folder per person, `work_jira\_2nd_brain\`: `index.md` plus one folder per category (`apis`,
+`servers`, `paths`, `people`, `libraries`, `utils`, `completed_projects`; ask for more). One page per
+thing, every fact dated, an old fact marked as replaced, never deleted. A hook makes the folder at
+the first session in work_jira and gives Claude the index at every session start. A long paste
+gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops a password or
+token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
+`index.md` and the folders match. A word the whole team uses goes in `GLOSSARY.md`, not here.
 
 ## Messages from the dashboard
 
@@ -122,4 +133,6 @@ you see one line when Claude starts, and the hooks do nothing: they never stop C
 The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
 (`LICENSE-superpowers.txt`). The `ui-standards` catalog and search tool come from
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
-(`skills/ui-standards/LICENSE-ui-ux-pro-max.txt`).
+(`skills/ui-standards/LICENSE-ui-ux-pro-max.txt`). The `second-brain` skill adapts the "Remember" part of
+[mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
+(`LICENSE-mattpocock-skills.txt`).

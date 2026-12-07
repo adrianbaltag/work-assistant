@@ -9,6 +9,10 @@ The five words, plus the gate:
     python work_jira_hooks.py gate            before Claude edits or writes a file (PreToolUse)
 The ticket-flow plugin runs them for you (ticket-flow/hooks/hooks.json, through ticket-flow/scripts/run_hook.py).
 
+The second brain (second_brain.py, plugin 0.2.4): one person's folder of lasting facts, <work_jira>/_2nd_brain.
+session-start makes it the first time and hands Claude its index; prompt reminds Claude to save a pasted fact;
+the gate stops a secret written into it; after-edit checks its index.md after each change in it.
+
 The gate: inside a ticket folder Claude can write notes only (.md files, charts in docs/diagrams/, .sql in queries/) until the creator said yes, then also
 PLAN.md, and code only with an approved plan and an open milestone. After a tick in the session, and in a
 closed ticket: notes only. A closed ticket opens again with a `## Reopened` heading under its `## Closed`.
@@ -39,6 +43,7 @@ from pathlib import Path, PurePath
 import dashboard_inbox as inbox
 import notes
 import project_note as pn
+import second_brain as sb
 
 HELPER = Path(__file__).with_name("project_note.py")
 
@@ -207,6 +212,28 @@ NOT_LOGGED = """Not in tracking_log.md yet (the file has not changed since you g
 {messages}
 {more}Write each one under ## Last update now, like {lines}, then tell the user in one line. """ + ONLY_THEIR_WORDS
 
+# The second brain (second_brain.py). Said only in sessions inside work_jira.
+BRAIN_INTRO = ("Second brain: {path} holds the user's lasting facts (servers, paths, people, libraries and more). "
+               "Look things up there before you ask the user, and save a lasting fact the user gives right away: "
+               "both with the ticket-flow:second-brain skill. Its index.md:\n\n{index}")
+BRAIN_MADE = "The hook made it just now (first session in work_jira): tell the user in one line."
+BRAIN_PROBLEMS = ("Problems in its index.md: fix them with the ticket-flow:second-brain skill before the next save, "
+                  "and tell the user in one line:\n{problems}")
+BRAIN_FIX = "The second brain's index.md needs fixing after this edit. Fix it now:\n{problems}"
+BRAIN_FAILED = "Second brain: {why} Tell the user in one line."
+BRAIN_PROBLEMS_SHOWN = 10        # more than this: "and N more", so a big import cannot fill the hook's text
+OLD_DOCS_FOLDER = "_docs"        # library notes from before 0.2.4 (plan-milestones wrote them there)
+OLD_DOCS = ("An old `{old}` folder is in work_jira (library notes from before the second brain). Offer the user to "
+            "move its notes to `{libraries}` with the ticket-flow:second-brain skill, each one listed in index.md "
+            "under `## libraries`. Move nothing before their yes.")
+SAVE_REMINDER = ("This prompt looks pasted. If it holds a lasting fact a future ticket could need (a server, a path, "
+                 "who owns what, how to call a service), save it now with the ticket-flow:second-brain skill and tell "
+                 "the user in one line: `Saved: <what>, in <page>`. No lasting fact in it (an error log, a ticket "
+                 "text): save nothing and say nothing about it.")
+SECRET_STOP = ("Not written: {file}. It holds what looks like {kind}. The second brain never keeps a secret: save the "
+               "steps, not the {word} (where it comes from, which environment variable holds it). Write it again "
+               "without that value. " + STOP_IS_FINAL + " Tell the user this in one plain sentence.")
+
 NOTEPAD_DAYS = 2        # notepads left behind (crash, window closed hard) are deleted at a later session start
 
 
@@ -307,14 +334,127 @@ def session_start(event, settings, now):
         said.append(f"{start} cards for {', '.join(added)} (folders in work_jira).")
     for_user = " ".join(said)
 
-    work = pn.work_project(work_jira, event.get("cwd") or os.getcwd())
+    cwd = event.get("cwd") or os.getcwd()
+    brain = brain_context(Path(work_jira)) if in_work_jira(work_jira, cwd) else ""
+    work = pn.work_project(work_jira, cwd)
     if work is None:
-        return "", for_user
+        return brain, for_user
     start_notepad(work, event, now)
     said = [ignore_lines(work),                      # first, so its commit comes before other work
             folder_context(work),                    # a dashboard message arrives even when PENDING
-            dashboard_messages(work, now, start=True, on_card=card_blocker(projects, work))]
+            dashboard_messages(work, now, start=True, on_card=card_blocker(projects, work)),
+            brain]                                   # last: if the hook's text is cut, the ticket's own steps survive
     return "\n\n".join(part for part in said if part), for_user
+
+
+def in_work_jira(work_jira, cwd):
+    """True when cwd is the work_jira folder or any folder under it (a ticket, the brain, deeper)."""
+    if not str(work_jira).strip():
+        return False
+    root, here = Path(work_jira).resolve(), Path(cwd).resolve()
+    return any(pn.same_folder(folder, root) for folder in [here, *here.parents])
+
+
+# ---------- the second brain (second_brain.py) ----------
+
+def brain_context(work_jira):
+    """Session start inside work_jira: make the starter brain if it is missing, then its index and problems."""
+    folder = work_jira / sb.BRAIN
+    try:
+        made = sb.make_starter(work_jira)
+        said = [BRAIN_INTRO.format(path=quoted(folder), index=sb.index_for_claude(folder).rstrip())]
+        if made:
+            said.append(BRAIN_MADE)
+        problems = sb.check_index(folder)
+        if problems:
+            said.append(BRAIN_PROBLEMS.format(problems=problem_list(problems)))
+        if (work_jira / OLD_DOCS_FOLDER).is_dir():
+            said.append(OLD_DOCS.format(old=OLD_DOCS_FOLDER, libraries=f"{sb.BRAIN}/libraries/"))
+    except sb.BrainError as err:
+        return BRAIN_FAILED.format(why=err)
+    except OSError as err:              # never lose the ticket's own words for a brain problem
+        return BRAIN_FAILED.format(why=f"Couldn't read {sb.BRAIN} ({err.strerror or err}): check you can open it.")
+    return "\n\n".join(said)
+
+
+def problem_list(problems):
+    """The index problems as "- " lines, at most BRAIN_PROBLEMS_SHOWN of them."""
+    lines = [f"- {problem}" for problem in problems[:BRAIN_PROBLEMS_SHOWN]]
+    if len(problems) > BRAIN_PROBLEMS_SHOWN:
+        lines.append(f"- and {len(problems) - BRAIN_PROBLEMS_SHOWN} more: run the check again after these.")
+    return "\n".join(lines)
+
+
+def find_brain(cwd):
+    """The _2nd_brain folder next to cwd or a folder above it (the prompt hook has no settings.ini), or None."""
+    here = Path(cwd or os.getcwd())
+    for folder in [here, *here.parents]:
+        try:
+            if (folder / sb.BRAIN / sb.INDEX).is_file():
+                return folder / sb.BRAIN
+        except OSError:
+            continue                    # a folder with no access: look further up, never stop the prompt hook
+    return None
+
+
+def brain_of(file_path):
+    """The _2nd_brain folder this file sits in (any depth), or None. By the file's own path, like the gate."""
+    path = Path(file_path)
+    for depth, part in enumerate(path.parts):
+        if part.casefold() == sb.BRAIN.casefold():
+            return Path(*path.parts[:depth + 1])
+    return None
+
+
+def in_brain(work_jira, file_path, pure=PurePath):
+    """The file's path inside <work_jira>/_2nd_brain, or None when it is not in there. Capitals don't count.
+
+    `pure` is the kind of path: the tests pass PureWindowsPath to try Windows paths on a Mac.
+    """
+    root, file = pure(work_jira), pure(file_path)
+    deep = len(root.parts)
+    if not root.is_absolute() or len(file.parts) < deep + 2:
+        return None
+    if [part.casefold() for part in file.parts[:deep + 1]] != [*(part.casefold() for part in root.parts),
+                                                               sb.BRAIN.casefold()]:
+        return None
+    return pure(*file.parts[deep + 1:])
+
+
+def new_text(tool_input):
+    """The text a Write, Edit, MultiEdit or NotebookEdit is about to put in the file."""
+    parts = [tool_input.get(key) for key in ("content", "new_string", "new_source")]
+    edits = tool_input.get("edits")
+    if isinstance(edits, list):
+        parts += [edit.get("new_string") for edit in edits if isinstance(edit, dict)]
+    return "\n".join(part for part in parts if isinstance(part, str))
+
+
+def brain_gate(work_jira, path, tool_input):
+    """None = not a brain file (the ticket rules decide). "" = go ahead. Else the message that stops the write."""
+    inside = in_brain(work_jira, path)
+    if inside is None:
+        return None
+    kind = sb.find_secret(new_text(tool_input))
+    if not kind:
+        return ""
+    return SECRET_STOP.format(file=inside.as_posix(), kind=kind, word=kind.split()[-1])
+
+
+def brain_reminder(event):
+    """A paste-sized prompt in a session inside work_jira: remind Claude to save a lasting fact now."""
+    if not sb.is_paste(event.get("prompt") or "") or find_brain(event.get("cwd")) is None:
+        return ""
+    return SAVE_REMINDER
+
+
+def brain_check(path):
+    """After an edit inside a _2nd_brain folder: its index problems for Claude, or ""."""
+    folder = brain_of(path)
+    if folder is None:
+        return ""
+    problems = sb.check_index(folder)
+    return BRAIN_FIX.format(problems=problem_list(problems)) if problems else ""
 
 
 def folder_context(work):
@@ -479,7 +619,7 @@ def find_notepad(cwd, session_id):
 
 def prompt(event, now=None):
     """Every prompt you send: the one-step reminder, "start a new session" after a tick, new dashboard messages."""
-    said = [one_step(event)]
+    said = [one_step(event), brain_reminder(event)]
     work = find_inbox(event.get("cwd"))              # last: a message is marked seen only when nothing above failed
     if work:
         said.append(dashboard_messages(work, now or datetime.now(), start=False))
@@ -498,8 +638,11 @@ def one_step(event):
 
 
 def after_edit(event, now):
-    """After Claude edits a file: if it just ticked a new box in the ticket's requirements.md, the checklist (once)."""
+    """After Claude edits a file: in the second brain, its index check; if it just ticked a new box in the ticket's
+    requirements.md, the checklist (once)."""
     path = (event.get("tool_input") or {}).get("file_path") or ""
+    if path and brain_of(path):
+        return brain_check(path)
     if Path(path).name.casefold() != pn.REQUIREMENTS:
         return ""
     work = Path(path).parent
@@ -665,6 +808,9 @@ def gate(event, settings):
     if not path or not work_jira:
         return ""
     work_jira = Path(work_jira).resolve()
+    brain = brain_gate(work_jira, Path(path).resolve(), tool_input)
+    if brain is not None:
+        return brain
     found = ticket_file(work_jira, Path(path).resolve())
     if found is None or is_note(found[1]):
         return ""

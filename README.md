@@ -440,10 +440,18 @@ Good to know:
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its
   own folder. Claude can read the old folder's code from there.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
-  `work_jira\GLOSSARY.md` (only the clear-ticket skill writes it). Every ticket reads it first.
+  `work_jira\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
+- **Your second brain.** A fact you give Claude that a later ticket could need (where a server or
+  folder is, who owns what, how to call a service) is saved right away in `work_jira\_2nd_brain\`,
+  one page per thing, every fact dated, listed in `index.md`. Claude says `Saved: ...` in one line.
+  The hook makes the folder at your first session in work_jira and gives Claude its index at every
+  session start, so Claude looks there before asking you. It is yours alone (the `_` keeps it off
+  the dashboard). Ask for a new category ("add a category for queues") or a tidy any time.
+  Passwords and tokens never go in: a hook stops them, and Claude saves the steps instead.
 - **Notes on a new library.** When a plan uses a library new to the ticket, Claude asks before a
   background agent reads its official docs (extra tokens). The short note lands in
-  `work_jira\_docs\<name>.md` for the whole team (the `_` keeps it off the dashboard).
+  your second brain, `work_jira\_2nd_brain\libraries\<name>.md`. Library notes in the older
+  shared folder (from plugin 0.2.3)? Claude offers to move them there.
 - **Flow feedback.** At the close Claude writes `drafts\flow-feedback.md`: 2 or 3 lines on what
   slowed you in the flow. Pass it to the colleague who looks after ticket-flow, if you like.
 - **An older ticket** (no `Status` line) is closed too. Claude asks you everything in one message:
@@ -674,6 +682,7 @@ by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
+| `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in `work_jira\_2nd_brain\` and finds them later. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). What is not fixed goes in `review-notes.md`. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock). |
 
@@ -683,7 +692,9 @@ can also just say "clear this ticket", "plan the milestones" or "build the next 
 The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
 (`ticket-flow\LICENSE-superpowers.txt`). The `ui-standards` catalog and search tool come from
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
-(`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`).
+(`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`). The `second-brain` skill adapts the "Remember" part of
+[mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
+(`ticket-flow\LICENSE-mattpocock-skills.txt`).
 
 **Used the four older skills?** Before the plugin, this repo came with four skills (`writing-plans`,
 `test-driven-development`, `verification-before-completion`, `receiving-code-review`). They are no

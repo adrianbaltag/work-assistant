@@ -1,0 +1,19 @@
+"""Shared test setup.
+
+The second brain (plugin 0.2.4) adds its index to every session start inside work_jira. The tests written before
+it check the ticket's own words ("says nothing", "the message comes after the next step"), so for them the brain
+stays out. Tests marked `real_brain` get the real one (tests/test_ticket_flow.py, section 0.2.4).
+"""
+import pytest
+
+import work_jira_hooks as hooks
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "real_brain: session start adds the second brain (plugin 0.2.4)")
+
+
+@pytest.fixture(autouse=True)
+def brain_off_unless_marked(request, monkeypatch):
+    if request.node.get_closest_marker("real_brain") is None:
+        monkeypatch.setattr(hooks, "brain_context", lambda work_jira: "")
