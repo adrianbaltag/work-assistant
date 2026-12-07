@@ -14,8 +14,11 @@ and `settings.ini` live there, not in the plugin.
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
 | `second-brain` (skill) | Your own folder of lasting facts, `work_jira\_2nd_brain\`: saves what you give right away, finds it later. |
+| `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
+| `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
+| `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
-| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index). |
+| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder. |
 
 ## The flow
 
@@ -71,6 +74,17 @@ shows one list (each note and the page it goes to, or "not understood") and writ
 your yes. Notes move into pages; a code file stays where it is and gets a page that says what it
 does and where it is. The old folder is never changed or deleted. At the end Claude lists the rules
 files, skills and permission lines that still name the old folder, and asks before changing any.
+
+## The project summary
+
+When a ticket closes, Claude writes its project summary: what the code does, A to Z, in plain words,
+every branch and special case where the code meets it, each step with its `file:line`. One page per
+project in `completed_projects\` of the second brain, plus its `index.md` line. Two fresh agents
+check the draft first: `summary-checker` compares it with the code, `summary-reader` answers 5
+questions from the summary alone. At most 2 fix rounds; what is left is shown to you. A closed
+ticket without its page gets a reminder from the Stop hook, once per session, also for tickets
+closed before 0.2.6. For an old project with no ticket, open Claude in work_jira and say
+"summarise the old repo at `<path>`". A reopened ticket that closes again gets its page rewritten.
 
 ## Messages from the dashboard
 

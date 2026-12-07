@@ -453,6 +453,14 @@ Good to know:
   pages; code files stay where they are and get a page saying what they do and where they are. The
   old folder is never changed or deleted: delete it yourself later, if you want. Claude then lists
   what still names the old folder (rules files, skills, permission lines) and asks before changing any.
+- **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
+  what the code does, A to Z, in plain words: every branch and special case in the order the code
+  meets them, each with its file and line. It goes in `work_jira\_2nd_brain\completed_projects\`,
+  one page per project, listed in `index.md`. Two fresh helpers check it before it is saved: one
+  compares each sentence with the code, one reads only the summary and answers questions from it.
+  A ticket closed before this came in gets a reminder at each visit until its page is there. For an
+  old project with no ticket, open Claude in work_jira and say "summarise the old repo at `<path>`".
+  A reopened ticket that closes again gets its page rewritten, with a dated History line.
 - **Notes on a new library.** When a plan uses a library new to the ticket, Claude asks before a
   background agent reads its official docs (extra tokens). The short note lands in
   your second brain, `work_jira\_2nd_brain\libraries\<name>.md`. Library notes in the older
@@ -688,8 +696,11 @@ by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in `work_jira\_2nd_brain\` and finds them later. |
+| `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, with file:line) into `work_jira\_2nd_brain\completed_projects\`. Also by hand on an old repo. |
+| `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
+| `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). What is not fixed goes in `review-notes.md`. |
-| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock). |
+| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder. |
 
 You don't have to remember the names: the hooks name the right skill at the right moment, and you
 can also just say "clear this ticket", "plan the milestones" or "build the next milestone".

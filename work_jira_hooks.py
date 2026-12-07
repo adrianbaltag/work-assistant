@@ -92,6 +92,8 @@ matched. A "yes" to an answer you said first does not count. Output in the chat 
 shown, not checked: it does not count either. If either is missing, untick it and do that first.
 For the rest of this session only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written in this ticket folder."""
 
+SUMMARY_MISSING = ("This ticket is closed, but its project summary is not written yet ({page} in the second brain). "
+                   "Write it now with the ticket-flow:project-summary skill, then tell the user in one line.")
 LOG_NOT_UPDATED = "{ids} ticked this session, but tracking_log.md is not updated yet: {todo}. Then tell the user what's next and stop."
 
 # A closed ticket: a fault is reopened, a new wish is a new ticket. Said at session start and with a stop.
@@ -234,6 +236,7 @@ SECRET_STOP = ("Not written: {file}. It holds what looks like {kind}. The second
                "steps, not the {word} (where it comes from, which environment variable holds it). Write it again "
                "without that value. " + STOP_IS_FINAL + " Tell the user this in one plain sentence.")
 
+SUMMARIES = "completed_projects"   # the brain folder the project-summary skill writes into
 NOTEPAD_DAYS = 2        # notepads left behind (crash, window closed hard) are deleted at a later session start
 
 
@@ -249,7 +252,7 @@ def stop(event, settings, now):
     if not (work / pn.TRACKING_LOG).is_file():
         return 0, ""                                 # still being set up: SessionStart already said what to do
     said = [m for m in (card_check(projects, work, now), milestone_check(work, event, now),
-                        unwritten_check(work, event, now)) if m]
+                        unwritten_check(work, event, now), summary_check(work_jira, work, event)) if m]
     if said and not event.get("stop_hook_active"):   # never block twice in a row (no loops)
         return 2, "\n\n".join(said)
     return 0, ""
@@ -308,6 +311,30 @@ def milestone_check(work, event, now):
     data["log_asked"] += new                         # asked, or the log was already fine: checked once, never again
     write_notepad(file, data)
     return LOG_NOT_UPDATED.format(ids=", ".join(new), todo="; ".join(todo)) if todo else ""
+
+
+def summary_check(work_jira, work, event):
+    """A closed ticket without its page in <brain>/completed_projects: the reminder, or "".
+
+    Old tickets closed before 0.2.6 too. Asked once per session (the notepad remembers), so a later reply in a
+    closed ticket is never held up again; the next session asks again, until the page is there.
+    """
+    file = notepad_file(work, event.get("session_id"))
+    data = read_notepad(file) if file else None
+    page = f"{SUMMARIES}/{work.name}.md"
+    if data is None or data["summary_asked"] or event.get("stop_hook_active"):
+        return ""                                    # no notepad = no check, never a wrong block
+    brain = Path(work_jira) / sb.BRAIN
+    if not is_closed(pn.requirements_text(work)) or not (brain / sb.INDEX).is_file() or (brain / page).is_file():
+        return ""                                    # no brain: session start already said why, nowhere to save
+    data["summary_asked"] = True
+    try:
+        write_notepad(file, data)
+    except OSError as err:                           # not remembered = it would block every reply: skip it
+        print(f"work_jira hook: project summary reminder skipped, couldn't write {file.name} ({err}).",
+              file=sys.stderr)
+        return ""
+    return SUMMARY_MISSING.format(page=page)
 
 
 def names(text, milestone):
@@ -588,10 +615,12 @@ def start_notepad(work, event, now):
 
 
 def read_notepad(file):
-    """{"ticked": [at the start], "told": [checklist given], "log_asked": [Stop asked]}, or None (none / unreadable)."""
+    """{"ticked": [at the start], "told": [checklist given], "log_asked": [Stop asked], "summary_asked": True/False},
+    or None (none / unreadable). A notepad from before 0.2.6 has no "summary_asked": False."""
     try:
         data = json.loads(file.read_text(encoding="utf-8"))
-        return {key: list(data.get(key, [])) for key in ("ticked", "told", "log_asked")}
+        lists = {key: list(data.get(key, [])) for key in ("ticked", "told", "log_asked")}
+        return {**lists, "summary_asked": data.get("summary_asked") is True}
     except (OSError, ValueError, TypeError, AttributeError):
         return None
 

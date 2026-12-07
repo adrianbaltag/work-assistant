@@ -18,6 +18,8 @@ _2nd_brain/
   apis/  servers/  paths/  people/  libraries/  utils/  completed_projects/
 ```
 
+Pages in `completed_projects/` come from the `ticket-flow:project-summary` skill.
+
 ## Rules for the whole skill
 
 - **Never a secret.** No password, token, key or login value in a page. Save the steps: where the

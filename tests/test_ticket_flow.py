@@ -256,10 +256,11 @@ def test_no_skill_keeps_a_phase_line_up_to_date(name):
 def test_every_skill_and_agent_the_hooks_name_is_in_the_plugin():
     source = Path(hooks.__file__).read_text(encoding="utf-8")
     named = set(re.findall(r"ticket-flow:([a-z-]+)", source))
-    have = set(SKILLS) | {"second-brain"} | {f.stem for f in (PLUGIN / "agents").glob("*.md")}   # 0.2.4: + the brain
-    assert (PLUGIN / "skills" / "second-brain" / "SKILL.md").is_file()
+    have = set(SKILLS) | {"second-brain", "project-summary", "code-reviewer"}   # 0.2.4: + brain, 0.2.6: + summary
+    for name in have:
+        assert (PLUGIN / "skills" / name / "SKILL.md").is_file() or (PLUGIN / "agents" / f"{name}.md").is_file()
 
-    assert named == have                             # all five are named, and nothing that does not exist
+    assert named == have                             # all six are named, and nothing that does not exist
     for old in ("clear-requirements", "grill-me", "writing-plans", "/code-review low", "/close-out"):
         assert old not in source
     assert not re.search(r"git add \.(?!\w)", source)   # "add everything"; `git add .gitignore` names one file
@@ -1396,7 +1397,7 @@ def our_own_text(name):
 
 def test_the_plugin_has_six_skills_each_named_after_its_folder():
     folders = sorted(path.name for path in (PLUGIN / "skills").iterdir() if path.is_dir())
-    assert folders == sorted(SKILLS + MOVED + ["second-brain"])                # 0.2.4 added second-brain
+    assert folders == sorted(SKILLS + MOVED + ["second-brain", "project-summary"])   # 0.2.4, 0.2.6
     for name in folders:
         meta, _ = front_matter(skill_text(name))
         assert meta["name"] == name
@@ -1752,11 +1753,6 @@ def test_no_tracked_file_names_the_old_docs_folder_except_the_move_offer():
         assert text.count("_docs") == (1 if name == "work_jira_hooks.py" else 0), name
 
 
-def test_the_plugin_version_is_0_2_5():                               # 0.2.5: bring in an old notes folder
-    meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.5"
-
-
 # -- review round 1 (2026-12-06) --
 
 @pytest.mark.real_brain
@@ -1829,3 +1825,108 @@ def test_the_import_searches_only_the_rules_skills_and_settings_not_transcripts(
     for place in ("`CLAUDE.md`", "`rules`", "`skills`", "`settings.json`", "`settings.local.json`"):
         assert place in step_5, place
     assert "Never search the session transcripts" in step_5
+
+
+# ---------- plugin 0.2.6: the project summary (plan 2026-12-06) ----------
+# A-to-Z story of a finished project in <brain>/completed_projects/<name>.md, checked by two fresh agents.
+# The Stop hook's reminder: tests/test_project_summary.py.
+
+def agent(name):
+    return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
+
+
+def test_the_plugin_version_is_0_2_6():
+    meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert meta["version"] == "0.2.6"
+
+
+def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
+    meta, body = front_matter(skill_text("project-summary"))
+    assert meta["name"] == "project-summary"
+    assert len(meta["description"]) <= 1024 and len(skill_text("project-summary").splitlines()) <= 500
+    for trigger in ("closed", '"summarise this project"', "old repo"):
+        assert trigger in meta["description"], trigger
+
+
+def test_closing_writes_the_summary_after_the_commit_and_before_the_flow_feedback():
+    close = side_file("build-milestone", "CLOSING.md")
+    commit, summary, feedback = (close.index(words) for words in
+                                 ('git commit -m "Ticket closed"', "ticket-flow:project-summary", "flow-feedback.md`:"))
+    assert commit < summary < feedback
+    assert "dropped ticket" in one_line(between(close, "ticket-flow:project-summary", "flow-feedback.md`:"))
+
+
+def test_the_summary_goes_into_the_brain_with_an_index_line_and_the_brain_skill_says_so():
+    text = one_line(skill_text("project-summary"))
+    assert "completed_projects/<name>.md" in text and "index.md" in text
+    assert "Saved: summary of <name>, in completed_projects/<name>.md" in text
+    assert "project-summary" in skill_text("second-brain") and "completed_projects" in skill_text("second-brain")
+
+
+def test_the_page_has_every_part_of_the_planned_shape():
+    page = fenced(skill_text("project-summary"), "## What it does, step by step")
+    for heading in ("## Why it exists", "## What it does, step by step", "## How to run it",
+                    "## Where in the code", "## Not done (left for later)", "## History"):
+        assert heading in page, heading
+
+
+def test_the_story_comes_from_the_code_with_every_branch_never_from_the_readme_alone():
+    text = one_line(skill_text("project-summary"))
+    assert "every early stop, error, branch and special case" in text
+    assert "Never from the README alone" in text
+    assert "`file:line`" in text
+
+
+def test_two_fresh_agents_check_the_draft_and_nothing_left_over_is_dropped():
+    text = one_line(skill_text("project-summary"))
+    assert "ticket-flow:summary-checker" in text and "ticket-flow:summary-reader" in text
+    assert "5 questions" in text and "NEW agents" in text and "2 rounds" in text
+    assert "never dropped" in text
+    assert "extra tokens" not in text                     # grill answer 1: never ask, always run both checks
+
+
+def test_a_reopened_ticket_gets_its_page_rewritten_and_a_history_line():
+    text = one_line(skill_text("project-summary"))
+    assert "rewrite" in text.casefold() and "History line" in text and "reopened for" in text
+
+
+def test_a_page_of_the_same_name_for_another_project_means_asking_for_a_name():
+    text = one_line(skill_text("project-summary"))
+    assert "different project" in text and "`Code:`" in text
+
+
+def test_the_checker_can_only_read_and_ends_with_a_verdict():
+    fields, body = agent("summary-checker")
+    assert fields["name"] == "summary-checker" and fields["tools"] == "Read, Grep, Glob"
+    assert "model" not in fields
+    assert "WRONG" in body and "MISSING" in body and "VERDICT: PASS" in body and "VERDICT: FIX" in body
+
+
+def test_the_reader_gets_only_the_read_tool_and_reads_only_the_summary():
+    fields, body = agent("summary-reader")
+    assert fields["name"] == "summary-reader" and fields["tools"] == "Read"
+    assert "model" not in fields
+    assert "only the file your task names" in body and "not said" in body
+
+
+def test_the_reader_is_never_given_the_code_path():
+    step = one_line(skill_text("project-summary"))
+    assert "never the code path" in step
+
+
+def test_both_readmes_say_what_the_project_summary_is_and_list_the_two_agents():
+    for path in (PLUGIN.parent / "README.md", PLUGIN / "README.md"):
+        text = path.read_text(encoding="utf-8")
+        assert "completed_projects" in text and "summarise the old repo" in text, path
+        for name in ("summary-checker", "summary-reader"):
+            assert f"| `{name}` (agent) |" in text, (path, name)
+
+
+# -- live try 1 (2026-12-06): a draft "in your scratchpad" was refused, so the checks never ran --
+
+def test_the_draft_goes_in_a_dot_folder_of_the_brain_and_is_deleted_after_the_save():
+    """Decided 2026-12-06 (A): one place both ways, always writable from work_jira, out of the index check."""
+    text = one_line(skill_text("project-summary"))
+    assert "scratchpad" not in text
+    assert "`_2nd_brain/.drafts/<name>.md`" in one_line(between(skill_text("project-summary"), "3. **Write", "4. **"))
+    assert "delete the draft" in one_line(between(skill_text("project-summary"), "5. **Save", "6. **"))

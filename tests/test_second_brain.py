@@ -389,3 +389,11 @@ def test_a_wrapped_word_or_placeholder_still_passes(text):
 @pytest.mark.parametrize("text", ["password: ``Hunter22``", "password: ```Summer2026!```", "password: `(Hunter22)`"])
 def test_a_password_in_double_or_triple_backticks_is_found(text):
     assert sb.find_secret(text) == "a password"
+
+
+def test_a_dot_folder_with_a_draft_in_it_is_no_problem(tmp_path):
+    """0.2.6: the project-summary skill writes its draft in _2nd_brain/.drafts/ while its checks run."""
+    folder = brain(tmp_path)
+    (folder / ".drafts").mkdir()
+    (folder / ".drafts" / "DEMO-12.md").write_text("# DEMO-12 report mover\n", encoding="utf-8")
+    assert sb.check_index(folder) == []
