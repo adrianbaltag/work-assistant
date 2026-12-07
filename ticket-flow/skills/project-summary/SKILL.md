@@ -1,15 +1,16 @@
 ---
 name: project-summary
-description: Writes the A-to-Z plain-English story of a finished project (every branch and special case, with file:line) into the second brain, checked by two fresh agents. Use when a ticket is closed (the closing step and the Stop hook send you here), when the user says "summarise this project", or asks to summarise an old repo at a path.
+description: Writes the A-to-Z plain-English story of a finished project (every branch and special case, in simple words) into the second brain, checked by two fresh agents. Use when a ticket is closed (the closing step and the Stop hook send you here), when the user says "summarise this project", or asks to summarise an old repo at a path.
 ---
 
-<!-- Ideas borrowed, no text copied (so no licence file): a tour of every corner with file:line (every-corner-tour,
-     MIT), a second agent rechecks (code-modernization), a fresh reader test (doc-coauthoring). Plan 2026-12-06. -->
+<!-- Ideas borrowed, no text copied (so no licence file): a tour of every corner (every-corner-tour, MIT), a second
+     agent rechecks (code-modernization), a fresh reader test (doc-coauthoring). Plan 2026-12-06.
+     0.2.7: the page is only the story, like the engineer's own example; nothing else on it (decided 2026-12-06). -->
 
 # Project summary
 
 Months later, nobody remembers what a finished project does in each case. This page tells it:
-one page per project, in plain words, from the code itself.
+one page per project, as a short story in plain words, from the code itself.
 
 Run in a work_jira session: that is where the second brain is (the session-start message gives
 its path). Started anywhere else and no `_2nd_brain` found: say "open Claude in your work_jira
@@ -22,9 +23,11 @@ ticket folder. `<name>` is the ticket folder's name; summarising an old repo by 
 folder's name.
 
 A page of that name is already there:
-- its `Code:` line names the same path: the same project (a reopen), step 6;
-- its `Code:` line names another path: a different project. Ask the user for a name
-  (for example `teamB-scripts`) and use that.
+- at a ticket close, and the ticket was reopened (its `requirements.md` has a `## Reopened`
+  line): it is this project's page. Rewrite it, step 6.
+- any other case (by hand, or a ticket that was never reopened): ask the user "A summary named
+  `<name>` already exists. Is it the same project? Yes = rewrite it, no = give me a new name."
+  Yes: rewrite it, step 6. No: use the name they give (for example `teamB-scripts`).
 
 The index line goes under `## completed_projects`:
 
@@ -32,37 +35,25 @@ The index line goes under `## completed_projects`:
 - [DEMO-12 report mover](completed_projects/DEMO-12.md): moves new reports to the right team folder every 5 min.
 ```
 
-The page:
+The page is only the story, and nothing else: no title, no headings, no lists, no file names,
+no dates. Exactly this shape:
 
 ```markdown
-# DEMO-12 report mover
-Closed 2026-12-06 (ticket folder: DEMO-12). Code: <path>.
-
-## Why it exists
-The team folders filled up by hand, and reports landed in the wrong one.
-
-## What it does, step by step
-Every 5 minutes it looks in the inbox folder for new reports. A report whose name does not start
-with a team code is left where it is. Otherwise it reads the team code and moves the report to
-that team's folder. If that folder is missing, it moves the report to the "unsorted" folder
-instead and writes one line in the log. Also: a report marked URGENT is copied to the on-call
-folder too, even when its team folder is missing.
-
-## How to run it
-`python mover.py`, every 5 minutes from Task Scheduler. Needs `REPORT_INBOX` (environment variable).
-
-## Where in the code
-- looks in the inbox: `mover.py:18` `new_reports`
-- no team code, left alone: `mover.py:31` `team_of`
-- team folder missing, to "unsorted": `mover.py:44` `move_report`
-- URGENT copied to on-call: `mover.py:52` `move_report`
-
-## Not done (left for later)
-Reports older than a year are not cleaned up.
-
-## History
-- 2026-12-06: closed.
+The script looks in the inbox folder every 5 minutes for new reports. Then it checks if the
+report's name starts with a team code. If not, it doesn't touch it. If yes, it reads the team code
+and moves the report to that team's folder. If that folder is missing, it moves the report to the
+"unsorted" folder instead and writes one line in the log. Also: a report marked URGENT is copied to
+the on-call folder too, even when its team folder is missing, because someone must see it today.
 ```
+
+How to write it:
+- Straight to the point, simple words, one step per sentence, in the order the code runs.
+- "If not, ... If yes, ..." at each branch. A special case that cuts across the steps goes at the
+  end, after "Also:".
+- Name a thing the way the team says it (a service, a class, a queue), never by its code:
+  no code words, no error names, variable names, file names, line numbers or exit codes.
+- Only what the code does. No advice, no list of weak spots, nothing about how to run it.
+- Never a secret: no password, token or key.
 
 ## Steps
 
@@ -72,25 +63,25 @@ Reports older than a year are not cleaned up.
    error, branch and special case, in the order the code meets them. Never from the README
    alone: a README says what was meant, the code says what happens. Done when you can say what
    happens to each kind of input.
-3. **Write the draft** in the shape above, in `_2nd_brain/.drafts/<name>.md` (the dot keeps it out
-   of the index check; a half-done summary never counts as saved). Plain words, one step per sentence,
-   each special case where the code meets it. Each step gets its `file:line` under "Where in the
-   code". "Why it exists" and "Not done" come from `requirements.md` (the real issue, the fence);
-   by hand: from the README, or ask the user once. A dropped ticket: what was built, and why it
-   stopped. Never a secret: names of environment variables, never their values.
+3. **Write the draft** in `_2nd_brain/.drafts/<name>.md` (the dot keeps it out of the index
+   check; a half-done summary never counts as saved). The story first, in the shape above. Then,
+   below a `---` line, one line per sentence of the story with its `file:line`, for the checker
+   only. A dropped ticket: the story of what was built, and one sentence on why it stopped.
 4. **Two checks**, each a fresh agent that never saw you write. Run both, every time, whatever
    the project's size.
    - **Truth check:** start `ticket-flow:summary-checker` with the draft's path and the code
      path. It reports WRONG and MISSING lines and a verdict.
    - **Fresh reader test:** write 5 questions from the code, on its branches and special cases
      ("what happens when the team folder is missing?"), with your own answer to each. Start
-     `ticket-flow:summary-reader` with the draft's path and the 5 questions: never the code path.
+     `ticket-flow:summary-reader` with the draft's path and the 5 questions, and tell it to read
+     only the text above the `---` line (the page a reader will get), never the code path.
      An answer that is wrong or "not said" marks a part of the story that is unclear.
    - Fix what both found, then one recheck with NEW agents (a reused agent remembers the old
      draft). At most 2 rounds. What is still open after that is shown to the user, never dropped.
-5. **Save.** Write the page, add the index line (a hook checks `index.md` after each edit in the
-   brain), delete the draft, and tell the user in one line:
-   `Saved: summary of <name>, in completed_projects/<name>.md`.
-6. **Reopened and closed again:** rewrite the page to match the code as it is now, keep its
-   History lines, and add one: `2026-12-20: reopened for <why>, closed again`. This is the one
-   page in the brain that is rewritten, not added to: it must match the code.
+     A fix keeps the story's shape: a missing branch becomes one more short sentence, not a list.
+5. **Save.** Write only the story (everything above the `---` line) as the page, add the index
+   line (a hook checks `index.md` after each edit in the brain), delete the draft, and tell the
+   user in one line: `Saved: summary of <name>, in completed_projects/<name>.md`.
+6. **Rewrite** (a reopened ticket closed again, or the user said "same project"): write the page
+   again to match the code as it is now. This is the one page in the brain that is rewritten, not
+   added to: it must match the code.

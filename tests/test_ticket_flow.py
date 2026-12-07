@@ -1835,9 +1835,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_6():
+def test_the_plugin_version_is_0_2_7():                               # 0.2.7: the page is only the story
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.6"
+    assert meta["version"] == "0.2.7"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -1863,11 +1863,15 @@ def test_the_summary_goes_into_the_brain_with_an_index_line_and_the_brain_skill_
     assert "project-summary" in skill_text("second-brain") and "completed_projects" in skill_text("second-brain")
 
 
-def test_the_page_has_every_part_of_the_planned_shape():
-    page = fenced(skill_text("project-summary"), "## What it does, step by step")
-    for heading in ("## Why it exists", "## What it does, step by step", "## How to run it",
-                    "## Where in the code", "## Not done (left for later)", "## History"):
-        assert heading in page, heading
+def test_the_page_is_only_the_story_like_the_engineers_example():
+    """Adrian, 2026-12-06 (0.2.7): follow the example, add nothing else. No headings, lists, file:lines or history."""
+    page = fenced(skill_text("project-summary"), "every 5 minutes")
+    assert "If not" in page or "is left where it is" in page
+    assert "Also:" in page
+    for extra in ("#", "- ", "`", "Code:", "History", "How to run", ".py"):
+        assert extra not in page, extra
+    text = one_line(skill_text("project-summary"))
+    assert "nothing else" in text and "simple words" in text and "no code words" in text
 
 
 def test_the_story_comes_from_the_code_with_every_branch_never_from_the_readme_alone():
@@ -1885,14 +1889,14 @@ def test_two_fresh_agents_check_the_draft_and_nothing_left_over_is_dropped():
     assert "extra tokens" not in text                     # grill answer 1: never ask, always run both checks
 
 
-def test_a_reopened_ticket_gets_its_page_rewritten_and_a_history_line():
+def test_a_reopened_ticket_gets_its_page_rewritten():
     text = one_line(skill_text("project-summary"))
-    assert "rewrite" in text.casefold() and "History line" in text and "reopened for" in text
+    assert "rewrite" in text.casefold() and "a reopened ticket closed again" in text
+    assert "History" not in text
 
 
-def test_a_page_of_the_same_name_for_another_project_means_asking_for_a_name():
-    text = one_line(skill_text("project-summary"))
-    assert "different project" in text and "`Code:`" in text
+def test_no_code_line_on_the_page():
+    assert "`Code:`" not in one_line(skill_text("project-summary"))
 
 
 def test_the_checker_can_only_read_and_ends_with_a_verdict():
@@ -1924,9 +1928,35 @@ def test_both_readmes_say_what_the_project_summary_is_and_list_the_two_agents():
 
 # -- live try 1 (2026-12-06): a draft "in your scratchpad" was refused, so the checks never ran --
 
+def test_the_draft_keeps_the_file_lines_below_the_story_and_only_the_story_is_saved():
+    """0.2.7: the checker needs a file:line per step, the page has none."""
+    text = one_line(skill_text("project-summary"))
+    assert "below a `---` line" in text and "only the story" in text
+    checker = one_line(agent("summary-checker")[1])
+    assert "below the `---` line" in checker
+    assert "How to run" not in checker and "Where in the code" not in checker
+
+
 def test_the_draft_goes_in_a_dot_folder_of_the_brain_and_is_deleted_after_the_save():
     """Decided 2026-12-06 (A): one place both ways, always writable from work_jira, out of the index check."""
     text = one_line(skill_text("project-summary"))
     assert "scratchpad" not in text
     assert "`_2nd_brain/.drafts/<name>.md`" in one_line(between(skill_text("project-summary"), "3. **Write", "4. **"))
     assert "delete the draft" in one_line(between(skill_text("project-summary"), "5. **Save", "6. **"))
+
+
+# -- 0.2.7 review round 1 (2026-12-06) --
+
+def test_the_reader_reads_only_the_story_above_the_line_never_the_file_lines():
+    """BUG: the draft's file:line lines are not on the page; a reader who sees them could pass an unclear story."""
+    step_4 = one_line(between(skill_text("project-summary"), "4. **Two checks**", "5. **Save"))
+    assert "read only the text above the `---` line" in step_4
+    assert "Read only the text above the `---` line" in one_line(agent("summary-reader")[1])
+
+
+def test_a_taken_page_name_is_asked_about_unless_the_ticket_was_reopened():
+    """Decided 2026-12-06 (A): with no Code: line, Claude asks whenever it can't be sure it is the same project."""
+    text = one_line(skill_text("project-summary"))
+    assert "Is it the same project? Yes = rewrite it, no = give me a new name." in text
+    assert "ticket was reopened" in text
+    assert "By hand and a page of that name is already there: ask the user for a name" not in text

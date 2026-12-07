@@ -77,14 +77,17 @@ files, skills and permission lines that still name the old folder, and asks befo
 
 ## The project summary
 
-When a ticket closes, Claude writes its project summary: what the code does, A to Z, in plain words,
-every branch and special case where the code meets it, each step with its `file:line`. One page per
+When a ticket closes, Claude writes its project summary: what the code does, A to Z, as one short
+story in simple words, every branch and special case where the code meets it. The page holds only
+that story (the `file:line` list the checker needs stays in the draft). One page per
 project in `completed_projects\` of the second brain, plus its `index.md` line. Two fresh agents
 check the draft first: `summary-checker` compares it with the code, `summary-reader` answers 5
 questions from the summary alone. At most 2 fix rounds; what is left is shown to you. A closed
 ticket without its page gets a reminder from the Stop hook, once per session, also for tickets
 closed before 0.2.6. For an old project with no ticket, open Claude in work_jira and say
 "summarise the old repo at `<path>`". A reopened ticket that closes again gets its page rewritten.
+A summary of the same name already there in any other case: Claude asks "same project?" (yes =
+rewrite it, no = a new name).
 
 ## Messages from the dashboard
 
