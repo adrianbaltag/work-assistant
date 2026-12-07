@@ -11,6 +11,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - Ruff: `ruff check --select T201,LOG,G <files>` (ruff is global, not in `.venv`).
 - Setup check with real logins: `.venv/bin/python check_setup.py` (sends one tiny real Claude message).
 - Plugin live try: `.venv/bin/python tools/demo_ticket.py <state>` makes a made-up ticket + card; `--remove DEMO-<n>` after.
+- Hook try without Claude (Claude may refuse before a hook fires): pipe the event JSON to
+  `python3 ticket-flow/scripts/run_hook.py <hook>`, for example a Write with `tool_input` to `gate`.
 
 ## Files
 

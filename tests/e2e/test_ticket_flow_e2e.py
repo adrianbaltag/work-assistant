@@ -1,11 +1,12 @@
 """End to end: the plugin's starter script, started for real, runs the real hook file with the real Python.
 
 The plugin is copied to a made-up cache folder (as on the Mac), a pointer file leads to a made-up Work
-Assistant folder with copies of the four hook files, and a made-up ticket waits for its creator.
+Assistant folder with copies of the hook files (HOOK_FILES), and a made-up ticket waits for its creator.
 Nothing here touches your real folders or the network.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,10 +18,30 @@ import pytest
 import dashboard_inbox
 
 REPO = Path(__file__).resolve().parent.parent.parent
+# The app files the hooks need, copied into the made-up Work Assistant folder. A module the hooks import that is
+# missing here breaks every test below with "no module" (retro 2026-12-06): the first test guards this list.
+HOOK_FILES = ("work_jira_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py", "second_brain.py")
 WAITING = "# DEMO-42 — requirements\n\n**Status:** WAITING FOR CREATOR (since 2026-11-14)\n"
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the made-up .venv is a link to Python: needs a Mac or Linux")
 
+
+
+def repo_imports(file):
+    """The modules this file imports that are files in the repo folder, as file names."""
+    names = re.findall(r"^(?:import|from) +(\w+)", (REPO / file).read_text(encoding="utf-8"), flags=re.M)
+    return {f"{name}.py" for name in names if (REPO / f"{name}.py").is_file()}
+
+
+def test_every_repo_module_the_hooks_import_is_copied():
+    """Followed through every copied file: a module imported by project_note.py counts too."""
+    needed, todo = set(), ["work_jira_hooks.py"]
+    while todo:
+        file = todo.pop()
+        if file not in needed:
+            needed.add(file)
+            todo += repo_imports(file)
+    assert needed <= set(HOOK_FILES), f"add to HOOK_FILES: {sorted(needed - set(HOOK_FILES))}"
 
 @pytest.fixture
 def box(tmp_path):
@@ -29,7 +50,7 @@ def box(tmp_path):
     shutil.copytree(REPO / "ticket-flow", plugin)
     home = tmp_path / "work-assistant"
     home.mkdir()
-    for name in ("work_jira_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py", "second_brain.py"):
+    for name in HOOK_FILES:
         shutil.copy(REPO / name, home / name)
     (home / ".venv" / "bin").mkdir(parents=True)
     (home / ".venv" / "bin" / "python").symlink_to(sys.executable)
