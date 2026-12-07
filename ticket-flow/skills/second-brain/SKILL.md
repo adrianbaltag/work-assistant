@@ -1,6 +1,6 @@
 ---
 name: second-brain
-description: Saves and finds the user's own lasting facts in their second brain (the _2nd_brain folder in work_jira). Use when the user gives a fact that will outlive the ticket (where a server, folder or file is, who owns what, how to call a service, a laptop setup step), when they ask what is known about something, when they ask for a new category, or when they ask to tidy the brain.
+description: Saves and finds the user's own lasting facts in their second brain (the _2nd_brain folder in work_jira). Use when the user gives a fact that will outlive the ticket (where a server, folder or file is, who owns what, how to call a service, a laptop setup step), when they ask what is known about something, when they ask for a new category, when they ask to bring in an old notes folder, or when they ask to tidy the brain.
 ---
 
 <!-- "Remember" half adapted from mattpocock/skills (skills/in-progress/chief-of-staff), MIT, © 2026 Matt Pocock.
@@ -23,8 +23,8 @@ _2nd_brain/
 - **Never a secret.** No password, token, key or login value in a page. Save the steps: where the
   login comes from, which environment variable holds it. A hook stops a write that holds a
   secret-shaped value; then write it again without the value.
-- **Only the Write and Edit tools** write here, never a shell command: the hook cannot see a shell
-  command.
+- **Files: only the Write and Edit tools** write them, never a shell command: the hook cannot see
+  a shell command. An empty new folder (a new category) may be made with `mkdir`.
 - **History, not the present.** Every fact has a date. A fact that changed gets a new dated line,
   and the old line stays, marked `(replaced <date>)` at its end. Nothing is ever deleted.
 - **One thing per page.** A server, a service, a person, a library: each its own page.
@@ -80,6 +80,10 @@ words) and, in `index.md`, its heading and a `Holds:` line, in the same turn:
 ## queues
 Holds: message queues: names, what reads them, who owns them.
 ```
+
+## Old notes folder
+
+Bringing in an old notes folder: read `IMPORT.md`, next to this file.
 
 ## Tidy
 

@@ -1752,9 +1752,9 @@ def test_no_tracked_file_names_the_old_docs_folder_except_the_move_offer():
         assert text.count("_docs") == (1 if name == "work_jira_hooks.py" else 0), name
 
 
-def test_the_plugin_version_is_0_2_4():
+def test_the_plugin_version_is_0_2_5():                               # 0.2.5: bring in an old notes folder
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.4"
+    assert meta["version"] == "0.2.5"
 
 
 # -- review round 1 (2026-12-06) --
@@ -1782,3 +1782,50 @@ def test_library_notes_are_the_engineers_own_and_a_new_version_is_added_not_writ
     assert "a short note for your second brain: extra tokens. OK?" in docs
     assert "new dated block" in docs and "never written over" in docs
     assert "keeps its one line" in docs
+
+
+# ---------- plugin 0.2.5: bring in an old notes folder (plan Session B, 2026-12-06) ----------
+
+def test_the_brain_skill_points_at_the_import_side_file():
+    meta, body = front_matter(skill_text("second-brain"))
+    assert "old notes folder" in meta["description"]                    # the trigger
+    assert "old notes folder: read `IMPORT.md`" in one_line(body)
+
+
+def test_the_import_shows_one_list_and_waits_for_a_yes():
+    text = one_line(side_file("second-brain", "IMPORT.md"))
+    assert "ONE list" in text and "not understood" in text
+    assert "wait for the user's yes" in text.casefold()
+
+
+def test_the_import_never_deletes_or_changes_the_old_folder():
+    text = one_line(side_file("second-brain", "IMPORT.md"))
+    assert "Never delete or change the old folder" in text
+
+
+def test_notes_move_and_code_stays_with_a_note_where_it_is():
+    text = one_line(side_file("second-brain", "IMPORT.md"))
+    assert "Notes move, code stays" in text
+    assert "what it does" in text and "where the file is" in text
+
+
+def test_the_import_lists_what_still_points_at_the_old_folder_and_asks_first():
+    text = one_line(side_file("second-brain", "IMPORT.md"))
+    assert "still point at the old folder" in text
+    for kind in ("rules files", "skills", "permission lines"):
+        assert kind in text, kind
+    assert "ask before changing any" in text.casefold()
+
+
+def test_both_readmes_say_how_to_bring_in_an_old_notes_folder():
+    for path in (PLUGIN.parent / "README.md", PLUGIN / "README.md"):
+        assert "old notes folder" in path.read_text(encoding="utf-8"), path
+
+
+def test_the_import_searches_only_the_rules_skills_and_settings_not_transcripts():
+    """Review round 1 of 0.2.5: the home .claude folder also holds session transcripts, which always name the old folder."""
+    step_5 = one_line(between(side_file("second-brain", "IMPORT.md"), "\n5. ", "\n6. "))
+    assert "Search only" in step_5
+    for place in ("`CLAUDE.md`", "`rules`", "`skills`", "`settings.json`", "`settings.local.json`"):
+        assert place in step_5, place
+    assert "Never search the session transcripts" in step_5

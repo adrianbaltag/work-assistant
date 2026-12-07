@@ -72,6 +72,7 @@ SECRETS = [
 PASSWORD_KEY = re.compile(r"\b(?:password|passwd|pwd)\b[\"']?[ \t]*[:=][ \t]*[\"']?(?P<value>[^\s;\"',&|]+)", re.I)
 DRIVE_PATH = re.compile(r"[A-Za-z]:[\\/]")              # C:\Users\me, Z:/prod
 NO_VALUE = ("n/a", "none", "tbd")                       # "password: n/a" says there is none
+WRAPPERS = {"(": ")", "[": "]", "`": "`"}               # opening mark -> closing mark around a password
 
 
 class BrainError(Exception):
@@ -234,10 +235,13 @@ def is_password(value):
 
     Left out: placeholders (<ask>, ***, $VAR, %VAR%, ${VAR}), paths (/home/user, C:\\Users, ~/x, .\\x), markdown
     around words ((ask the lead), [vault](link), `ask`) and "no value" words (n/a, none, tbd).
+    A wrapped word is judged by what is inside the marks: `Hunter22` and (Summer2026!) are passwords.
     Accepted gap (user, 2026-12-06): a password of letters only passes.
     """
+    if value[:1] in WRAPPERS:                          # take the opening marks off (``x`` too), keep up to a closing one
+        return is_password(value.lstrip(value[0]).split(WRAPPERS[value[0]])[0])
     value = value.rstrip(".,:)")                       # the end of a sentence is no symbol; "!" and "?" count
-    if (not value or value[0] in "<*$%{/\\~.([`" or DRIVE_PATH.match(value) or value.startswith("os.environ")
+    if (not value or value[0] in "<*$%{/\\~." or DRIVE_PATH.match(value) or value.startswith("os.environ")
             or value.casefold() in NO_VALUE):
         return False
     return bool(re.search(r"[^A-Za-z]", value))

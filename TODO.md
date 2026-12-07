@@ -129,8 +129,3 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
   earlier Claude got only another plugin's message. `/exit` then `claude` in the same folder worked.
   Cause not found yet (old window, or `/clear` itself). Until then: start fresh, never `/clear`,
   and the skills' "new session (or /clear)" wording may need to change.
-- **Second brain: a password in backticks or brackets passes the gate** (0.2.4, review round 3, parked
-  2026-12-06). `second_brain.is_password` skips a value that starts with `(`, `[` or a backtick, so
-  `` password: `Hunter22` `` or `password: (Summer2026!)` is saved. Fix idea: take the opening mark
-  off first, then check the rest (`(ask` = letters only, passes; `` `Hunter22` `` = digits, stopped),
-  with a test per wrapped password. Also accepted on purpose: a letters-only password passes.

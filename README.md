@@ -448,6 +448,11 @@ Good to know:
   session start, so Claude looks there before asking you. It is yours alone (the `_` keeps it off
   the dashboard). Ask for a new category ("add a category for queues") or a tidy any time.
   Passwords and tokens never go in: a hook stops them, and Claude saves the steps instead.
+- **Bring in an old notes folder.** Say "bring in my old notes folder `<path>`". Claude reads every
+  file, shows one list (note -> page, or "not understood") and waits for your yes. Notes move into
+  pages; code files stay where they are and get a page saying what they do and where they are. The
+  old folder is never changed or deleted: delete it yourself later, if you want. Claude then lists
+  what still names the old folder (rules files, skills, permission lines) and asks before changing any.
 - **Notes on a new library.** When a plan uses a library new to the ticket, Claude asks before a
   background agent reads its official docs (extra tokens). The short note lands in
   your second brain, `work_jira\_2nd_brain\libraries\<name>.md`. Library notes in the older

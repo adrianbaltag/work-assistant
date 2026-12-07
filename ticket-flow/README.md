@@ -66,6 +66,12 @@ gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops
 token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
 `index.md` and the folders match. A word the whole team uses goes in `GLOSSARY.md`, not here.
 
+Have an old notes folder? Say "bring in my old notes folder `<path>`". Claude reads every file,
+shows one list (each note and the page it goes to, or "not understood") and writes nothing before
+your yes. Notes move into pages; a code file stays where it is and gets a page that says what it
+does and where it is. The old folder is never changed or deleted. At the end Claude lists the rules
+files, skills and permission lines that still name the old folder, and asks before changing any.
+
 ## Messages from the dashboard
 
 From a project's card on the dashboard you can send Claude a **Note**, a **Blocker** or an **Unblock**.

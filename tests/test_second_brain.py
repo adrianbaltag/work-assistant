@@ -357,3 +357,35 @@ def test_letters_with_a_symbol_at_the_end_are_a_password(text):
 ])
 def test_brackets_backticks_and_no_value_words_are_no_password(text):
     assert sb.find_secret(text) == ""
+
+
+# ---------- 0.2.5 (2026-12-06): a wrapped password (TODO.md gap, user's pick A) ----------
+# The opening mark comes off first, then the word inside is judged like any other.
+
+@pytest.mark.parametrize("text", [
+    "password: `Hunter22`",
+    "password: `Summer2026!`.",
+    "password: (Summer2026!)",
+    "password: [Hunter22]",
+    "pwd=`letmein7`",
+])
+def test_a_password_in_backticks_or_brackets_is_found(text):
+    assert sb.find_secret(text) == "a password"
+
+
+@pytest.mark.parametrize("text", [
+    "password: `ask`",                              # one word in backticks: no closing mark counted
+    "password: [vault](https://vault.example.test/db1)",  # a one-word link: only the link text counts
+    "password: (ask).",
+    "password: `$DB_PASSWORD`",                     # a placeholder stays a placeholder inside the marks
+    "password: `<ask the lead>`",
+    "password: `n/a`",
+])
+def test_a_wrapped_word_or_placeholder_still_passes(text):
+    assert sb.find_secret(text) == ""
+
+
+# Review round 1 of 0.2.5: markdown also wraps code in double or triple backticks.
+@pytest.mark.parametrize("text", ["password: ``Hunter22``", "password: ```Summer2026!```", "password: `(Hunter22)`"])
+def test_a_password_in_double_or_triple_backticks_is_found(text):
+    assert sb.find_secret(text) == "a password"
