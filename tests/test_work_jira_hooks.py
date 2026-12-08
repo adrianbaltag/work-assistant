@@ -482,15 +482,6 @@ def test_stop_names_only_what_is_still_missing(tmp_path):
     assert code == 2 and "Now working on still names M2" in message and "## Last update" not in message
 
 
-def test_session_end_deletes_this_sessions_notepad_only(tmp_path):
-    settings, work = ticket(tmp_path)
-    begin(settings, work)
-    begin(settings, work, session="other")
-    hooks.session_end({"session_id": SESSION, "cwd": str(work / "tests"), "reason": "prompt_input_exit"})
-    assert not notepad(work).exists() and notepad(work, "other").exists()
-    hooks.session_end({"session_id": "never-started", "cwd": str(work)})       # nothing to delete: no error
-
-
 def test_a_session_id_cannot_point_outside_the_claude_folder(tmp_path):
     assert hooks.notepad_file(tmp_path, "../../evil") is None
     assert hooks.notepad_file(tmp_path, "") is None
@@ -515,11 +506,6 @@ def test_main_after_edit_prints_context_json_only_after_a_tick(tmp_path, capsys)
     assert hooks.main(["after-edit"], io.StringIO(json.dumps(event)), tmp_path / "missing.ini", NOW) == 0
     out = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert out["hookEventName"] == "PostToolUse" and "M2 ticked" in out["additionalContext"]
-
-
-def test_main_session_end_exits_0(tmp_path):
-    stdin = io.StringIO(json.dumps({"session_id": SESSION, "cwd": str(tmp_path)}))
-    assert hooks.main(["session-end"], stdin, tmp_path / "missing.ini", NOW) == 0
 
 
 def test_a_session_that_writes_requirements_md_has_no_milestone_checks(tmp_path):

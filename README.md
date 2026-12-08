@@ -377,7 +377,7 @@ With this set up, the dashboard follows that work by itself:
 | Claude ticks a milestone (`- [x] M2 …`) in the project's `requirements.md` | Right after that edit, a hook gives Claude the end-of-milestone checklist: update `tracking_log.md`, one local git commit of the reviewed files (if the folder has git; never pushed), tell you what's next, then stop. A code milestone is ticked only after the plugin's strict reviewer looked at it. Every later message in that session reminds Claude: one milestone per session, start a new session (or `/clear`). Until then Claude can only write notes in that folder. | ~80 once, then ~40 per message |
 | Claude ticked a milestone but did not update `tracking_log.md` | After Claude's reply, a hook asks Claude once to add today's *Last update* line and move the next milestone up. | a few |
 | You send a **Note**, a **Blocker** or an **Unblock** from a project's card | A hook hands it to Claude when a session starts in that project, or with your next message in a running session. Claude writes it into `tracking_log.md`. See [Messages from the dashboard to Claude](#messages-from-the-dashboard-to-claude) below. | ~200 once per message |
-| You close the session | A hook deletes the session's small notepad file in the project's `.claude` folder (it remembers which milestones were ticked when the session started). Left-over notepads older than 2 days are deleted at a later start. | none |
+| You close the session | Nothing runs (no hook since 0.2.9). The session's small notepad file in the project's `.claude` folder (it remembers which milestones were ticked when the session started) stays, so `claude --resume` of the same session still knows them. Notepads older than 2 days are deleted at a later start. | none |
 | You move a finished folder out of `work_jira` (for example to your prod folder) | The next time Claude Code starts, a hook moves the card to the Completed tab (how it ended: Moved to prod). **Restore** brings it back. | none |
 
 Only cards made this way (they have `source: work_jira`) are ever moved to Completed by the hook. Your other
@@ -643,15 +643,16 @@ whether you trust this folder, say yes. Hooks only run in trusted folders, and t
 covers the project folders inside it.
 
 **10. Check it.** Close Claude and start it again (hooks are read when a session starts). In the
-Claude panel type `/hooks`. You should see six hooks from ticket-flow: `SessionStart`,
-`UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop` and `SessionEnd`.
+Claude panel type `/hooks`. You should see five hooks from ticket-flow: `SessionStart`,
+`UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`.
 
 What the hooks do, and when:
 
 - `SessionStart` runs when a Claude session starts. `UserPromptSubmit` runs when you send a message.
   `PreToolUse` (the gate) runs before Claude edits or writes a file, and `PostToolUse` right after.
-  `Stop` runs after every Claude reply. `SessionEnd` runs when the session closes. All of them
-  finish in well under a second and send nothing over the network.
+  `Stop` runs after every Claude reply. All of them finish in a second or two and send nothing
+  over the network. There is no `SessionEnd` hook (since 0.2.9): Claude Code gives it 1.5 seconds,
+  and on a slow laptop it was cut off on every exit ("Hook cancelled").
 - Each hook starts a small script in the plugin (`run_hook.py`). It finds the app folder and runs
   `work_jira_hooks.py` there with the app's own Python (`.venv`). So the hook code, `settings.ini`
   and the tests all stay in one place: the app folder.

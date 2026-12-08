@@ -18,7 +18,7 @@ import work_jira_hooks as hooks
 REPO = Path(__file__).resolve().parent.parent
 PLUGIN = REPO / "ticket-flow"
 WORDS = {"Stop": "stop", "SessionStart": "session-start", "UserPromptSubmit": "prompt",
-         "PostToolUse": "after-edit", "SessionEnd": "session-end", "PreToolUse": "gate"}
+         "PostToolUse": "after-edit", "PreToolUse": "gate"}
 
 
 def load_starter(script=PLUGIN / "scripts" / "run_hook.py"):
@@ -90,9 +90,17 @@ def test_the_gate_runs_before_every_tool_that_writes_a_file():
     assert {"Write", "Edit", "MultiEdit"} <= set(after["matcher"].split("|"))
 
 
-def test_session_end_gets_more_than_the_short_default_time():
-    """Claude Code gives SessionEnd 1.5 seconds unless the hook asks for more, and two Pythons start here."""
-    assert hook_entries()["SessionEnd"][0]["hooks"][0]["timeout"] >= 10
+def test_there_is_no_session_end_hook():
+    """Claude Code 2.1.267 cancels a SessionEnd hook after 1.5 seconds, whatever its timeout says, and two Pythons
+    start here (about 2 seconds on a work laptop): "Hook cancelled" on every exit. Old notepads are cleaned at a
+    later session start instead (NOTEPAD_DAYS)."""
+    assert "SessionEnd" not in hook_entries()
+
+
+def test_the_readme_does_not_promise_a_hook_when_the_session_closes():
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    (row,) = [line for line in readme.splitlines() if line.startswith("| You close the session |")]
+    assert "A hook" not in row
 
 
 def test_the_install_test_leftovers_are_gone():
@@ -181,7 +189,7 @@ def test_folder_not_found_says_so_once_at_session_start_and_never_stops_claude(t
     assert code == 0 and runner.commands == []
     said = json.loads(out.out)["systemMessage"]
     assert "ticket-flow cannot find the Work Assistant folder" in said and "check_setup.py" in said
-    for word in ("gate", "stop", "prompt", "after-edit", "session-end"):
+    for word in ("gate", "stop", "prompt", "after-edit"):
         code, runner, _ = run(tmp_path, word, home=None)
         out = capsys.readouterr()
         assert (code, out.out, out.err, runner.commands) == (0, "", "", [])      # quiet, and the write goes ahead

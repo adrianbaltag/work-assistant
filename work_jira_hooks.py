@@ -1,11 +1,10 @@
 """Claude Code hooks that keep the dashboard in step with work_jira. Pure Python, no Flask, no tokens.
 
-The five words, plus the gate:
+The four words, plus the gate:
     python work_jira_hooks.py stop            after every Claude reply
     python work_jira_hooks.py session-start   when a Claude Code session starts
     python work_jira_hooks.py prompt          when you send a prompt (UserPromptSubmit)
     python work_jira_hooks.py after-edit      after Claude edits or writes a file (PostToolUse)
-    python work_jira_hooks.py session-end     when the session ends
     python work_jira_hooks.py gate            before Claude edits or writes a file (PreToolUse)
 The ticket-flow plugin runs them for you (ticket-flow/hooks/hooks.json, through ticket-flow/scripts/run_hook.py).
 
@@ -237,7 +236,7 @@ SECRET_STOP = ("Not written: {file}. It holds what looks like {kind}. The second
                "without that value. " + STOP_IS_FINAL + " Tell the user this in one plain sentence.")
 
 SUMMARIES = "completed_projects"   # the brain folder the project-summary skill writes into
-NOTEPAD_DAYS = 2        # notepads left behind (crash, window closed hard) are deleted at a later session start
+NOTEPAD_DAYS = 2        # notepads are deleted at a later session start (no SessionEnd hook: Claude Code cancels it)
 
 
 def stop(event, settings, now):
@@ -702,13 +701,6 @@ def after_edit(event, now):
     return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"))
 
 
-def session_end(event):
-    """Throw this session's notepad away. Claude Code gives this hook very little time: nothing else here."""
-    file = find_notepad(event.get("cwd"), event.get("session_id"))
-    if file:
-        file.unlink(missing_ok=True)
-
-
 # ---------- messages from the dashboard: Note, Blocker, Unblock ----------
 
 def find_inbox(cwd):
@@ -1039,7 +1031,7 @@ def main(argv, stdin=sys.stdin, settings_path=notes.SETTINGS_FILE, now=None):
         event = {}
     if not isinstance(event, dict):
         event = {}
-    if which in ("prompt", "after-edit", "session-end"):
+    if which in ("prompt", "after-edit"):
         return milestone_main(which, event, now or datetime.now())
     try:
         settings = notes.load_settings(settings_path)
@@ -1065,7 +1057,7 @@ def main(argv, stdin=sys.stdin, settings_path=notes.SETTINGS_FILE, now=None):
             if out:
                 print(json.dumps(out))
             return 0
-        print("work_jira_hooks.py needs one word: stop, session-start, prompt, after-edit, session-end or gate",
+        print("work_jira_hooks.py needs one word: stop, session-start, prompt, after-edit or gate",
               file=sys.stderr)
         return 1
     except SystemExit as err:            # settings.ini missing
@@ -1083,11 +1075,9 @@ def milestone_main(which, event, now):
         if which == "prompt":
             event_name = "UserPromptSubmit"
             context = prompt(event, now)
-        elif which == "after-edit":
+        else:
             event_name = "PostToolUse"
             context = after_edit(event, now)
-        else:
-            session_end(event)
     except Exception as err:             # a locked or odd file: skip the milestone check, keep the reminder
         print(f"work_jira milestone hook skipped a check ({err}). Claude can carry on. If this keeps coming back, "
               "close other Claude windows on this project, then delete the milestone-*.json files in its .claude "

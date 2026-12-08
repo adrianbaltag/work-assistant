@@ -154,6 +154,10 @@ app folder in two places:
 Then it runs `work_jira_hooks.py` there with the app's own Python (`.venv`). If it finds nothing,
 you see one line when Claude starts, and the hooks do nothing: they never stop Claude by mistake.
 
+There is no `SessionEnd` hook (since 0.2.9). Claude Code cuts it off after 1.5 seconds, and two
+Pythons start for each hook, so on a slow laptop every exit said "Hook cancelled". The small session
+notes it used to delete are deleted at a later session start instead, once they are 2 days old.
+
 ## Credit
 
 The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
