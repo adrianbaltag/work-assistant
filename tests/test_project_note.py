@@ -163,6 +163,19 @@ def test_template_lines_with_placeholders_are_not_milestones():
     assert pn.read_milestones("none yet — waiting for approval\n") == {}
 
 
+def test_angle_brackets_inside_a_code_quote_do_not_hide_a_milestone():
+    """0.2.8: an old ticket quoted an error message with a <word> in it; the card counted 8 milestones, not 9."""
+    text = ("- [x] M5 — catch the `'<ticket> NOT closed'` error · Done when: test_not_closed passes\n"
+            "- [ ] M6 — move `<id>.csv` and `<id>.log` · Done when: user check — both moved\n")
+    assert pn.read_milestones(text) == {"M5": True, "M6": False}
+
+
+def test_a_placeholder_outside_the_code_quotes_still_hides_the_line():
+    assert pn.read_milestones("- [ ] M1 — <what it delivers> in `job.py` · Done when: <proof>\n") == {}
+    assert pn.read_milestones("- [ ] M2 — fix `job.py` · Done when: <proof>\n") == {}
+    assert pn.read_milestones("- [ ] M3 — a lone ` mark <what it delivers>\n") == {}
+
+
 def test_milestone_lines_written_a_little_differently_still_count():
     text = ("- [x] **M1** — bold ID\n- [x] M3A — capital letter\n"
             "- [x] M4 — latency < 5 ms and > 2 ms · Done when: test_latency passes\n")

@@ -1,6 +1,9 @@
 """tools/demo_ticket.py: made-up ticket folders (and their cards) for ticket-flow live tries."""
 
 import os
+import re
+import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -60,6 +63,21 @@ def test_a_ticket_with_a_plan_has_a_small_script_to_read(folders, state):
     work_jira, projects = folders
     folder, _ = demo.make(work_jira, projects, state, NOW)
     assert (folder / "script" / "x.py").is_file()
+
+
+@pytest.mark.parametrize("state", ["old", "build", "done", "reopened", "closed"])
+def test_the_tests_a_ticked_milestone_names_are_there_and_pass(folders, state):
+    """0.2.8: a live try in "done" had Claude notice M2's test_writes_report did not exist."""
+    work_jira, projects = folders
+    folder, _ = demo.make(work_jira, projects, state, NOW)
+    named = {name for _, ticked, rest in pn.milestone_lines(pn.requirements_text(folder)) if ticked
+             for name in re.findall(r"\btest_\w+", rest)}
+    assert named                                     # every one of these states has a ticked milestone with tests
+    code = "".join(p.read_text(encoding="utf-8") for p in (folder / "script").glob("test_*.py"))
+    assert {name for name in named if f"def {name}(" not in code} == set()
+    run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(folder / "script")],
+                         capture_output=True, text=True, cwd=folder)
+    assert run.returncode == 0, run.stdout + run.stderr
 
 
 @pytest.mark.parametrize("state", demo.STATES)

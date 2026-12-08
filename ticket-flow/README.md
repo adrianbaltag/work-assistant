@@ -27,7 +27,9 @@ and `settings.ini` live there, not in the plugin.
    creator, as a real question where a wrong guess does harm or changes what is built, and the
    rest as one list "I will assume these unless you say no". No plan until the creator says a
    clear yes. A word the answers settle goes in the team's word list, `work_jira\GLOSSARY.md`.
-2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan. A
+2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan. The
+   dashboard card counts the milestone lines; a line with a `<placeholder>` outside a `code` quote is
+   template text and not counted. A
    library new to the ticket: Claude asks before an agent reads its official docs (extra
    tokens), and saves a short note in your second brain, `work_jira\_2nd_brain\libraries\`.
 3. **build-milestone.** One milestone per session: test first, code, proof, an independent strict
@@ -84,7 +86,8 @@ project in `completed_projects\` of the second brain, plus its `index.md` line. 
 check the draft first: `summary-checker` compares it with the code, `summary-reader` answers 5
 questions from the summary alone. At most 2 fix rounds; what is left is shown to you. A closed
 ticket without its page gets a reminder from the Stop hook, once per session, also for tickets
-closed before 0.2.6. For an old project with no ticket, open Claude in work_jira and say
+closed before 0.2.6. No reminder while the summary is being written (its draft in
+`_2nd_brain\.drafts\` changed in the last hour; an older draft was left behind, so it reminds again). For an old project with no ticket, open Claude in work_jira and say
 "summarise the old repo at `<path>`". A reopened ticket that closes again gets its page rewritten.
 A summary of the same name already there in any other case: Claude asks "same project?" (yes =
 rewrite it, no = a new name).

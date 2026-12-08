@@ -1835,9 +1835,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_7():                               # 0.2.7: the page is only the story
+def test_the_plugin_version_is_0_2_8():                               # 0.2.8: small fixes before the work laptop
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.7"
+    assert meta["version"] == "0.2.8"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

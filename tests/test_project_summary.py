@@ -3,7 +3,9 @@
 Plan: handoffs/plan-plugin-0.2.6-project-summary-20261206.md ("Hook"). Folders are fake (tmp_path), all text made up.
 """
 import json
+import os
 import shutil
+from datetime import timedelta
 
 import pytest
 
@@ -40,6 +42,39 @@ def test_a_closed_ticket_with_its_summary_page_is_quiet(tmp_path):
     settings, work = closed_ticket(tmp_path)
     summary_page(work)
     assert stop(settings, work) == (0, "")
+
+
+def draft(work, name, minutes_old):
+    """A summary draft in the brain's .drafts folder, last changed minutes_old minutes before NOW."""
+    drafts = work.parent / "_2nd_brain" / ".drafts"
+    drafts.mkdir(exist_ok=True)
+    file = drafts / f"{name}.md"
+    file.write_text(f"# {name} made-up draft\n", encoding="utf-8")
+    then = (NOW - timedelta(minutes=minutes_old)).timestamp()
+    os.utime(file, (then, then))
+    return file
+
+
+def test_no_reminder_while_the_summary_is_being_written(tmp_path):
+    """0.2.8: the draft is there while the two checker agents run; Claude waiting for them ends the turn."""
+    settings, work = closed_ticket(tmp_path)
+    file = draft(work, work.name, minutes_old=59)
+    assert stop(settings, work) == (0, "")
+    file.unlink()                                       # draft gone and still no page: the next reply reminds
+    assert stop(settings, work)[0] == 2
+
+
+def test_a_draft_left_over_an_hour_does_not_quiet_the_reminder(tmp_path):
+    """0.2.8 review: Esc or a closed window leaves the draft behind; the reminder must come back."""
+    settings, work = closed_ticket(tmp_path)
+    draft(work, work.name, minutes_old=61)
+    assert stop(settings, work)[0] == 2
+
+
+def test_another_tickets_draft_does_not_quiet_the_reminder(tmp_path):
+    settings, work = closed_ticket(tmp_path)
+    draft(work, "DEMO-7", minutes_old=1)
+    assert stop(settings, work)[0] == 2
 
 
 def test_the_reminder_comes_once_per_session_and_again_in_the_next_one(tmp_path):

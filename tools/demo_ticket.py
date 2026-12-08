@@ -44,8 +44,12 @@ def demo_files(name, state, today):
     files[".gitignore"] = "__pycache__/\n.pytest_cache/\n.claude/\n.env\n*.csv\nmeetings/\ndrafts/\ndata/\n"
     files[pn.REQUIREMENTS] = requirements(name, state, today)
     files[pn.TRACKING_LOG] = tracking_log(name, state, today)
-    if state in ("old", "build", "done", "reopened", "closed"):
-        files["script/x.py"] = SCRIPT
+    if state in ("old", "build"):                    # M1 ticked: the folder lister and its two tests
+        files["script/x.py"] = SCRIPT.format(report="")
+        files["script/test_x.py"] = TESTS.format(more="", report_test="")
+    if state in ("done", "reopened", "closed"):      # M2 ticked too: the report writer and its test
+        files["script/x.py"] = SCRIPT.format(report=REPORT)
+        files["script/test_x.py"] = TESTS.format(more=", write_report", report_test=REPORT_TEST)
     return files
 
 
@@ -61,10 +65,61 @@ WEEK = 7 * 24 * 3600
 def old_files(folder, now):
     """The names of the files in folder last changed more than 7 days before now, sorted."""
     return sorted(p.name for p in Path(folder).iterdir() if p.is_file() and now - p.stat().st_mtime > WEEK)
-
+{report}
 
 if __name__ == "__main__":
     print("\\n".join(old_files(sys.argv[1], time.time())))
+'''
+
+REPORT = '''
+
+def write_report(folder, report, now):
+    """Write the daily report (one old file name per line) and return how many files it lists."""
+    names = old_files(folder, now)
+    Path(report).write_text("".join(name + "\\n" for name in names), encoding="utf-8")
+    return len(names)
+'''
+
+# The tests the milestone lines name (test_demo_ticket.py checks they are there and pass)
+TESTS = '''"""Made-up demo tests for x.py."""
+
+import os
+import time
+
+from x import old_files{more}
+
+DAY = 24 * 3600
+
+
+def made(folder, name, days_old):
+    """A file in folder last changed days_old days ago."""
+    file = folder / name
+    file.write_text("demo", encoding="utf-8")
+    then = time.time() - days_old * DAY
+    os.utime(file, (then, then))
+
+
+def test_lists_old_files(tmp_path):
+    made(tmp_path, "b.txt", 10)
+    made(tmp_path, "a.txt", 8)
+    assert old_files(tmp_path, time.time()) == ["a.txt", "b.txt"]
+
+
+def test_skips_new_files(tmp_path):
+    made(tmp_path, "new.txt", 1)
+    assert old_files(tmp_path, time.time()) == []
+{report_test}'''
+
+REPORT_TEST = '''
+
+def test_writes_report(tmp_path):
+    share = tmp_path / "share"
+    share.mkdir()
+    made(share, "a.txt", 8)
+    made(share, "new.txt", 1)
+    report = tmp_path / "report.txt"
+    assert write_report(share, report, time.time()) == 1
+    assert report.read_text(encoding="utf-8") == "a.txt\\n"
 '''
 
 

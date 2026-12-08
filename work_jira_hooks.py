@@ -252,7 +252,7 @@ def stop(event, settings, now):
     if not (work / pn.TRACKING_LOG).is_file():
         return 0, ""                                 # still being set up: SessionStart already said what to do
     said = [m for m in (card_check(projects, work, now), milestone_check(work, event, now),
-                        unwritten_check(work, event, now), summary_check(work_jira, work, event)) if m]
+                        unwritten_check(work, event, now), summary_check(work_jira, work, event, now)) if m]
     if said and not event.get("stop_hook_active"):   # never block twice in a row (no loops)
         return 2, "\n\n".join(said)
     return 0, ""
@@ -313,11 +313,16 @@ def milestone_check(work, event, now):
     return LOG_NOT_UPDATED.format(ids=", ".join(new), todo="; ".join(todo)) if todo else ""
 
 
-def summary_check(work_jira, work, event):
+DRAFT_HOUR = 3600                                    # a summary draft older than this was left behind
+
+
+def summary_check(work_jira, work, event, now):
     """A closed ticket without its page in <brain>/completed_projects: the reminder, or "".
 
     Old tickets closed before 0.2.6 too. Asked once per session (the notepad remembers), so a later reply in a
     closed ticket is never held up again; the next session asks again, until the page is there.
+    Quiet while its draft changed in the last hour: the summary is being written (its checkers run). An older
+    draft was left behind (Esc, a closed window), so it reminds again.
     """
     file = notepad_file(work, event.get("session_id"))
     data = read_notepad(file) if file else None
@@ -327,6 +332,8 @@ def summary_check(work_jira, work, event):
     brain = Path(work_jira) / sb.BRAIN
     if not is_closed(pn.requirements_text(work)) or not (brain / sb.INDEX).is_file() or (brain / page).is_file():
         return ""                                    # no brain: session start already said why, nowhere to save
+    if draft_is_new(brain / ".drafts" / f"{work.name}.md", now):
+        return ""                                    # being written now; not marked as asked, so it asks later
     data["summary_asked"] = True
     try:
         write_notepad(file, data)
@@ -335,6 +342,14 @@ def summary_check(work_jira, work, event):
               file=sys.stderr)
         return ""
     return SUMMARY_MISSING.format(page=page)
+
+
+def draft_is_new(file, now):
+    """True when the summary draft exists and changed less than DRAFT_HOUR before now."""
+    try:
+        return now.timestamp() - file.stat().st_mtime < DRAFT_HOUR
+    except OSError:                                  # no draft (or unreadable): not being written
+        return False
 
 
 def names(text, milestone):

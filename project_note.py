@@ -192,7 +192,8 @@ def milestone_lines(text):
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     for line in text.splitlines():
         match = re.match(r"\s*[-*]\s+\[([ xX])\]\s+(?:\*\*)?[Mm](\d+[A-Za-z]?)\b", line)
-        if match and not re.search(r"<[^\s<>][^<>]*>", line):
+        outside_code = re.sub(r"`[^`]*`", "", line)   # a <word> in a `code` quote is a real one, not a placeholder
+        if match and not re.search(r"<[^\s<>][^<>]*>", outside_code):
             yield "M" + match.group(2).lower(), match.group(1) != " ", line[match.end():]
 
 
