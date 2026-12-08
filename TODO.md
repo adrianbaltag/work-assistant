@@ -127,5 +127,7 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
 - **`/clear` in an old window gave no ticket-flow start message.** Seen at work 2026-11-23: the
   SessionStart hook is listed in `/hooks` (matcher "all"), but after `/clear` in a window opened
   earlier Claude got only another plugin's message. `/exit` then `claude` in the same folder worked.
-  Cause not found yet (old window, or `/clear` itself). Until then: start fresh, never `/clear`,
-  and the skills' "new session (or /clear)" wording may need to change.
+  Cause not found yet. Not the old window: on the personal Windows laptop (2.1.267, 2026-12-07) a window
+  opened before `git pull` + plugin update 0.1.7 -> 0.2.7 ran the new start hook on `/clear` (it made
+  `_2nd_brain`). Still unknown at work (other plugins there, gateway). Until then at work: start fresh,
+  never `/clear`; if it happens again, note what else is open or installed.
