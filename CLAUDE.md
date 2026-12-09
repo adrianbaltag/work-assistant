@@ -14,6 +14,10 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - Plugin live try: `.venv/bin/python tools/demo_ticket.py <state>` makes a made-up ticket + card; `--remove DEMO-<n>` after.
 - Skill live try with a yes step (run in the work folder): `claude -p "<ask>" --add-dir <extra folder>
   --permission-mode acceptEdits`, check nothing was written, then `claude -p --continue "yes"` with the same flags.
+  A skill that runs a script: add `--allowedTools "Bash(python3:*)"`, or `claude -p` refuses the command.
+- A Mac live try uses the real work folder (`settings.ini`). A made-up folder left in it gets a dashboard card at
+  the next session start: move out the folder and its card after.
+  <!-- Retro 2026-12-09: the bring-in-repo try left a test card on the real dashboard; the first try was refused. -->
 - Read a live try's log: add `--output-format stream-json --verbose > try.jsonl`, then
   `.venv/bin/python tools/live_try_log.py try.jsonl` (tool calls by agent, errors, replies).
 - Hook try without Claude (Claude may refuse before a hook fires): pipe the event JSON to
@@ -52,6 +56,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - Text or code copied from another project ships with its licence file: check this in the plan.
   <!-- Retro 2026-12-05: a draw.io side file (Apache-2.0) reached review before anyone asked. -->
 - Target = Windows PowerShell + Python 3.10: no 3.11+ syntax; paths via pathlib; README commands in PowerShell.
+  Tests compare paths as `Path` objects or with `.as_posix()`, never as text with `/`.
+  <!-- Retro 2026-12-09: a test helper compared `dev/scratch.py` as text; it would fail on Windows only. -->
 - Tests never touch the network: Claude and Slack clients are always fakes passed in.
 - Every error a person can see is plain English and says what to do.
 - `settings.ini` = key=value lines, no [section]; it is gitignored. New settings go in `settings.ini.example` with a comment.
