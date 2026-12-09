@@ -89,6 +89,36 @@ another drive, when a file in it is open in another program, or when Claude was 
 folder. Open Claude
 in the moved folder next: the hooks treat it like any other project folder.
 
+### The project already has a folder in work_jira
+
+Example: the ticket folder `ABC-123` in `work_jira` holds only notes, and the code lives outside, in
+`old_repo`. "Bring in" would put the repo next to it: one project, two folders, two dashboard cards.
+So Claude asks first, and stops when you say yes. Join the two by hand instead.
+
+Before you start: close every editor and terminal that is in either folder, keep both folders on the
+same drive, and have no Claude session open in `work_jira` until step 2 is done. In PowerShell, from
+the folder that holds `work_jira`:
+
+```powershell
+Move-Item work_jira\ABC-123 ABC-123_notes_backup
+Move-Item "C:\path\to\old_repo" work_jira\ABC-123
+cd ABC-123_notes_backup
+Copy-Item requirements.md, tracking_log.md, ticket.md ..\work_jira\ABC-123
+```
+
+1. The notes folder steps aside as a backup, outside `work_jira`.
+2. The repo moves in under the ticket's name: its git is on top, and the card stays the same card.
+3. Copy the notes in, each by its name (`Copy-Item` overwrites without asking). Leave out a name
+   both folders have, like `CLAUDE.md` or `.claude`: the repo's one stays, the other is safe in the backup.
+4. The card is on the Completed tab: click **Restore**.
+5. Open Claude in the joined folder. Ask it to compare the backup's `CLAUDE.md` with the one there
+   and suggest lines to add.
+6. The card reads `tracking_log.md` and the milestone lines in `requirements.md`. If the repo kept
+   its own notes, those two files are behind. Ask Claude to read the script that runs today and tell
+   you in ten plain lines what it does. After your yes, it brings the two files up to date.
+
+Delete the backup yourself, once you are sure nothing is missing.
+
 ## The project summary
 
 When a ticket closes, Claude writes its project summary: what the code does, A to Z, as one short

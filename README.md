@@ -460,6 +460,9 @@ Good to know:
   (click **Restore** there first), when the folder is on another drive, when a file in it is open in
   another program, or when Claude itself was opened in that folder. Then open Claude in the moved folder:
   from there it is a project like any other (a dashboard card, the missing starter files).
+  Claude first asks if the project already has a folder in `work_jira` under another name (a ticket
+  folder with only its notes, say). If it has, nothing is moved: join the two by hand, with the steps in
+  `ticket-flow/README.md` under "The project already has a folder in work_jira".
 - **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
   what the code does, A to Z: one short story in simple words, every branch and special case in the
   order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `work_jira\_2nd_brain\completed_projects\`,

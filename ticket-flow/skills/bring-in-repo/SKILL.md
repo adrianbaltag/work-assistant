@@ -17,6 +17,12 @@ the dashboard card and the missing starter files come at the first session in th
 1. **The folder.** Use the whole path the user gave. No whole path: ask for it, and stop. The
    folder they name is the one that moves, as it is: do not pick a folder inside it (an inner git
    repo, say) or around it.
+   Then ask once: "Does this project already have a folder in work_jira under another name, for
+   example a ticket folder with only its notes?" Yes: stop, nothing is moved. Say why: the move
+   would make a second folder and a second dashboard card for one project, and the two are joined
+   by hand, with the steps in the plugin's README under "The project already has a folder in
+   work_jira". No: go on.
+   <!-- Retro 2026-12-09: a repo whose ticket folder had another name was one step from being moved in beside it. -->
 2. **The move.** Run the starter, with the path in quotes:
 
    ```bash

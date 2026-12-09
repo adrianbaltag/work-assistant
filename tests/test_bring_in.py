@@ -452,5 +452,20 @@ def test_both_readmes_say_how_to_bring_in_a_repo():
         assert "| `bring-in-repo` (skill) |" in text, path
 
 
+def test_the_skill_asks_first_if_the_project_already_has_a_folder():
+    """Retro 2026-12-09: a repo whose ticket folder has another name was nearly moved in as a second folder and card."""
+    meta, body = skill()
+    assert "already have a folder in work_jira under another name" in body
+    assert "The project already has a folder in work_jira" in body      # the README part with the by-hand steps
+
+
+def test_both_readmes_say_what_to_do_when_the_project_already_has_a_folder():
+    plugin = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    assert "### The project already has a folder in work_jira" in plugin
+    assert "Move-Item" in plugin and "Copy-Item" in plugin              # by hand, in PowerShell
+    main = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
+    assert '"The project already has a folder in work_jira"' in main    # the pointer to those steps
+
+
 def test_the_project_rules_list_the_new_file():
     assert "- `bring_in.py`:" in (REPO / "CLAUDE.md").read_text(encoding="utf-8")
