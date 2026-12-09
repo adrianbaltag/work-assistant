@@ -1395,9 +1395,9 @@ def our_own_text(name):
     return "".join(path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.md")))
 
 
-def test_the_plugin_has_six_skills_each_named_after_its_folder():
+def test_the_plugin_has_seven_skills_each_named_after_its_folder():
     folders = sorted(path.name for path in (PLUGIN / "skills").iterdir() if path.is_dir())
-    assert folders == sorted(SKILLS + MOVED + ["second-brain", "project-summary"])   # 0.2.4, 0.2.6
+    assert folders == sorted(SKILLS + MOVED + ["second-brain", "project-summary", "bring-in-repo"])   # 0.2.4, 0.2.6, 0.2.10
     for name in folders:
         meta, _ = front_matter(skill_text(name))
         assert meta["name"] == name
@@ -1835,9 +1835,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_9():                               # 0.2.9: no SessionEnd hook
+def test_the_plugin_version_is_0_2_10():                              # 0.2.10: the bring-in-repo skill
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.9"
+    assert meta["version"] == "0.2.10"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

@@ -453,6 +453,13 @@ Good to know:
   pages; code files stay where they are and get a page saying what they do and where they are. The
   old folder is never changed or deleted: delete it yourself later, if you want. Claude then lists
   what still names the old folder (rules files, skills, permission lines) and asks before changing any.
+- **Bring in a project from outside work_jira.** Say "bring in `<folder path>`", with the whole path
+  of the folder. The folder moves into `work_jira` as it is, in one move: every file, committed or
+  not, and Claude says the new place. Nothing in it is read or changed. It stops, with nothing
+  moved, when a folder of that name is already in `work_jira`, when its card is on the Completed tab
+  (click **Restore** there first), when the folder is on another drive, when a file in it is open in
+  another program, or when Claude itself was opened in that folder. Then open Claude in the moved folder:
+  from there it is a project like any other (a dashboard card, the missing starter files).
 - **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
   what the code does, A to Z: one short story in simple words, every branch and special case in the
   order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `work_jira\_2nd_brain\completed_projects\`,
@@ -700,6 +707,7 @@ by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in `work_jira\_2nd_brain\` and finds them later. |
 | `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `work_jira\_2nd_brain\completed_projects\`. Also by hand on an old repo. |
+| `bring-in-repo` (skill) | Moves a project folder from outside `work_jira` into it, whole: every file, committed or not. Nothing else. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). What is not fixed goes in `review-notes.md`. |

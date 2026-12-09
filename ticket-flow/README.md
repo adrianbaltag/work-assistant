@@ -15,6 +15,7 @@ and `settings.ini` live there, not in the plugin.
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
 | `second-brain` (skill) | Your own folder of lasting facts, `work_jira\_2nd_brain\`: saves what you give right away, finds it later. |
 | `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
+| `bring-in-repo` (skill) | Moves a project folder from outside `work_jira` into it, whole. Nothing else. |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
@@ -76,6 +77,17 @@ shows one list (each note and the page it goes to, or "not understood") and writ
 your yes. Notes move into pages; a code file stays where it is and gets a page that says what it
 does and where it is. The old folder is never changed or deleted. At the end Claude lists the rules
 files, skills and permission lines that still name the old folder, and asks before changing any.
+
+## Bring in a project from outside work_jira
+
+Say "bring in `<folder path>`", with the whole path of the folder. It moves into `work_jira` as it
+is, in one move (`bring_in.py` in the app folder, started by `scripts/run_bring_in.py`): every file,
+committed or not. Claude says the new place and reads or changes nothing in the folder. It stops,
+with nothing moved, when a folder of that name is already in `work_jira` (capitals don't count),
+when its card is on the dashboard's Completed tab (click Restore there first), when the folder is on
+another drive, when a file in it is open in another program, or when Claude was opened in that
+folder. Open Claude
+in the moved folder next: the hooks treat it like any other project folder.
 
 ## The project summary
 

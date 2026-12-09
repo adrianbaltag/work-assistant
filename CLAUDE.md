@@ -25,6 +25,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `notes.py`: note.md parsing and file ops, pure Python, no Flask.
 - `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a ticket folder there,
   Restore (`app.py`) moves it back: only a folder Complete moved; an old "Marked done" card comes back card-only.
+- `bring_in.py`: moves a folder from outside work_jira into it, whole (one rename, never a copy); the plugin's
+  `scripts/run_bring_in.py` starts it for the bring-in-repo skill. Pure Python, no Flask.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
 - `claude_chat.py`: Ask Claude; `plain_error` = the one place for Claude error wording.
 - `slack_inbox.py`: Slack rules (what glows, rows, catch-up, read check), no threads; `plain_error` for Slack.
@@ -35,7 +37,7 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   The app only adds them, the hooks only mark them. Pure Python, no Flask.
 - `work_jira_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
   dashboard messages handed to Claude). No Flask.
-- `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain, strict reviewer, `hooks/hooks.json`). Its
+- `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo, strict reviewer, `hooks/hooks.json`). Its
   `scripts/run_hook.py` only finds this folder and runs `work_jira_hooks.py`. Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
 - `work_jira_rules.md`: the block people paste into `work_jira\CLAUDE.md`. A change to the gate, or to what
