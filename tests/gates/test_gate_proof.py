@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -756,7 +757,7 @@ def test_a_transcript_that_cannot_be_read_says_why(repo):
 
     fire(stop_event(repo))
 
-    assert "transcript.jsonl can't be read: [Errno 21] Is a directory" in log_of(repo)
+    assert re.search(r"transcript\.jsonl can't be read: \[Errno \d+\] \S", log_of(repo))   # the reason, in each system's words
     assert "FLAG tested-ok not counted yet" in log_of(repo)
 
 

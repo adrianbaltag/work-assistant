@@ -221,19 +221,23 @@ def test_missing_ruff_is_logged_once(repo, monkeypatch):
     assert log_of(repo).count("FLAG ruff not installed") == 1
 
 
+def ruff_answers(monkeypatch, code, stderr="", stdout=""):
+    """Ruff stands in with a set exit code, output and error text. A fake program would be Mac-only (a shell script)."""
+    monkeypatch.setattr(gate_edit.subprocess, "run",
+                        lambda command, **kwargs: subprocess.CompletedProcess(command, code, stdout, stderr))
+
+
 def test_ruff_crash_is_logged_with_the_reason(repo, monkeypatch):
-    monkeypatch.setattr(gate_edit, "RUFF", "false")
+    """A normal exit code, but output that is not ruff's JSON."""
+    ruff_answers(monkeypatch, 1, stdout="not json")
 
     gate_edit.check_ruff(repo, config, "s1", "app.py")
 
     assert "ruff failed on app.py" in log_of(repo)
 
 
-def test_ruff_crash_logs_what_ruff_said(repo, tmp_path, monkeypatch):
-    fake = tmp_path / "fake-ruff"
-    fake.write_text("#!/bin/sh\necho 'broken ruff config' >&2\nexit 2\n")
-    fake.chmod(0o755)
-    monkeypatch.setattr(gate_edit, "RUFF", str(fake))
+def test_ruff_crash_logs_what_ruff_said(repo, monkeypatch):
+    ruff_answers(monkeypatch, 2, "broken ruff config\n")
 
     gate_edit.check_ruff(repo, config, "s1", "app.py")
 
