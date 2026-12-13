@@ -396,3 +396,30 @@ def index_for_claude(folder):
     parts += ["", f"The page lines are left out here (too long): read {INDEX} for the list."]
     short = "\n".join(parts) + "\n"
     return short if len(short) <= INDEX_BUDGET else short[:INDEX_BUDGET - 60] + f"\n… (cut: read {INDEX} for the list)\n"
+
+
+def page_names(index):
+    """Each page's names, {link: [names]}, from its index line's bracket text split by `|`:
+    `- [RRH | 5517](projects/rrh.md): ...` -> {"projects/rrh.md": ["RRH", "5517"]}. A page listed twice: first line."""
+    names = {}
+    for category in index["categories"].values():
+        for page in category["pages"]:
+            found = [name.strip() for name in page["title"].split("|") if name.strip()]
+            names.setdefault(page["link"], found)
+    return names
+
+
+def named_pages(prompt, index):
+    """The pages (read_index page dicts, in index order) with a name in the prompt as a whole word, capitals ignored:
+    "check the rrh page" names RRH; "write a memo" does not name `me`."""
+    prompt = prompt or ""
+    pages, seen = [], set()
+    names = page_names(index)
+    for category in index["categories"].values():
+        for page in category["pages"]:
+            if page["link"] in seen:
+                continue
+            if any(re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", prompt, re.I) for name in names[page["link"]]):
+                pages.append(page)
+                seen.add(page["link"])
+    return pages

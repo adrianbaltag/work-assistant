@@ -70,8 +70,11 @@ One folder per person, in its own place: `brain_folder=` in `settings.ini` (for 
 `servers`, `paths`, `people`, `libraries`, `utils`, `projects`, `completed_projects`, `retro_issues`,
 `ui_references`; ask for more). One page per thing, every fact dated, an old fact marked as replaced,
 never deleted. A hook makes the folder at the first session and gives Claude the index at every
-session start, in any folder. An old brain gets the new folders added. Each use can be logged in
-`usage.log` (one New York time line each). A long paste
+session start, in any folder. An old brain gets the new folders added. A page you name in a message
+(its index line's names, like `- [RRH | 5517](projects/rrh.md): ...`) is handed to Claude once per
+session (again after a compact), up to 4,000 characters. Saves go through one script,
+`scripts/brain_save.py` (`add`, `new-page`, `new-category`, `add-name`), from 0.2.17. Each page
+handed and each save is logged in `usage.log` (one New York time line each). A long paste
 gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops a password or
 token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
 `index.md` and the folders match. A word the whole team uses goes in `GLOSSARY.md`, not here.

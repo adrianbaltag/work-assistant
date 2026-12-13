@@ -1,0 +1,546 @@
+"""brain_save.py: the one script that writes to the second brain (milestone 7a).
+
+Every test gets a made-up Work Assistant folder (settings.ini with brain_folder=), a starter brain and a fixed
+clock, and passes them to main(). Made-up names only.
+"""
+import importlib.util
+import os
+import stat
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+import second_brain as sb
+
+SCRIPT = Path(__file__).resolve().parent.parent / "ticket-flow" / "scripts" / "brain_save.py"
+NOW = datetime(2026, 12, 14, 14, 12, tzinfo=timezone.utc)       # 12/14/2026 09:12 EST
+STAMP = "12/14/2026 09:12 EST"
+LATER = datetime(2026, 12, 20, 15, 30, tzinfo=timezone.utc)     # 12/20/2026 10:30 EST
+LATER_STAMP = "12/20/2026 10:30 EST"
+
+
+def load():
+    """Import brain_save.py from its file (Claude runs it as a script, it is not on the import path)."""
+    spec = importlib.util.spec_from_file_location("brain_save", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+brain_save = load()
+
+
+@pytest.fixture
+def home(tmp_path):
+    """A Work Assistant folder whose settings.ini names a starter brain next to it."""
+    folder = tmp_path / "work-assistant"
+    folder.mkdir()
+    brain = tmp_path / "brain"
+    sb.make_starter(brain)
+    (folder / "settings.ini").write_text(f"projects_folder={tmp_path}\nbrain_folder={brain}\n", encoding="utf-8")
+    return folder
+
+
+def brain_of(home):
+    return home.parent / "brain"
+
+
+def run(home, *argv, now=NOW):
+    return brain_save.main(list(argv), home=home, now=now, claude=home.parent / "claude")
+
+
+def snapshot(folder):
+    """Every file under the folder and its bytes, to show nothing was written."""
+    return {path.relative_to(folder).as_posix(): path.read_bytes()
+            for path in sorted(folder.rglob("*")) if path.is_file()}
+
+
+def make_page(home, capsys, page="servers/report-server", title="Report server", line="what is on it."):
+    assert run(home, "new-page", page, title, line) == 0
+    capsys.readouterr()
+
+
+def page_lines(home, page="servers/report-server"):
+    return (brain_of(home) / f"{page}.md").read_text(encoding="utf-8").splitlines()
+
+
+def index_text(home):
+    return (brain_of(home) / sb.INDEX).read_text(encoding="utf-8")
+
+
+def refused(capsys, code):
+    """The refusal shape: exit 1, nothing on stdout, one sentence on stderr. Returns that sentence."""
+    out, err = capsys.readouterr()
+    assert code == 1
+    assert out == ""
+    assert len(err.strip().splitlines()) == 1
+    return err.strip()
+
+
+# ---------- new-page ----------
+
+def test_new_page_makes_the_page_and_its_index_line(home, capsys):
+    code = run(home, "new-page", "servers/report-server", "Report server", "what is on it, folder by folder.",
+               "--names", "rs|reports box")
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert err == ""
+    assert out.splitlines()[0] == "Saved: the new page Report server, in servers/report-server.md."
+    assert page_lines(home) == ["# Report server"]
+    assert ("- [Report server | rs | reports box](servers/report-server.md): what is on it, folder by folder."
+            in index_text(home).splitlines())
+    assert sb.check_index(brain_of(home)) == []
+
+
+def test_new_page_line_goes_under_its_own_heading(home, capsys):
+    make_page(home, capsys)
+    make_page(home, capsys, page="servers/build-box", title="Build box", line="where builds run.")
+    make_page(home, capsys, page="people/lead", title="The lead", line="who owns the reports.")
+    index = sb.read_index(brain_of(home))
+    assert [p["link"] for p in index["categories"]["servers"]["pages"]] == [
+        "servers/report-server.md", "servers/build-box.md"]
+    assert [p["link"] for p in index["categories"]["people"]["pages"]] == ["people/lead.md"]
+    assert sb.check_index(brain_of(home)) == []
+
+
+def test_new_page_already_there_is_refused(home, capsys):
+    make_page(home, capsys)
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "new-page", "servers/report-server", "Again", "again."))
+    assert "already" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_new_page_in_a_missing_category_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "new-page", "routers/edge-one", "Edge one", "an edge router."))
+    assert "new-category" in message
+    assert snapshot(brain_of(home)) == before
+
+
+@pytest.mark.parametrize("page", ["report-server", "servers/../x", "a/b/c", "servers/bad name"])
+def test_new_page_with_a_bad_page_name_is_refused(home, capsys, page):
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "new-page", page, "Title", "line."))
+    assert snapshot(brain_of(home)) == before
+
+
+def test_new_page_with_a_backslash_works_like_windows(home, capsys):
+    assert run(home, "new-page", "servers\\report-server", "Report server", "what is on it.") == 0
+    assert (brain_of(home) / "servers" / "report-server.md").is_file()
+
+
+def test_new_page_title_with_a_bracket_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "new-page", "servers/x", "Report ] server", "line."))
+    assert snapshot(brain_of(home)) == before
+
+
+# ---------- add ----------
+
+def test_add_appends_one_stamped_line(home, capsys):
+    make_page(home, capsys)
+    code = run(home, "add", "servers/report-server", "the config files are in folder X.")
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert err == ""
+    assert out.splitlines()[0] == "Saved: one fact, in servers/report-server.md."
+    assert page_lines(home) == ["# Report server", f"- {STAMP}: the config files are in folder X."]
+
+
+def test_add_accepts_the_page_with_md(home, capsys):
+    make_page(home, capsys)
+    assert run(home, "add", "servers/report-server.md", "a fact.") == 0
+    assert page_lines(home)[-1] == f"- {STAMP}: a fact."
+
+
+def test_add_from_code_says_where_it_was_read(home, capsys):
+    make_page(home, capsys)
+    assert run(home, "add", "servers/report-server", "logs go to app.log.", "--from-code", "tools/job.py") == 0
+    assert page_lines(home)[-1] == f"- {STAMP}, read from the code (tools/job.py): logs go to app.log."
+
+
+def test_add_replaces_keeps_the_old_line_and_marks_it(home, capsys):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "the files are in folder X.")
+    run(home, "add", "servers/report-server", "it runs at night.")
+    old = f"- {STAMP}: the files are in folder X."
+    capsys.readouterr()
+    code = run(home, "add", "servers/report-server", "the files moved to folder Y.", "--replaces", old, now=LATER)
+    assert code == 0
+    assert page_lines(home) == [
+        "# Report server",
+        f"{old} (replaced {LATER_STAMP})",
+        f"- {STAMP}: it runs at night.",
+        f"- {LATER_STAMP}: the files moved to folder Y.",
+    ]
+
+
+def test_add_replaces_without_the_dash(home, capsys):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "old fact.")
+    assert run(home, "add", "servers/report-server", "new fact.", "--replaces", f"{STAMP}: old fact.",
+               now=LATER) == 0
+    assert page_lines(home)[1] == f"- {STAMP}: old fact. (replaced {LATER_STAMP})"
+
+
+def test_add_replaces_a_line_not_there_is_refused(home, capsys):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "old fact.")
+    capsys.readouterr()
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "add", "servers/report-server", "new.", "--replaces", "- no such line"))
+    assert "copy the old line" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_add_replaces_a_line_already_replaced_is_refused(home, capsys):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "old fact.")
+    old = f"- {STAMP}: old fact."
+    run(home, "add", "servers/report-server", "new fact.", "--replaces", old, now=LATER)
+    capsys.readouterr()
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "add", "servers/report-server", "newer.", "--replaces", f"{old} (replaced {LATER_STAMP})"))
+    assert snapshot(brain_of(home)) == before
+
+
+def test_add_to_a_missing_page_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "add", "servers/no-such-page", "a fact."))
+    assert "new-page" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_add_two_lines_in_one_fact_is_refused(home, capsys):
+    make_page(home, capsys)
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "add", "servers/report-server", "one\ntwo"))
+    assert snapshot(brain_of(home)) == before
+
+
+# ---------- secrets ----------
+
+SECRET = "password: Summer2026!"
+
+
+@pytest.mark.parametrize("argv", [
+    ("add", "servers/report-server", f"the login is {SECRET}"),
+    ("add", "servers/report-server", "a fact.", "--from-code", f"x.py {SECRET}"),
+    ("new-page", "servers/other", "Other", f"its {SECRET}"),
+    ("new-page", "servers/other", "Other", "a line.", "--names", f"a|{SECRET}"),
+    ("new-category", "routers", f"edge routers, {SECRET}"),
+    ("add-name", "servers/report-server", "xoxb-1234567890-abcdefghij"),
+])
+def test_a_secret_is_refused_and_nothing_written(home, capsys, argv):
+    make_page(home, capsys)
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, *argv))
+    assert "secret" in message or "password" in message or "token" in message
+    assert "Summer2026" not in message and "xoxb" not in message      # never repeat the secret
+    assert snapshot(brain_of(home)) == before
+
+
+# ---------- new-category ----------
+
+def test_new_category_makes_folder_heading_and_holds(home, capsys):
+    code = run(home, "new-category", "routers", "the edge routers: model and where each one is.")
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert err == ""
+    assert out.splitlines()[0] == "Saved: the new category routers, in index.md."
+    assert (brain_of(home) / "routers").is_dir()
+    lines = index_text(home).splitlines()
+    assert lines[-2:] == ["## routers", "Holds: the edge routers: model and where each one is."]
+    assert sb.check_index(brain_of(home)) == []
+    assert run(home, "new-page", "routers/edge-one", "Edge one", "the first edge router.") == 0
+
+
+def test_new_category_already_there_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "new-category", "Servers", "again."))
+    assert "already" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_new_category_bad_name_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "new-category", "bad/name", "x."))
+    assert snapshot(brain_of(home)) == before
+
+
+# ---------- add-name ----------
+
+def test_add_name_adds_one_name_in_the_brackets(home, capsys):
+    run(home, "new-page", "servers/report-server", "Report server", "what is on it.", "--names", "rs")
+    capsys.readouterr()
+    code = run(home, "add-name", "servers/report-server", "reports box")
+    out, _ = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines()[0] == "Saved: the name reports box, in index.md for servers/report-server.md."
+    assert "- [Report server | rs | reports box](servers/report-server.md): what is on it." in index_text(home)
+    assert sb.check_index(brain_of(home)) == []
+
+
+def test_add_name_to_a_page_with_no_names_yet(home, capsys):
+    make_page(home, capsys)
+    assert run(home, "add-name", "servers/report-server", "rs") == 0
+    assert "- [Report server | rs](servers/report-server.md): what is on it." in index_text(home)
+
+
+def test_add_name_already_there_is_refused(home, capsys):
+    run(home, "new-page", "servers/report-server", "Report server", "what is on it.", "--names", "rs")
+    capsys.readouterr()
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "add-name", "servers/report-server", "RS"))
+    assert "already" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_add_name_to_a_page_with_no_index_line_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "add-name", "servers/no-such-page", "x"))
+    assert snapshot(brain_of(home)) == before
+
+
+# ---------- the usage log and the index check ----------
+
+def test_each_save_adds_a_usage_line(home, capsys):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "a fact.")
+    run(home, "add-name", "servers/report-server", "rs")
+    run(home, "new-category", "routers", "edge routers.")
+    log = (brain_of(home) / sb.USAGE_LOG).read_text(encoding="utf-8").splitlines()
+    assert log == [f"{STAMP}  saved  servers/report-server.md"] * 3 + [f"{STAMP}  saved  routers/"]
+
+
+def test_a_refusal_adds_no_usage_line(home, capsys):
+    refused(capsys, run(home, "add", "servers/none", "a fact."))
+    assert not (brain_of(home) / sb.USAGE_LOG).exists()
+
+
+def test_index_problems_are_shown_after_a_save(home, capsys):
+    (brain_of(home) / "loose.md").write_text("# Loose\n", encoding="utf-8")
+    code = run(home, "new-category", "routers", "edge routers.")
+    out, _ = capsys.readouterr()
+    assert code == 0
+    assert "loose.md sits loose" in out
+
+
+# ---------- settings.ini and the brain folder ----------
+
+def test_settings_ini_missing_is_refused(home, capsys):
+    (home / "settings.ini").unlink()
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "new-category", "routers", "edge routers."))
+    assert "settings.ini" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_no_brain_folder_line_is_refused(home, capsys):
+    (home / "settings.ini").write_text("projects_folder=x\n", encoding="utf-8")
+    message = refused(capsys, run(home, "new-category", "routers", "edge routers."))
+    assert "brain_folder=" in message
+
+
+def test_brain_folder_missing_is_refused(home, capsys, tmp_path):
+    (home / "settings.ini").write_text(f"brain_folder={tmp_path / 'not-yet'}\n", encoding="utf-8")
+    message = refused(capsys, run(home, "new-category", "routers", "edge routers."))
+    assert "not there" in message
+    assert not (tmp_path / "not-yet").exists()
+
+
+def test_brain_index_missing_is_refused(home, capsys):
+    (brain_of(home) / sb.INDEX).unlink()
+    refused(capsys, run(home, "new-category", "routers", "edge routers."))
+    assert not (brain_of(home) / "routers").exists()
+
+
+def test_work_assistant_folder_not_found_is_refused(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(brain_save.run_hook, "find_home", lambda *_args: None)
+    code = brain_save.main(["new-category", "routers", "x."], claude=tmp_path / "claude")
+    message = refused(capsys, code)
+    assert "check_setup.py" in message
+
+
+def test_the_folder_is_found_like_the_hooks_find_it(home, capsys, monkeypatch):
+    found = []
+    monkeypatch.setattr(brain_save.run_hook, "find_home", lambda root, claude: found.append(claude) or home)
+    assert brain_save.main(["new-category", "routers", "x."], now=NOW, claude=home.parent / "claude") == 0
+    assert found == [home.parent / "claude"]
+
+
+@pytest.mark.parametrize("argv", [[], ["fly"], ["add", "servers/x"], ["new-category", "x"],
+                                  ["add", "servers/x", "fact", "--colour", "red"]])
+def test_wrong_words_are_refused(home, capsys, argv):
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, *argv))
+    assert snapshot(brain_of(home)) == before
+
+
+# ---------- a locked file: nothing half-written ----------
+
+def lock(path):
+    path.chmod(stat.S_IREAD)
+
+
+@pytest.fixture
+def unlock():
+    locked = []
+    yield locked
+    for path in locked:
+        path.chmod(stat.S_IREAD | stat.S_IWRITE | (stat.S_IEXEC if path.is_dir() else 0))
+
+
+needs_locks = pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes any file")
+
+
+@needs_locks
+def test_add_to_a_locked_page_writes_nothing(home, capsys, unlock):
+    make_page(home, capsys)
+    page = brain_of(home) / "servers" / "report-server.md"
+    lock(page)
+    unlock.append(page)
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "add", "servers/report-server", "a fact."))
+    assert "close" in message
+    assert snapshot(brain_of(home)) == before
+
+
+@needs_locks
+def test_new_page_with_a_locked_index_leaves_no_page(home, capsys, unlock):
+    index = brain_of(home) / sb.INDEX
+    lock(index)
+    unlock.append(index)
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "new-page", "servers/report-server", "Report server", "what is on it."))
+    assert snapshot(brain_of(home)) == before
+    assert not (brain_of(home) / "servers" / "report-server.md").exists()
+
+
+@needs_locks
+def test_new_category_with_a_locked_index_leaves_no_folder(home, capsys, unlock):
+    index = brain_of(home) / sb.INDEX
+    lock(index)
+    unlock.append(index)
+    refused(capsys, run(home, "new-category", "routers", "edge routers."))
+    assert not (brain_of(home) / "routers").exists()
+
+
+@needs_locks
+def test_add_name_with_a_locked_index_writes_nothing(home, capsys, unlock):
+    make_page(home, capsys)
+    index = brain_of(home) / sb.INDEX
+    lock(index)
+    unlock.append(index)
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "add-name", "servers/report-server", "rs"))
+    assert snapshot(brain_of(home)) == before
+
+
+# ---------- the clock-change Sundays (New York time) ----------
+
+@pytest.mark.parametrize("now, label", [
+    (datetime(2026, 3, 8, 6, 59, tzinfo=timezone.utc), "03/08/2026 01:59 EST"),    # a minute before spring forward
+    (datetime(2026, 3, 8, 7, 0, tzinfo=timezone.utc), "03/08/2026 03:00 EDT"),     # 02:00 EST is 03:00 EDT
+    (datetime(2026, 11, 1, 5, 59, tzinfo=timezone.utc), "11/01/2026 01:59 EDT"),   # the first 01:59
+    (datetime(2026, 11, 1, 6, 0, tzinfo=timezone.utc), "11/01/2026 01:00 EST"),    # 02:00 EDT is 01:00 EST
+])
+def test_the_line_has_new_york_time_on_clock_change_sundays(home, capsys, now, label):
+    make_page(home, capsys)
+    assert run(home, "add", "servers/report-server", "a fact.", now=now) == 0
+    assert page_lines(home)[-1] == f"- {label}: a fact."
+    assert (brain_of(home) / sb.USAGE_LOG).read_text(encoding="utf-8").splitlines()[-1].startswith(label)
+
+
+def test_new_page_whose_index_swap_fails_takes_the_page_back(home, capsys, monkeypatch):
+    """The index can be opened but the swap fails (Windows: another program holds it): the new page goes too."""
+    def swap_fails(path, text):
+        raise PermissionError(13, "The process cannot access the file")
+    monkeypatch.setattr(brain_save, "write_whole", swap_fails)
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "new-page", "servers/report-server", "Report server", "what is on it."))
+    assert snapshot(brain_of(home)) == before
+
+
+def test_new_category_whose_index_swap_fails_takes_the_folder_back(home, capsys, monkeypatch):
+    def swap_fails(path, text):
+        raise PermissionError(13, "The process cannot access the file")
+    monkeypatch.setattr(brain_save, "write_whole", swap_fails)
+    refused(capsys, run(home, "new-category", "routers", "edge routers."))
+    assert not (brain_of(home) / "routers").exists()
+
+
+def test_a_failed_swap_leaves_no_side_file(home, capsys, monkeypatch):
+    make_page(home, capsys)
+    before = snapshot(brain_of(home))
+    def replace_fails(src, dst):
+        raise PermissionError(13, "The process cannot access the file")
+    monkeypatch.setattr(brain_save.os, "replace", replace_fails)
+    refused(capsys, run(home, "add", "servers/report-server", "a fact."))
+    assert snapshot(brain_of(home)) == before
+
+
+# ---------- review round 1 ----------
+
+TOKEN_NAME = "xoxb-1234567890-abcdefghij"     # made up, shaped like a Slack token
+
+
+def test_a_token_as_a_page_name_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "new-page", f"servers/{TOKEN_NAME}", "Report server", "what is on it."))
+    assert "token" in message and "xoxb" not in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_a_secret_in_a_bad_page_name_never_reaches_the_log(home, capsys, caplog):
+    caplog.set_level("DEBUG")
+    refused(capsys, run(home, "add", "servers/x password=Summer2026!", "a fact."))
+    assert "Summer2026" not in caplog.text
+
+
+def test_a_command_not_understood_is_logged(home, capsys, caplog):
+    caplog.set_level("WARNING")
+    message = refused(capsys, run(home, "fly-away", "servers/x"))
+    assert "not understood" in message
+    assert "not understood" in caplog.text
+
+
+def test_an_unexpected_error_is_one_plain_sentence_and_logged(home, capsys, caplog, monkeypatch):
+    def broken(*args):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setitem(brain_save.ACTIONS, "add", broken)
+    caplog.set_level("WARNING")
+    message = refused(capsys, run(home, "add", "servers/report-server", "a fact."))
+    assert message.startswith("Nothing was saved:") and "Traceback" not in message
+    assert "Permission denied" in caplog.text
+
+
+def test_log_to_file_writes_warnings_to_the_state_log(tmp_path):
+    root = __import__("logging").getLogger()
+    before = list(root.handlers)
+    try:
+        brain_save.log_to_file(tmp_path / "claude")
+        brain_save.log.warning("a made-up warning")
+        for handler in root.handlers:
+            handler.flush()
+        assert "a made-up warning" in (tmp_path / "claude" / "state" / brain_save.LOG_NAME).read_text(encoding="utf-8")
+    finally:
+        for handler in [h for h in root.handlers if h not in before]:
+            handler.close()
+            root.removeHandler(handler)
+
+
+def test_log_to_file_with_no_state_folder_still_works(tmp_path):
+    root = __import__("logging").getLogger()
+    before = list(root.handlers)
+    blocker = tmp_path / "claude"
+    blocker.write_text("a file where the folder should be", encoding="utf-8")   # mkdir fails: OSError
+    try:
+        brain_save.log_to_file(blocker)
+        brain_save.log.warning("goes nowhere")
+    finally:
+        for handler in [h for h in root.handlers if h not in before]:
+            handler.close()
+            root.removeHandler(handler)

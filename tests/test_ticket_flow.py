@@ -1841,9 +1841,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_16():                              # 0.2.16: the brain's own place (M5)
+def test_the_plugin_version_is_0_2_17():                              # 0.2.17: named pages + brain_save.py (M6, M7a)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.16"
+    assert meta["version"] == "0.2.17"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

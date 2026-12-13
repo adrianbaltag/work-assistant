@@ -449,6 +449,10 @@ Good to know:
   folder is, who owns what, how to call a service) is saved right away in your second brain, the
   folder `brain_folder=` in `settings.ini` names (for example `Desktop\_2nd_brain`): one page per
   thing, every fact dated, listed in `index.md`. Claude says `Saved: ...` in one line.
+  Name a page in a message (for example "what do we know about RRH?") and Claude gets that page
+  (ticket-flow 0.2.17). Every save goes through one script, `ticket-flow\scripts\brain_save.py`
+  (`add`, `new-page`, `new-category`, `add-name`): it stamps each fact, refuses a secret and keeps
+  `index.md` in step. Claude runs it for you.
   The hook makes the folder at your first session and gives Claude its index at every session start,
   in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
   gets a warning at every start. Ask for a new category ("add a category for queues") or a tidy any time.

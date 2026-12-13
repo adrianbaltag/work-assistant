@@ -380,6 +380,8 @@ def session_start(event, settings, now):
         start = "Added" if said else "Dashboard: added"
         said.append(f"{start} cards for {', '.join(added)} (folders in work_repos).")
     for_user = " ".join(said)
+    if event.get("source") == "compact":
+        forget_handed(event.get("session_id"), os.environ)
 
     cwd = event.get("cwd") or os.getcwd()
     brain = brain_context(settings, work_repos)      # every folder (0.2.16), not only inside work_repos
@@ -489,6 +491,128 @@ def brain_reminder(event, brain):
         log.warning("Save reminder skipped, %s not read: %s", brain / sb.INDEX, err)
         return ""
     return SAVE_REMINDER if there else ""
+
+
+# A page named in the prompt is handed once per session: the pages handed so far sit in a small mark file per session,
+# <Claude folder>/state/brain-handed/<session id>.json (like the gates' session marks).
+HANDED_FOLDER = ("state", "brain-handed")
+HANDED_DAYS = 2                 # older mark files are removed when a new one is written
+PAGES_INTRO = ("Second brain pages the user named in this prompt (each one is handed once per session, and again "
+               "after a compact, so keep what you need from it):")
+PAGE_TOO_BIG = "{link} in the second brain ({path}) is too big to hand here: read this page first."
+PAGE_MISSING = ("Second brain: index.md lists {link}, but that file is not there. Tell the user in one line, and fix "
+                "the index with the ticket-flow:second-brain skill.")
+PAGE_UNREADABLE = ("Second brain: couldn't read {link} ({why}). Tell the user in one line: close it in other programs, "
+                   "or save it as UTF-8.")
+
+
+def claude_folder(env):
+    """Claude Code's own folder: ~/.claude, unless CLAUDE_CONFIG_DIR says another one (as run_hook.claude_folder)."""
+    other = (env.get("CLAUDE_CONFIG_DIR") or "").strip()
+    return Path(other) if other else Path.home() / ".claude"
+
+
+def handed_file(session_id, env):
+    """This session's mark file, or None for a missing or odd session id (it could reach outside the folder)."""
+    name = str(session_id or "")
+    if not re.fullmatch(r"[\w-]+", name):
+        return None
+    return claude_folder(env).joinpath(*HANDED_FOLDER, f"{name}.json")
+
+
+def read_handed(file):
+    """The page links already handed in this session. A missing file = none; a broken one is logged and = none."""
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as err:
+        log.warning("Second brain mark file %s not read, its pages may be handed again: %s", file, err)
+        return []
+    handed = data.get("handed") if isinstance(data, dict) else None
+    return [link for link in handed if isinstance(link, str)] if isinstance(handed, list) else []
+
+
+def write_handed(file, handed, now):
+    """Save the handed links, after removing mark files older than HANDED_DAYS. A problem is logged, never raised."""
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        limit = now.timestamp() - HANDED_DAYS * 24 * 3600
+        for old in file.parent.glob("*.json"):
+            try:
+                if old != file and old.stat().st_mtime < limit:
+                    old.unlink()
+            except OSError as err:
+                log.warning("Old second brain mark file %s not removed: %s", old, err)
+        file.write_text(json.dumps({"handed": handed}), encoding="utf-8")
+    except OSError as err:
+        log.warning("Second brain mark file %s not written, its pages may be handed again: %s", file, err)
+
+
+def forget_handed(session_id, env):
+    """After a compact Claude may have lost the pages: remove this session's mark so a named page is handed again."""
+    file = handed_file(session_id, env)
+    if file is None:
+        return
+    try:
+        file.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as err:
+        log.warning("Second brain mark file %s not removed after a compact, named pages stay unhanded: %s", file, err)
+
+
+def brain_pages(event, brain, now, env):
+    """The text of each brain page the prompt names, once per session, at most INDEX_BUDGET characters in all.
+    A page that does not fit = one line with its path. "" = nothing named, or nothing new."""
+    if brain is None:
+        return ""
+    try:
+        index = sb.read_index(brain)
+    except sb.BrainError as err:
+        log.info("No brain pages handed, index.md not read: %s", err)
+        return ""
+    pages = sb.named_pages(event.get("prompt") or "", index)
+    if not pages:
+        return ""
+    file = handed_file(event.get("session_id"), env)
+    if file is None:
+        log.warning("Second brain pages not handed: the session id %r is missing or odd", event.get("session_id"))
+        return ""
+    handed = read_handed(file)
+    seen = {link.casefold() for link in handed}
+    root, left = brain.resolve(), sb.INDEX_BUDGET
+    texts, too_big, lines = [], [], []
+    for page in pages:
+        link = page["link"]
+        if link.casefold() in seen:
+            continue
+        path = (brain / link).resolve()
+        if in_brain(root, path) is None:
+            log.warning("Second brain page %s not handed: its link points outside the brain folder", link)
+            continue
+        try:
+            text = path.read_bytes().decode("utf-8").rstrip()
+        except FileNotFoundError:
+            log.warning("Second brain page %s not handed: the file is not there", path)
+            lines.append(PAGE_MISSING.format(link=link))
+            continue
+        except (OSError, UnicodeDecodeError) as err:
+            log.warning("Second brain page %s not handed: %s", path, err)
+            lines.append(PAGE_UNREADABLE.format(link=link, why=getattr(err, "strerror", None) or err))
+            continue
+        if len(text) <= left:
+            texts.append(f"### {link}\n{text}")
+            left -= len(text)
+        else:
+            too_big.append(PAGE_TOO_BIG.format(link=link, path=quoted(path)))
+        handed.append(link)
+        seen.add(link.casefold())
+        sb.log_use(brain, "handed", link, now)
+    if texts or too_big:
+        write_handed(file, handed, now)
+    said = [PAGES_INTRO, *texts] if texts else []
+    return "\n\n".join(said + too_big + lines)
 
 
 def brain_check(brain, path):
@@ -661,9 +785,11 @@ def find_notepad(cwd, session_id):
     return None
 
 
-def prompt(event, now=None, brain=None):
-    """Every prompt you send: the one-step reminder, "start a new session" after a tick, new dashboard messages."""
-    said = [one_step(event), brain_reminder(event, brain)]
+def prompt(event, now=None, brain=None, env=None):
+    """Every prompt you send: the one-step reminder, "start a new session" after a tick, the second brain's save
+    reminder and the pages the prompt names, new dashboard messages. env: for the Claude folder (None = os.environ)."""
+    said = [one_step(event), brain_reminder(event, brain),
+            brain_pages(event, brain, now or datetime.now(), os.environ if env is None else env)]
     work = find_inbox(event.get("cwd"))              # last: a message is marked seen only when nothing above failed
     if work:
         said.append(dashboard_messages(work, now or datetime.now(), start=False))
