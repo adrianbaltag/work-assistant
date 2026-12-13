@@ -452,7 +452,10 @@ Good to know:
   Name a page in a message (for example "what do we know about RRH?") and Claude gets that page
   (ticket-flow 0.2.17). Every save goes through one script, `ticket-flow\scripts\brain_save.py`
   (`add`, `new-page`, `new-category`, `add-name`): it stamps each fact, refuses a secret and keeps
-  `index.md` in step. Claude runs it for you.
+  `index.md` in step. Claude runs it for you. From ticket-flow 0.2.18 a hook keeps it that way: Claude's
+  own file edits and shell commands on the brain are stopped (in a project with `"new_guards": "on"`,
+  else only logged). A fact Claude read from a code file says which file; when that file changes,
+  Claude is told to check the fact the next time you name its page.
   The hook makes the folder at your first session and gives Claude its index at every session start,
   in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
   gets a warning at every start. Ask for a new category ("add a category for queues") or a tidy any time.

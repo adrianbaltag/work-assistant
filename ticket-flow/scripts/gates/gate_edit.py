@@ -1,14 +1,17 @@
-"""The checks that run around an edit: test first, skipped skill, writing-for-agents, ruff and raw colours.
+"""The checks that run around an edit: test first, skipped skill, writing-for-agents, ruff, raw colours, and the
+brain guards (Claude writes the second brain only through brain_save.py).
 
 Each one logs, and in block mode a WOULD-BLOCK refuses. See rules/code-work.md for the rules they watch.
 """
 
 import json
+import os
 import re
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import gate_core
+import run_hook  # gate_core put the door's folder on sys.path
 
 RUFF = "ruff"
 RUFF_RULES = "T201,LOG,G"
@@ -31,6 +34,10 @@ STYLE_INSIDE = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.I | re.S)
 CSS_COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.S)
 SELECTOR_START = "{};"  # A rule's selector starts after one of these, or at the top of the CSS.
 SELECTOR = re.compile(r"""[^;{}"'<]*\{""")
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+BRAIN_SAVE = PLUGIN_ROOT / "scripts" / "brain_save.py"
+BRAIN_SETTING = "brain_folder"
+SHELL_PARTS = re.compile(r"&&|\|\||[;|&\n]")  # one command line split into the commands it runs
 NOT_A_COLOUR_BEFORE = re.compile(r"""(?:href|src|action|for|data-[\w-]+)\s*=\s*["']?$|url\(\s*["']?$""", re.I)
 
 
@@ -231,3 +238,91 @@ def check_colours(root, config, session_id, path):
         if is_colour_value(text, match, styles) and not inside(match.start(), roots + scripts):
             gate_core.finding(root, session_id, "FLAG", "raw-colour",
                               f"{path}:{line_of(text, match)} {match.group()} outside :root")
+
+
+# ---------- the brain guards (milestone 7b) ----------
+
+def work_assistant_folder():
+    """The Work Assistant folder, found the way the hooks find it. None = not found."""
+    return run_hook.find_home(PLUGIN_ROOT, run_hook.claude_folder(os.environ))
+
+
+def brain_folder(root):
+    """The brain folder from brain_folder= in the Work Assistant's settings.ini, or None.
+
+    Read here with the standard library alone, so the gates never need the Work Assistant's code. A missing line
+    is session start's to explain; a file or line that turns the guard off is logged in root's gates.log.
+    """
+    home = work_assistant_folder()
+    if home is None:
+        return None
+    settings = home / "settings.ini"
+    try:
+        lines = settings.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError) as err:
+        gate_core.log_problem(root, "brain guard off: %s not read (save it as UTF-8): %s", settings, err)
+        return None
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key.strip() == BRAIN_SETTING and value.strip():
+            if Path(value.strip()).is_absolute():
+                return Path(value.strip())
+            gate_core.log_problem(root, "brain guard off: %s= in %s is not a full path", BRAIN_SETTING, settings)
+            return None
+    return None
+
+
+def is_brain_file(brain, file_path, pure=PurePath):
+    """Is this file inside the brain folder? Capitals don't count. `pure`: tests try Windows paths on a Mac."""
+    root, file = pure(brain), pure(file_path)
+    deep = len(root.parts)
+    return len(file.parts) > deep and [p.casefold() for p in file.parts[:deep]] == [p.casefold() for p in root.parts]
+
+
+def brain_forms(brain):
+    """The brain folder as a command may write it: its full path, and its ~ form when it sits in the home folder."""
+    brain = PurePath(brain)
+    forms = [brain.as_posix()]
+    try:
+        forms.append("~/" + brain.relative_to(Path.home()).as_posix())
+    except ValueError:
+        pass
+    return [form.casefold() for form in forms]
+
+
+def names_brain(command, brain):
+    """Does this shell command name the brain folder? Its full path or ~ form always counts. Its folder name alone
+    counts only when it starts with _ or holds a digit (design answer C), so a brain called `notes` does not catch
+    `git commit -m "update notes"`. A whole path part only: `_2nd_brain_old` is not `_2nd_brain`."""
+    text = command.replace("\\ ", " ").replace("\\", "/").casefold()   # `My\ Brain` is `My Brain`
+    edge = r"(?![\w.-])"
+    for form in brain_forms(brain):
+        if re.search(re.escape(form) + edge, text):
+            return True
+    name = PurePath(brain).name.casefold()
+    if name.startswith("_") or any(char.isdigit() for char in name):
+        return re.search(rf"(?<![\w.-]){re.escape(name)}{edge}", text) is not None
+    return False
+
+
+def check_brain_edit(root, session_id, event, brain):
+    """A Write, Edit, MultiEdit or NotebookEdit on a brain file: refused, brain_save.py writes it instead."""
+    tool_input = event.get("tool_input") or {}
+    path = tool_input.get("file_path") or tool_input.get("notebook_path")
+    if path and is_brain_file(Path(brain).resolve(), Path(path).resolve()):
+        gate_core.guard(root, session_id, "brain-write", f"{path}: brain files are written only by {BRAIN_SAVE}")
+
+
+def check_brain_shell(root, session_id, event, brain):
+    """A shell command that names the brain folder: refused, unless that part of it runs brain_save.py.
+
+    Each command of a chain is judged on its own, so `brain_save.py ... && rm <brain>/x` is still refused.
+    """
+    command = (event.get("tool_input") or {}).get("command") or ""
+    for part in SHELL_PARTS.split(command):
+        if names_brain(part, brain) and BRAIN_SAVE.name not in part:
+            gate_core.guard(root, session_id, "brain-shell",     # never the command: it may hold a secret
+                            f"a shell command named the brain folder: the brain is changed only by {BRAIN_SAVE}")
+            return

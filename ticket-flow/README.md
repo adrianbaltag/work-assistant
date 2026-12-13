@@ -74,7 +74,11 @@ session start, in any folder. An old brain gets the new folders added. A page yo
 (its index line's names, like `- [RRH | 5517](projects/rrh.md): ...`) is handed to Claude once per
 session (again after a compact), up to 4,000 characters. Saves go through one script,
 `scripts/brain_save.py` (`add`, `new-page`, `new-category`, `add-name`), from 0.2.17. Each page
-handed and each save is logged in `usage.log` (one New York time line each). A long paste
+handed and each save is logged in `usage.log` (one New York time line each). From 0.2.18 Claude
+writes the brain only through the script: a Write or Edit on a brain file, or a shell command that
+names the brain folder, is refused where `.claude/gates.json` has `"new_guards": "on"` (logged as
+`WOULD-BLOCK` elsewhere). A fact saved with `--from-code <file>` keeps the file's full path: when
+its page is handed and that file is gone or changed since, Claude is told to read it and fix the fact. A long paste
 gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops a password or
 token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
 `index.md` and the folders match. A word the whole team uses goes in `GLOSSARY.md`, not here.

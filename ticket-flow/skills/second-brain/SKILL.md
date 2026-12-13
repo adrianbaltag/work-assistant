@@ -26,8 +26,9 @@ Pages in `completed_projects/` come from the `ticket-flow:project-summary` skill
 - **Never a secret.** No password, token, key or login value in a page. Save the steps: where the
   login comes from, which environment variable holds it. A hook stops a write that holds a
   secret-shaped value; then write it again without the value.
-- **Files: only the Write and Edit tools** write them, never a shell command: the hook cannot see
-  a shell command. An empty new folder (a new category) may be made with `mkdir`.
+- **Files: only `${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py` writes them**, and a new category
+  too (the top of `brain_save.py` lists its actions). Read brain files with the Read tool. A hook
+  guards both.
 - **History, not the present.** Every fact has a date. A fact that changed gets a new dated line,
   and the old line stays, marked `(replaced <date>)` at its end. Nothing is ever deleted.
 - **One thing per page.** A server, a service, a person, a library: each its own page.

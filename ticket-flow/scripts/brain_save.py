@@ -198,6 +198,11 @@ def joined(lines):
 
 # ---------- the 4 actions: each returns (what was saved, the page for usage.log) ----------
 
+def full_path(text):
+    """The code path as a full path: the hook checks that file later, from any folder (milestone 7b)."""
+    return str(Path(text).expanduser().resolve())
+
+
 def add(args, sb, brain, now):
     category, name = page_name(args.page)
     no_secret(sb, args.fact, args.from_code, args.replaces)
@@ -228,7 +233,7 @@ def add(args, sb, brain, now):
             raise Refusal(f"Nothing was saved: that line in {category}/{name}.md is already marked replaced; give "
                           "the newer line that replaced it.")
         lines[found[0]] = f"{lines[found[0]].rstrip()} (replaced {when})"
-    source = f", read from the code ({one_line(args.from_code, 'the code path')})" if args.from_code else ""
+    source = f", read from the code ({full_path(one_line(args.from_code, 'the code path'))})" if args.from_code else ""
     lines.append(f"- {when}{source}: {fact}")
     can_write(page)
     try:

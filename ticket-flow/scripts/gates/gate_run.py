@@ -14,6 +14,8 @@ import gate_milestones
 import gate_proof
 
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
+BRAIN_EDIT_TOOLS = (*EDIT_TOOLS, "NotebookEdit")
+SHELL = "Bash"
 HANDBACK = "SubagentHandback"
 FIXES = {
     "test-first": "Write or change a test file for this first (test_globs in .claude/gates.json say which files count).",
@@ -24,6 +26,9 @@ FIXES = {
     "list-change": "Ticked milestones never change. Leave the line as it was.",
     "tick-proof": "Make the named tests pass, or for a user check ask the user to type: tested ok.",
     "writing-for-agents": "Run the writing-for-agents skill, then make this edit again.",
+    "brain-write": "Save the fact with brain_save.py (the second-brain skill says how), not with this tool.",
+    "brain-shell": "Save the fact with brain_save.py (the second-brain skill says how), and read brain files with "
+                   "the Read tool.",
     "unfinished-session": "Write one line under '## Now working on' in tracking_log.md about where this stands.",
     "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
                     "test, and the user's tested ok for screen work.",
@@ -140,12 +145,41 @@ def run(event):
         if skill:
             gate_edit.note_skill(event.get("session_id"), skill)
         root = project_of(event)
-        if root:
+        if root and event.get("tool_name") != SHELL:  # a shell command meets the brain guard only (7b)
             handle(root, event)
-        return gate_core.stop_refusing()
+        return gate_core.stop_refusing() + brain_guards(event)
     except Exception:
         gate_core.stop_refusing()
         gate_core.record_failure(root, where)
+        return []
+
+
+def brain_guards(event):
+    """Before a file tool or a shell command: Claude writes the brain only through brain_save.py. Returns the
+    refusals.
+
+    A brain file sits in no project, so these go by the project the session started in: its gates.json says whether
+    they refuse (new_guards) or only log. A session started outside any project is not guarded.
+    """
+    name, tool = event.get("hook_event_name"), event.get("tool_name")
+    if name != "PreToolUse" or tool not in (*BRAIN_EDIT_TOOLS, SHELL):
+        return []
+    start = gate_core.start_folder(event)
+    root = gate_core.find_project(start) if start else None
+    brain = gate_edit.brain_folder(root) if root else None
+    if brain is None:
+        return []
+    try:
+        gate_core.start_refusing(old_checks=False)
+        session = event.get("session_id")
+        if tool == SHELL:
+            gate_edit.check_brain_shell(root, session, event, brain)
+        else:
+            gate_edit.check_brain_edit(root, session, event, brain)
+        return gate_core.stop_refusing()
+    except Exception:
+        gate_core.stop_refusing()
+        gate_core.record_failure(root, "brain guard")
         return []
 
 

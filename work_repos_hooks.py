@@ -502,6 +502,10 @@ PAGES_INTRO = ("Second brain pages the user named in this prompt (each one is ha
 PAGE_TOO_BIG = "{link} in the second brain ({path}) is too big to hand here: read this page first."
 PAGE_MISSING = ("Second brain: index.md lists {link}, but that file is not there. Tell the user in one line, and fix "
                 "the index with the ticket-flow:second-brain skill.")
+CODE_FACT_NOTE = ("Second brain: {link} has a fact read from the code on {stamp}, and {path} {what}. Read that "
+                  "file, fix the fact with brain_save.py (add the new fact with --replaces and the old line), "
+                  "then tell the user in one line what changed.")
+CODE_FACT_WHAT = {"gone": "is gone", "changed": "changed after that"}
 PAGE_UNREADABLE = ("Second brain: couldn't read {link} ({why}). Tell the user in one line: close it in other programs, "
                    "or save it as UTF-8.")
 
@@ -601,6 +605,8 @@ def brain_pages(event, brain, now, env):
             log.warning("Second brain page %s not handed: %s", path, err)
             lines.append(PAGE_UNREADABLE.format(link=link, why=getattr(err, "strerror", None) or err))
             continue
+        lines += [CODE_FACT_NOTE.format(link=link, path=source, what=CODE_FACT_WHAT[what], stamp=stamp)
+                  for source, stamp, what in sb.stale_code_facts(text)]
         if len(text) <= left:
             texts.append(f"### {link}\n{text}")
             left -= len(text)

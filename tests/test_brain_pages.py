@@ -214,3 +214,91 @@ def test_a_compact_with_a_locked_mark_still_starts(tmp_path, brain, claude, capl
     caplog.set_level("WARNING")
     start(tmp_path, "compact")
     assert "not removed after a compact" in caplog.text
+
+
+# ---------- milestone 7b: the code-fact note ----------
+
+def code_fact(brain, source, stamp_at=NOW, extra=""):
+    """Add a fact read from the code to rrh.md, the way brain_save.py writes it."""
+    line = f"- {sb.stamp(stamp_at)}, read from the code ({source}): the job writes app.log.{extra}\n"
+    with (brain / "projects" / "rrh.md").open("a", encoding="utf-8") as page:
+        page.write(line)
+
+
+def touch(file, at):
+    file.write_text("print('job')\n", encoding="utf-8")
+    os.utime(file, (at.timestamp(), at.timestamp()))
+
+
+def test_parse_stamp_reads_back_what_stamp_wrote():
+    for moment in (datetime(2026, 12, 14, 9, 12), datetime(2026, 7, 4, 18, 5)):
+        assert sb.parse_stamp(sb.stamp(moment)) == moment.astimezone().replace(second=0, microsecond=0)
+    assert sb.parse_stamp("not a stamp") is None
+
+
+def test_a_code_fact_whose_file_changed_after_the_stamp_gets_a_note(brain, claude, tmp_path):
+    source = tmp_path / "job.py"
+    touch(source, NOW + timedelta(hours=2))
+    code_fact(brain, source)
+
+    said = ask(brain, "what about RRH?")
+
+    assert "changed after" in said and str(source) in said
+    assert "brain_save.py" in said and "tell the user" in said.lower()
+
+
+def test_a_code_fact_whose_file_is_gone_gets_a_note(brain, claude, tmp_path):
+    code_fact(brain, tmp_path / "gone.py")
+
+    said = ask(brain, "RRH?")
+
+    assert "is gone" in said and str(tmp_path / "gone.py") in said
+
+
+def test_a_code_fact_whose_file_is_unchanged_gets_no_note(brain, claude, tmp_path):
+    source = tmp_path / "job.py"
+    touch(source, NOW - timedelta(days=1))
+    code_fact(brain, source)
+    later = tmp_path / "same_minute.py"
+    touch(later, NOW + timedelta(seconds=40))          # the stamp has no seconds: the same minute is not "after"
+    code_fact(brain, later)
+
+    said = ask(brain, "RRH?")
+
+    assert "changed after" not in said and "is gone" not in said
+
+
+def test_a_replaced_code_fact_gets_no_note(brain, claude, tmp_path):
+    code_fact(brain, tmp_path / "gone.py", extra=f" (replaced {sb.stamp(NOW)})")
+
+    assert "is gone" not in ask(brain, "RRH?")
+
+
+def test_a_code_fact_with_a_short_path_gets_no_note(brain, claude):
+    """Facts saved before 7b may hold a short path: there is no telling which folder it started from."""
+    code_fact(brain, "tools/job.py")
+
+    assert "is gone" not in ask(brain, "RRH?")
+
+
+def test_the_code_fact_note_comes_only_when_the_page_is_handed(brain, claude, tmp_path):
+    code_fact(brain, tmp_path / "gone.py")
+    ask(brain, "RRH?")
+
+    assert "is gone" not in ask(brain, "RRH again?")
+
+
+def test_a_code_fact_file_that_cannot_be_read_is_logged_and_skipped(brain, claude, tmp_path, monkeypatch, caplog):
+    source = tmp_path / "locked.py"
+    touch(source, NOW + timedelta(hours=2))
+    code_fact(brain, source)
+    real_stat = Path.stat
+
+    def locked(self, *args, **kwargs):
+        if self == source:
+            raise PermissionError(13, "Permission denied")
+        return real_stat(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "stat", locked)
+
+    assert sb.stale_code_facts((brain / "projects" / "rrh.md").read_text(encoding="utf-8")) == []
+    assert "Code fact not checked" in caplog.text and "locked.py" in caplog.text

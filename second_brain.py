@@ -216,6 +216,51 @@ def stamp(now=None):
     return f"{moment + timedelta(hours=hours):%m/%d/%Y %H:%M} {label}"
 
 
+STAMP_TEXT = re.compile(r"^(\d\d)/(\d\d)/(\d{4}) (\d\d):(\d\d) (EST|EDT)$")
+CODE_FACT = re.compile(r"^- (\d\d/\d\d/\d{4} \d\d:\d\d E[SD]T), read from the code \((.+?)\): ")
+REPLACED_END = re.compile(r"\(replaced [^)]*\)\s*$")
+
+
+def parse_stamp(text):
+    """The moment a stamp() names, as a datetime with its time zone. None = not a stamp."""
+    found = STAMP_TEXT.match(text.strip())
+    if not found:
+        return None
+    month, day, year, hour, minute = (int(part) for part in found.groups()[:5])
+    offset = timedelta(hours=-4 if found.group(6) == "EDT" else -5)
+    try:
+        return datetime(year, month, day, hour, minute, tzinfo=timezone(offset))
+    except ValueError:
+        return None
+
+
+def stale_code_facts(text):
+    """(path, stamp, "gone" or "changed") for each fact on a page read from a file that is gone or changed after
+    the fact's stamp. A replaced line, or a short path (saved before 7b), is not checked.
+
+    The stamp has no seconds, so only a change after the stamp's minute counts.
+    """
+    stale = []
+    for line in text.splitlines():
+        found = CODE_FACT.match(line)
+        if not found or REPLACED_END.search(line):
+            continue
+        when, source = parse_stamp(found.group(1)), Path(found.group(2))
+        if when is None or not source.is_absolute():
+            continue
+        try:
+            changed = source.stat().st_mtime
+        except FileNotFoundError:
+            stale.append((str(source), found.group(1), "gone"))
+            continue
+        except OSError as err:
+            log.warning("Code fact not checked, %s could not be read: %s", source, err)
+            continue
+        if changed >= (when + timedelta(minutes=1)).timestamp():
+            stale.append((str(source), found.group(1), "changed"))
+    return stale
+
+
 def log_use(folder, action, page, now=None):
     """Add one line to usage.log: `12/14/2026 09:12 EST  handed  projects/rrh.md`. True when written.
 

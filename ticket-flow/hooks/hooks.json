@@ -9,7 +9,7 @@
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "PreToolUse": [
-      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|SubagentHandback",
+      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|SubagentHandback|Bash",
         "hooks": [ { "type": "command", "timeout": 330,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],

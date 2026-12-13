@@ -1716,7 +1716,8 @@ def test_the_brain_skill_saves_right_away_and_never_a_secret():
     assert "index.md" in text and "every page the fact touches" in text
     assert "never deleted" in text.casefold() or "never delete" in text.casefold()
     assert "No secret" in text or "Never a secret" in text
-    assert "shell command" in text                                      # the gate cannot see one
+    assert "scripts/brain_save.py` writes them" in text                 # 7b: the one way in, a hook guards it
+    assert "mkdir" not in text and "Read tool" in text
 
 
 def test_a_settled_team_word_goes_to_the_word_list_from_both_skills():
@@ -1841,9 +1842,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_17():                              # 0.2.17: named pages + brain_save.py (M6, M7a)
+def test_the_plugin_version_is_0_2_18():                              # 0.2.18: brain guards + code-fact note (M7b)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.17"
+    assert meta["version"] == "0.2.18"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

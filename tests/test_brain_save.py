@@ -155,10 +155,20 @@ def test_add_accepts_the_page_with_md(home, capsys):
     assert page_lines(home)[-1] == f"- {STAMP}: a fact."
 
 
-def test_add_from_code_says_where_it_was_read(home, capsys):
+def test_add_from_code_saves_the_full_path(home, capsys, tmp_path, monkeypatch):
+    """Milestone 7b: the hook later checks this file, from any folder, so a short path is made full."""
+    monkeypatch.chdir(tmp_path)
     make_page(home, capsys)
     assert run(home, "add", "servers/report-server", "logs go to app.log.", "--from-code", "tools/job.py") == 0
-    assert page_lines(home)[-1] == f"- {STAMP}, read from the code (tools/job.py): logs go to app.log."
+    full = (tmp_path / "tools" / "job.py").resolve()
+    assert page_lines(home)[-1] == f"- {STAMP}, read from the code ({full}): logs go to app.log."
+
+
+def test_add_from_code_keeps_a_full_path(home, capsys, tmp_path):
+    make_page(home, capsys)
+    full = (tmp_path / "job.py").resolve()
+    assert run(home, "add", "servers/report-server", "a fact.", "--from-code", str(full)) == 0
+    assert page_lines(home)[-1] == f"- {STAMP}, read from the code ({full}): a fact."
 
 
 def test_add_replaces_keeps_the_old_line_and_marks_it(home, capsys):
