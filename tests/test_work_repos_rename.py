@@ -118,9 +118,9 @@ def test_completed_tab_shows_moved_to_prod_and_its_date_for_an_old_line(tmp_path
 
 def test_an_old_brain_index_glossary_line_is_not_a_problem(tmp_path):
     import second_brain as sb
-    sb.make_starter(tmp_path)
+    sb.make_starter(tmp_path / sb.BRAIN)
     index = tmp_path / sb.BRAIN / sb.INDEX
-    text = index.read_text(encoding="utf-8").replace("for all of work_repos.", "for all of work_jira.")
+    text = index.read_text(encoding="utf-8").replace(sb.TITLE, f"{sb.TITLE}\n\n{sb.OLD_GLOSSARY_LINE}")
     index.write_text(text, encoding="utf-8")
     assert sb.check_index(tmp_path / sb.BRAIN) == []
 

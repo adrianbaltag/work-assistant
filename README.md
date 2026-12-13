@@ -221,6 +221,10 @@ Optional: `work_repos_folder=` is the folder that holds your work project folder
 `C:\Users\YOUR-NAME\Desktop\work_repos`. Leave it empty if you don't use one. See
 [Sync with work_repos](#sync-with-work_repos-optional).
 
+For the ticket-flow plugin: `brain_folder=` is the folder of your second brain, for example
+`C:\Users\YOUR-NAME\Desktop\_2nd_brain`. Its own place, never inside a git repo. The folder is made at
+your next Claude session if the folder above it exists.
+
 Save and close Notepad. `settings.ini` is yours alone: it is never uploaded anywhere.
 The app reads it only when it starts, so after any later change, restart the app.
 
@@ -442,11 +446,12 @@ Good to know:
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
   `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or
-  folder is, who owns what, how to call a service) is saved right away in `work_repos\_2nd_brain\`,
-  one page per thing, every fact dated, listed in `index.md`. Claude says `Saved: ...` in one line.
-  The hook makes the folder at your first session in work_repos and gives Claude its index at every
-  session start, so Claude looks there before asking you. It is yours alone (the `_` keeps it off
-  the dashboard). Ask for a new category ("add a category for queues") or a tidy any time.
+  folder is, who owns what, how to call a service) is saved right away in your second brain, the
+  folder `brain_folder=` in `settings.ini` names (for example `Desktop\_2nd_brain`): one page per
+  thing, every fact dated, listed in `index.md`. Claude says `Saved: ...` in one line.
+  The hook makes the folder at your first session and gives Claude its index at every session start,
+  in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
+  gets a warning at every start. Ask for a new category ("add a category for queues") or a tidy any time.
   Passwords and tokens never go in: a hook stops them, and Claude saves the steps instead.
 - **Bring in an old notes folder.** Say "bring in my old notes folder `<path>`". Claude reads every
   file, shows one list (note -> page, or "not understood") and waits for your yes. Notes move into
@@ -465,7 +470,7 @@ Good to know:
   `ticket-flow/README.md` under "The project already has a folder in work_repos".
 - **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
   what the code does, A to Z: one short story in simple words, every branch and special case in the
-  order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `work_repos\_2nd_brain\completed_projects\`,
+  order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `completed_projects\` in your second brain,
   one page per project, listed in `index.md`. Two fresh helpers check it before it is saved: one
   compares each sentence with the code, one reads only the summary and answers questions from it.
   A ticket closed before this came in gets a reminder at each visit until its page is there (none
@@ -475,7 +480,7 @@ Good to know:
   there in any other case, Claude asks you: same project (rewrite it) or a new name?
 - **Notes on a new library.** When a plan uses a library new to the ticket, Claude asks before a
   background agent reads its official docs (extra tokens). The short note lands in
-  your second brain, `work_repos\_2nd_brain\libraries\<name>.md`. Library notes in the older
+  your second brain, `libraries\<name>.md`. Library notes in the older
   shared folder (from plugin 0.2.3)? Claude offers to move them there.
 - **Flow feedback.** At the close Claude writes `drafts\flow-feedback.md`: 2 or 3 lines on what
   slowed you in the flow. Pass it to the colleague who looks after ticket-flow, if you like.
@@ -709,8 +714,8 @@ by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
-| `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in `work_repos\_2nd_brain\` and finds them later. |
-| `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `work_repos\_2nd_brain\completed_projects\`. Also by hand on an old repo. |
+| `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in your second brain (`brain_folder=`) and finds them later. |
+| `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\` in your second brain. Also by hand on an old repo. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole: every file, committed or not. Nothing else. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. A newer guard asks for it before such an edit. Works in any project. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
@@ -805,6 +810,27 @@ If you use the ticket-flow plugin, bring it up to date too, then start Claude ag
 ```powershell
 claude plugin update ticket-flow@work-assistant
 ```
+
+### Moving your second brain out of work_repos (ticket-flow 0.2.16)
+
+The second brain now has its own place, named by `brain_folder=` in `settings.ini`. It is no longer
+found inside work_repos: until you add the line, every Claude session start says so. Two steps:
+
+1. Close all Claude Code sessions first. Then move the folder (one rename, every page comes along),
+   in PowerShell:
+
+   ```powershell
+   Move-Item $HOME\Desktop\work_repos\_2nd_brain $HOME\Desktop\_2nd_brain
+   ```
+
+   No `_2nd_brain` in work_repos yet? Skip this step: the next session makes a new one.
+2. In `settings.ini`, add the line (your own path):
+
+   ```
+   brain_folder=C:\Users\YOUR-NAME\Desktop\_2nd_brain
+   ```
+
+The next session start adds three new folders to it: `projects`, `retro_issues`, `ui_references`.
 
 ### Upgrading from work_jira (ticket-flow 0.2.14)
 

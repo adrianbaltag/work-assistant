@@ -36,7 +36,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `slack_inbox.py`: Slack rules (what glows, rows, catch-up, read check), no threads; `plain_error` for Slack.
 - `slack_live.py`: Slack background part (Socket Mode / backup polling, rate gate).
 - `project_note.py`: keeps a dashboard card in step with its `work_repos` folder (tracking_log.md, milestones).
-- `second_brain.py`: the second brain (`<work_repos>/_2nd_brain`): starter folder, index check, secret shapes. Pure Python.
+- `second_brain.py`: the second brain (`brain_folder=` in settings.ini, its own place): starter folder, index check,
+  secret shapes, `usage.log` + New York stamp. Pure Python.
 - `dashboard_inbox.py`: Note / Blocker / Unblock message files for Claude (`<work folder>/.claude/dashboard-inbox/`).
   The app only adds them, the hooks only mark them. Pure Python, no Flask.
 - `work_repos_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,

@@ -1,7 +1,7 @@
-"""second_brain.py: one person's folder of lasting facts under work_repos (plugin 0.2.4, plan 2026-12-06).
+"""second_brain.py: one person's folder of lasting facts (plugin 0.2.4, plan 2026-12-06; its own place since M5).
 
-    <work_repos>/_2nd_brain/index.md      the list of every page, grouped by category
-    <work_repos>/_2nd_brain/servers/x.md  one page per thing, every fact dated
+    <brain_folder>/index.md      the list of every page, grouped by category
+    <brain_folder>/servers/x.md  one page per thing, every fact dated
 
 Folders are fake (tmp_path), all names and values are made up.
 """
@@ -42,38 +42,33 @@ def brain(tmp_path, index=GOOD_INDEX, pages=("servers/report-server.md",)):
 
 # ---------- make_starter: the hook makes the folder at the first session in work_repos ----------
 
-def test_make_starter_makes_the_folder_the_index_and_seven_categories(tmp_path):
-    work_repos = tmp_path / "work_repos"
-    work_repos.mkdir()
-    assert sb.make_starter(work_repos) is True
-    folder = work_repos / sb.BRAIN
+def test_make_starter_makes_the_folder_the_index_and_ten_categories(tmp_path):
+    folder = tmp_path / sb.BRAIN
+    assert sb.make_starter(folder) is True
     for name in sb.CATEGORIES:
         assert (folder / name).is_dir()
     index = (folder / sb.INDEX).read_text(encoding="utf-8")
     for name, holds in sb.CATEGORIES.items():
         assert f"## {name}\nHolds: {holds}" in index
-    assert "[GLOSSARY.md](../GLOSSARY.md)" in index
-    assert list(sb.CATEGORIES) == ["apis", "servers", "paths", "people", "libraries", "utils", "completed_projects"]
+    assert "GLOSSARY" not in index                            # M5: new starters have no glossary line
 
 
 def test_the_starter_brain_has_no_problems(tmp_path):
-    work_repos = tmp_path / "work_repos"
-    work_repos.mkdir()
-    sb.make_starter(work_repos)
-    assert sb.check_index(work_repos / sb.BRAIN) == []
+    sb.make_starter(tmp_path / sb.BRAIN)
+    assert sb.check_index(tmp_path / sb.BRAIN) == []
 
 
 def test_make_starter_leaves_an_existing_index_alone(tmp_path):
     folder = brain(tmp_path)
-    assert sb.make_starter(folder.parent) is False
+    assert sb.make_starter(folder) is False
     assert (folder / sb.INDEX).read_text(encoding="utf-8") == GOOD_INDEX
     assert not (folder / "apis").exists()                     # a category the person left out stays out
 
 
-def test_make_starter_with_no_work_repos_folder_says_what_to_fix(tmp_path):
+def test_make_starter_with_no_folder_above_says_what_to_fix(tmp_path):
     with pytest.raises(sb.BrainError) as err:
-        sb.make_starter(tmp_path / "work_repos")
-    assert "work_repos_folder=" in str(err.value) and "settings.ini" in str(err.value)
+        sb.make_starter(tmp_path / "work_repos" / sb.BRAIN)
+    assert "brain_folder=" in str(err.value) and "settings.ini" in str(err.value)
     assert not (tmp_path / "work_repos").exists()
 
 
@@ -84,7 +79,7 @@ def test_make_starter_in_a_locked_folder_says_what_to_fix(tmp_path):
     folder.chmod(stat.S_IRUSR | stat.S_IXUSR)                 # read-only: index.md cannot be made
     try:
         with pytest.raises(sb.BrainError) as err:
-            sb.make_starter(tmp_path / "work_repos")
+            sb.make_starter(folder)
     finally:
         folder.chmod(stat.S_IRWXU)
     assert "index.md" in str(err.value) and "close" in str(err.value)
@@ -158,8 +153,8 @@ def test_a_page_loose_in_the_root(tmp_path):
 def test_a_line_outside_any_category(tmp_path):
     index = GOOD_INDEX.replace("# Second brain: index\n", "# Second brain: index\nSome loose words.\n")
     found = problems(tmp_path, index)
-    assert found == ["Line 2 of index.md is outside any category: only the title and the GLOSSARY.md line go "
-                     "above the first `## ` heading."]
+    assert found == ["Line 2 of index.md is outside any category: only the title goes above the first `## ` "
+                     "heading."]
 
 
 def test_an_odd_line_inside_a_category(tmp_path):
@@ -259,7 +254,7 @@ def test_index_for_claude_with_no_index_says_what_to_fix(tmp_path):
 def test_problems_and_failures_are_logged(tmp_path, caplog):
     with caplog.at_level("WARNING", logger="second_brain"):
         with pytest.raises(sb.BrainError):
-            sb.make_starter(tmp_path / "missing")
+            sb.make_starter(tmp_path / "missing" / sb.BRAIN)
     assert "missing" in caplog.text
 
 
@@ -287,7 +282,7 @@ def test_a_brain_folder_with_no_access_is_a_brain_error_not_a_crash(tmp_path, mo
     (tmp_path / "work_repos").mkdir()
     no_access(monkeypatch, "is_file")
     with pytest.raises(sb.BrainError) as err:
-        sb.make_starter(tmp_path / "work_repos")
+        sb.make_starter(tmp_path / "work_repos" / sb.BRAIN)
     assert "_2nd_brain" in str(err.value)
 
 

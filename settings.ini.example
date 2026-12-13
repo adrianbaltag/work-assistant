@@ -19,6 +19,13 @@ projects_folder=
 # The old name work_jira_folder= still works (read when work_repos_folder= is missing).
 work_repos_folder=
 
+# Your second brain: the folder of lasting facts the ticket-flow hooks hand Claude in every session.
+# Its own place, never inside a git repo. Not there yet = made at the next session start (its parent must exist).
+# Empty = every session start says so, and the brain is not used. It looks like:
+#   Windows: C:\Users\YOUR-NAME\Desktop\_2nd_brain
+#   Mac:     /Users/YOUR-NAME/Desktop/_2nd_brain
+brain_folder=
+
 # Base URL of your Jira, used by "Open in Jira" (it adds /browse/TICKET-ID).
 jira_url=https://jira.example.com
 

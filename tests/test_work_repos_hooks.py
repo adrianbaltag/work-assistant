@@ -24,7 +24,8 @@ def setup(tmp_path):
     projects = tmp_path / "projects"
     projects.mkdir()
     (tmp_path / "work_repos").mkdir(exist_ok=True)
-    return {"projects_folder": str(projects), "work_repos_folder": str(tmp_path / "work_repos")}, projects
+    return {"projects_folder": str(projects), "work_repos_folder": str(tmp_path / "work_repos"),
+            "brain_folder": str(tmp_path / "_2nd_brain")}, projects        # 0.2.16: the brain's own place
 
 
 def settings_ini(tmp_path, settings):

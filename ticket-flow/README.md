@@ -13,7 +13,7 @@ and `settings.ini` live there, not in the plugin.
 | `build-milestone` (skill) | Builds one milestone per session: test, code, proof, review, tick. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
-| `second-brain` (skill) | Your own folder of lasting facts, `work_repos\_2nd_brain\`: saves what you give right away, finds it later. |
+| `second-brain` (skill) | Your own folder of lasting facts (`brain_folder=` in settings.ini): saves what you give right away, finds it later. |
 | `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole. Nothing else. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. |
@@ -33,7 +33,7 @@ and `settings.ini` live there, not in the plugin.
    dashboard card counts the milestone lines; a line with a `<placeholder>` outside a `code` quote is
    template text and not counted. A
    library new to the ticket: Claude asks before an agent reads its official docs (extra
-   tokens), and saves a short note in your second brain, `work_repos\_2nd_brain\libraries\`.
+   tokens), and saves a short note in your second brain, `libraries\`.
 3. **build-milestone.** One milestone per session: test first, code, proof, an independent strict
    review, the tick. Then a new session (or `/clear`) for the next one. After the last one, the creator's yes
    closes the ticket. Claude then writes `drafts/flow-feedback.md`: 2 or 3 lines on what
@@ -65,10 +65,13 @@ the app's README.md, "The gate: no code before the yes".
 
 ## The second brain
 
-One folder per person, `work_repos\_2nd_brain\`: `index.md` plus one folder per category (`apis`,
-`servers`, `paths`, `people`, `libraries`, `utils`, `completed_projects`; ask for more). One page per
-thing, every fact dated, an old fact marked as replaced, never deleted. A hook makes the folder at
-the first session in work_repos and gives Claude the index at every session start. A long paste
+One folder per person, in its own place: `brain_folder=` in `settings.ini` (for example
+`Desktop\_2nd_brain`, never inside a git repo). `index.md` plus one folder per category (`apis`,
+`servers`, `paths`, `people`, `libraries`, `utils`, `projects`, `completed_projects`, `retro_issues`,
+`ui_references`; ask for more). One page per thing, every fact dated, an old fact marked as replaced,
+never deleted. A hook makes the folder at the first session and gives Claude the index at every
+session start, in any folder. An old brain gets the new folders added. Each use can be logged in
+`usage.log` (one New York time line each). A long paste
 gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops a password or
 token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
 `index.md` and the folders match. A word the whole team uses goes in `GLOSSARY.md`, not here.

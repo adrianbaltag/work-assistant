@@ -157,13 +157,16 @@ def test_main_prints_a_try_command_that_can_read_the_plugin_and_the_folder_above
     """Retro 2026-12-05: without --add-dir, claude -p could not read the side files; without --, it ate the prompt."""
     work_repos, projects = folders
     settings = tmp_path / "settings.ini"
-    settings.write_text(f"projects_folder={projects}\nwork_repos_folder={work_repos}\n", encoding="utf-8")
+    brain = tmp_path / "_2nd_brain"
+    settings.write_text(f"projects_folder={projects}\nwork_repos_folder={work_repos}\nbrain_folder={brain}\n",
+                        encoding="utf-8")
 
     assert demo.main(["new"], settings=settings, now=NOW) == 0
     out = capsys.readouterr().out
     plugin = Path(demo.__file__).resolve().parent.parent / "ticket-flow"
     line = next(row for row in out.splitlines() if "claude -p" in row)
     assert f'--add-dir "{plugin}"' in line and f'--add-dir "{work_repos}"' in line
+    assert f'--add-dir "{brain}"' in line                               # 0.2.16: the brain has its own place
     assert line.rstrip().endswith('-- "<your message>"')
     assert "--continue" in out                                         # how to send the next turn
     assert str(work_repos / "DEMO-9001") in out                         # where to run it

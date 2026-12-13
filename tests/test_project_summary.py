@@ -33,7 +33,7 @@ def test_a_closed_ticket_without_a_summary_page_gets_a_reminder(tmp_path):
 
 
 def summary_page(work):
-    page = work.parent / "_2nd_brain" / "completed_projects" / f"{work.name}.md"
+    page = work.parent.parent / "_2nd_brain" / "completed_projects" / f"{work.name}.md"
     page.write_text("# DEMO-42 report mover\n", encoding="utf-8")
     return page
 
@@ -46,7 +46,7 @@ def test_a_closed_ticket_with_its_summary_page_is_quiet(tmp_path):
 
 def draft(work, name, minutes_old):
     """A summary draft in the brain's .drafts folder, last changed minutes_old minutes before NOW."""
-    drafts = work.parent / "_2nd_brain" / ".drafts"
+    drafts = work.parent.parent / "_2nd_brain" / ".drafts"
     drafts.mkdir(exist_ok=True)
     file = drafts / f"{name}.md"
     file.write_text(f"# {name} made-up draft\n", encoding="utf-8")
@@ -90,7 +90,7 @@ def test_the_reminder_comes_once_per_session_and_again_in_the_next_one(tmp_path)
 def test_no_second_brain_means_no_reminder(tmp_path):
     """The brain could not be made (session start already said why): the summary has nowhere to go."""
     settings, work = closed_ticket(tmp_path)
-    shutil.rmtree(work.parent / "_2nd_brain")
+    shutil.rmtree(work.parent.parent / "_2nd_brain")
     assert stop(settings, work) == (0, "")
 
 

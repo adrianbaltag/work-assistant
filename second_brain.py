@@ -1,47 +1,54 @@
-"""The second brain: one person's folder of lasting facts under work_repos. Pure Python, no Flask.
+"""The second brain: one person's folder of lasting facts, wherever `brain_folder=` in settings.ini says. Pure Python.
 
-    <work_repos>/_2nd_brain/
+    <brain_folder>/                for example C:\\Users\\you\\Desktop\\_2nd_brain (its own place, never inside a repo)
         index.md                  every page, grouped by category (the hooks check it, the dashboard will read it)
+        usage.log                 one stamped line each time a page is handed to Claude or saved (log_use)
         servers/report-server.md  one thing per page, every fact dated, old facts marked as replaced, never deleted
-        apis/ paths/ people/ libraries/ utils/ completed_projects/
-
-The name starts with "_": the dashboard makes no card for it and the gate's ticket rules skip it.
+        apis/ paths/ people/ libraries/ utils/ projects/ completed_projects/ retro_issues/ ui_references/
 
 index.md is strict, so a program can read it:
 
     # Second brain: index
 
-    Team words: see [GLOSSARY.md](../GLOSSARY.md), the word list for all of work_repos.
-
     ## servers
     Holds: where things run and where files live.
     - [Report server](servers/report-server.md): what is on it, folder by folder.
 
-Who writes what: the hooks make the starter folder (make_starter) and only read after that. Claude writes pages
-and index lines with the ticket-flow:second-brain skill. The gate (work_repos_hooks.py) stops a write that holds
-something shaped like a secret (find_secret).
+Who writes what: the hooks make the starter folder (make_starter), add new categories to an old brain
+(add_categories) and only read after that. Claude writes pages and index lines with the ticket-flow:second-brain
+skill. The gate (work_repos_hooks.py) stops a write that holds something shaped like a secret (find_secret).
 """
 import logging
+import os
 import re
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-BRAIN = "_2nd_brain"
+BRAIN = "_2nd_brain"          # the usual folder name (README); the hooks go by brain_folder= alone
+SETTING = "brain_folder"
 INDEX = "index.md"
+USAGE_LOG = "usage.log"
 TITLE = "# Second brain: index"
+# Old starters had this line (new ones don't, M19 decides the glossary): still fine in an old index.
 GLOSSARY_LINE = "Team words: see [GLOSSARY.md](../GLOSSARY.md), the word list for all of work_repos."
 OLD_GLOSSARY_LINE = GLOSSARY_LINE.replace("work_repos", "work_jira")   # written before the rename: still fine
-# The 7 starter categories and what each one holds. More come when the person asks for one (the skill adds them).
+# The 10 starter categories and what each one holds. More come when the person asks for one (the skill adds them).
 CATEGORIES = {
     "apis": "how to call each service: address, login steps, quirks (never the login itself).",
     "servers": "where things run and where files live.",
     "paths": "folders and shares: what is in each one.",
     "people": "who knows or owns what, and how to reach them.",
     "libraries": "notes on libraries and tools, read from their official docs: version, key facts, gotchas.",
-    "utils": "setup steps for your own laptop: installs, settings, fixes that worked.",
+    "utils": "your own tools, one page each (job_kit, the setup logs), and laptop setup steps that worked.",
+    "projects": "one page per open project: where it is and what it is for (done = it moves to completed_projects).",
     "completed_projects": "a summary of each finished project.",
+    "retro_issues": "one file per retro: the findings that could not be fixed at work, one stamped line each.",
+    "ui_references": "screenshots of pages you like, for the ui-standards skill.",
 }
+NEW_CATEGORIES = ("projects", "retro_issues", "ui_references")   # added to an old brain too (add_categories)
+EXAMPLE_PATH = r"C:\Users\YOU\Desktop\_2nd_brain"
 INDEX_BUDGET = 4000          # characters handed to Claude at session start (a hook's whole text is cut at 10,000)
 PASTE_LINES = 5              # a prompt this long is a paste: the prompt hook reminds Claude to save a lasting fact
 PASTE_CHARS = 500
@@ -80,17 +87,59 @@ class BrainError(Exception):
     """A problem with the brain folder, as one plain sentence that says what to do."""
 
 
-def make_starter(work_repos):
-    """Make <work_repos>/_2nd_brain with index.md and the 7 category folders, when index.md is missing.
+def brain_folder(settings):
+    """(the brain folder, "") from brain_folder= in settings.ini, or (None, one sentence that says what to fix).
 
-    Returns True when it was made now, False when index.md was already there (then nothing is touched:
-    a category the person removed stays removed). BrainError when it cannot be made.
+    A folder that is not there yet is fine when its parent is: make_starter makes it (grill answer 3).
     """
-    work_repos = Path(work_repos)
-    if not work_repos.is_dir():
-        log.warning("Second brain not made: work_repos folder %s is missing", work_repos)
-        raise BrainError(f"The work_repos folder {work_repos} is not there: check work_repos_folder= in settings.ini.")
-    folder = work_repos / BRAIN
+    value = (settings.get(SETTING) or "").strip()
+    if not value:
+        return None, (f"settings.ini has no {SETTING}= line: add one with the folder for your second brain, "
+                      f"for example {SETTING}={EXAMPLE_PATH}, then start a new session.")
+    folder = Path(value)
+    if not folder.is_absolute():
+        return None, (f"{SETTING}= in settings.ini must be a full path, for example {SETTING}={EXAMPLE_PATH}: "
+                      "fix it, then start a new session.")
+    try:
+        if folder.exists() and not folder.is_dir():
+            return None, (f"{SETTING}= in settings.ini points at {folder}, which is a file, not a folder: "
+                          "point it at a folder, then start a new session.")
+        if not folder.parent.is_dir():
+            return None, (f"{SETTING}= in settings.ini points into {folder.parent}, which is not there: fix the "
+                          "path or make that folder, then start a new session.")
+        if holds_work_repos(folder, settings.get("work_repos_folder") or ""):
+            return None, (f"{SETTING}= in settings.ini points at {folder}, which is your work_repos folder or a "
+                          f"folder above it: give the brain its own folder, for example {SETTING}={EXAMPLE_PATH}, "
+                          "then start a new session.")
+    except OSError as err:
+        log.warning("Second brain folder %s not checked: %s", folder, err)
+        return None, (f"Couldn't open {folder} ({err.strerror or err}), named by {SETTING}= in settings.ini: "
+                      "check you can open it, then start a new session.")
+    return folder, ""
+
+
+def holds_work_repos(folder, work_repos):
+    """True when the brain folder is the work_repos folder or a folder above it: every ticket would be in the brain.
+    Capitals don't count (Windows)."""
+    if not work_repos.strip():
+        return False
+    def key(path):
+        return os.path.normcase(str(Path(path).resolve()))
+    root = Path(work_repos.strip()).resolve()
+    return key(folder) in {key(place) for place in [root, *root.parents]}
+
+
+def make_starter(folder):
+    """Make the brain folder with index.md and the category folders, when index.md is missing.
+
+    Returns True when it was made now, False when index.md was already there (then nothing is touched here;
+    add_categories brings the new folders to an old brain). BrainError when it cannot be made, also when
+    the folder's parent is missing (nothing is made then).
+    """
+    folder = Path(folder)
+    if not folder.parent.is_dir():
+        log.warning("Second brain not made: the folder above %s is missing", folder)
+        raise BrainError(f"The folder {folder.parent} is not there: check {SETTING}= in settings.ini.")
     try:
         if (folder / INDEX).is_file():           # inside the try: a folder with no access raises here, not "False"
             return False
@@ -99,13 +148,95 @@ def make_starter(work_repos):
         (folder / INDEX).write_text(starter_index(), encoding="utf-8")
     except OSError as err:
         log.warning("Second brain not made in %s: %s", folder, err)
-        raise BrainError(f"Couldn't make {BRAIN}/{INDEX} ({err.strerror or err}): close it in other programs, "
+        raise BrainError(f"Couldn't make {INDEX} in {folder} ({err.strerror or err}): close it in other programs, "
                          "or check the folder can be written; the hook tries again next session.") from err
     return True
 
 
+def add_categories(folder):
+    """Give an old brain the NEW_CATEGORIES it lacks: a heading + Holds: line at the end of index.md, and the folder.
+
+    Returns the names added ([] = nothing to do). A heading in other capitals counts as there. Every other line
+    stays as it is. BrainError when index.md or a folder cannot be written.
+    """
+    folder = Path(folder)
+    text = read_text(folder)
+    there = {name.casefold() for name in read_index(folder)["categories"]}
+    missing = [name for name in NEW_CATEGORIES if name not in there]
+    if not missing:
+        return []
+    added = "".join(f"\n## {name}\nHolds: {CATEGORIES[name]}\n" for name in missing)
+    try:
+        for name in missing:
+            (folder / name).mkdir(exist_ok=True)
+        (folder / INDEX).write_text(text.rstrip("\n") + "\n" + added, encoding="utf-8")
+    except OSError as err:
+        log.warning("Second brain categories not added in %s: %s", folder, err)
+        raise BrainError(f"Couldn't add the new folders to {INDEX} ({err.strerror or err}): close it in other "
+                         "programs; the hook tries again next session.") from err
+    return missing
+
+
+def in_git_repo(folder):
+    """A warning when the brain sits in a git repo (a .git in it or in any folder above), else "".
+
+    The brain is still used: this only says it (grill answer 5).
+    """
+    folder = Path(folder)
+    for place in [folder, *folder.parents]:
+        try:
+            if (place / ".git").exists():
+                return (f"Your second brain {folder} is inside a git repo ({place}): a commit there could take your "
+                        f"notes with it. Move the brain out of the repo and change {SETTING}= in settings.ini.")
+        except OSError as err:
+            log.warning("Second brain git check could not read %s: %s", place, err)
+            continue                              # a folder with no access: look further up
+    return ""
+
+
+def us_daylight_time(year):
+    """(start, end) of New York daylight time in UTC, by the US rule since 2007.
+
+    Starts the second Sunday of March at 02:00 EST (07:00 UTC), ends the first Sunday of November at
+    02:00 EDT (06:00 UTC). Standard library only: no time zone files needed, on Windows too.
+    """
+    def sunday(month, nth):
+        first = date(year, month, 1)
+        return 1 + (6 - first.weekday()) % 7 + 7 * (nth - 1)      # weekday(): Monday = 0, Sunday = 6
+    return (datetime(year, 3, sunday(3, 2), 7, tzinfo=timezone.utc),
+            datetime(year, 11, sunday(11, 1), 6, tzinfo=timezone.utc))
+
+
+def stamp(now=None):
+    """The time as New York shows it, like `12/14/2026 09:12 EST`. now: any datetime (a naive one = this laptop's
+    own clock); None = now."""
+    moment = (now or datetime.now()).astimezone(timezone.utc)
+    start, end = us_daylight_time(moment.year)
+    hours, label = (-4, "EDT") if start <= moment < end else (-5, "EST")
+    return f"{moment + timedelta(hours=hours):%m/%d/%Y %H:%M} {label}"
+
+
+def log_use(folder, action, page, now=None):
+    """Add one line to usage.log: `12/14/2026 09:12 EST  handed  projects/rrh.md`. True when written.
+
+    Never makes the brain folder. A problem is logged and gives False: a missing line must never stop a hook.
+    """
+    folder = Path(folder)
+    if not folder.is_dir():
+        log.warning("Second brain use not logged: folder %s is missing", folder)
+        return False
+    page = page.as_posix() if isinstance(page, Path) else str(page)
+    try:
+        with (folder / USAGE_LOG).open("a", encoding="utf-8") as file:
+            file.write(f"{stamp(now)}  {action}  {page}\n")
+    except OSError as err:
+        log.warning("Second brain use not logged in %s: %s", folder / USAGE_LOG, err)
+        return False
+    return True
+
+
 def starter_index():
-    parts = [TITLE, "", GLOSSARY_LINE]
+    parts = [TITLE]
     for name, holds in CATEGORIES.items():
         parts += ["", f"## {name}", f"Holds: {holds}"]
     return "\n".join(parts) + "\n"
@@ -117,11 +248,11 @@ def read_text(folder):
     try:
         return file.read_bytes().decode("utf-8")
     except FileNotFoundError as err:
-        raise BrainError(f"{BRAIN} has no {INDEX}: make it, with one `## <category>` heading and a "
+        raise BrainError(f"{file.parent.name} has no {INDEX}: make it, with one `## <category>` heading and a "
                          "`Holds:` line per folder.") from err
     except (OSError, UnicodeDecodeError) as err:
         log.warning("Second brain index %s not read: %s", file, err)
-        raise BrainError(f"Couldn't read {BRAIN}/{INDEX}: close it in other programs, or save it as UTF-8.") from err
+        raise BrainError(f"Couldn't read {file.parent.name}/{INDEX}: close it in other programs, or save it as UTF-8.") from err
 
 
 def read_index(folder):
@@ -164,14 +295,14 @@ def check_index(folder):
         return index_problems(folder, index)
     except OSError as err:
         log.warning("Second brain folder %s not checked: %s", folder, err)
-        return [f"Couldn't read the folder {BRAIN} ({err.strerror or err}): close its files in other programs, "
+        return [f"Couldn't read the folder {folder.name} ({err.strerror or err}): close its files in other programs, "
                 "or check you can open the folder."]
 
 
 def index_problems(folder, index):
     """check_index for a readable index. OSError when the folder cannot be listed."""
-    said = [f"Line {n} of {INDEX} is outside any category: only the title and the GLOSSARY.md line go above "
-            "the first `## ` heading." for n, _ in index["outside"]]
+    said = [f"Line {n} of {INDEX} is outside any category: only the title goes above the first `## ` "
+            "heading." for n, _ in index["outside"]]
     categories = index["categories"]
     folders = {path.name.casefold(): path for path in folder.iterdir() if path.is_dir()
                and not path.name.startswith(".")}
@@ -204,7 +335,7 @@ def index_problems(folder, index):
                             "link or take the line out.")
     for path in sorted(folder.glob("*.md")):
         if path.name.casefold() != INDEX:
-            said.append(f"{path.name} sits loose in {BRAIN}: move it into the category folder it belongs to and "
+            said.append(f"{path.name} sits loose in {folder.name}: move it into the category folder it belongs to and "
                         f"list it in {INDEX}.")
     headings = {name.casefold() for name in categories}
     for key, path in sorted(folders.items()):
@@ -259,7 +390,7 @@ def index_for_claude(folder):
     text = read_text(folder)
     if len(text) <= INDEX_BUDGET:
         return text
-    parts = [TITLE, "", GLOSSARY_LINE]
+    parts = [TITLE]
     for name, category in read_index(folder)["categories"].items():
         parts += ["", f"## {name}", f"Holds: {category['holds']}", f"({len(category['pages'])} pages)"]
     parts += ["", f"The page lines are left out here (too long): read {INDEX} for the list."]

@@ -254,11 +254,14 @@ def remove(work_repos, projects, name):
 PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
 
 
-def try_command(folder, work_repos):
-    """How to talk to Claude in the new ticket. --add-dir lets it read the plugin's side files and the folder
-    above (GLOSSARY.md, _2nd_brain); the -- keeps the message from being read as one more --add-dir folder."""
+def try_command(folder, work_repos, brain=None):
+    """How to talk to Claude in the new ticket. --add-dir lets it read the plugin's side files, the folder
+    above (GLOSSARY.md) and the second brain (its own place since 0.2.16, brain_folder= in settings.ini);
+    the -- keeps the message from being read as one more --add-dir folder."""
+    brain_dir = f' --add-dir "{brain}"' if brain else ""
     return (f"Try it, from the ticket folder ({folder}):\n"
-            f'  claude -p --permission-mode acceptEdits --add-dir "{PLUGIN}" --add-dir "{work_repos}" -- "<your message>"\n'
+            f'  claude -p --permission-mode acceptEdits --add-dir "{PLUGIN}" --add-dir "{work_repos}"{brain_dir}'
+            ' -- "<your message>"\n'
             "  Next turns: the same command with --continue after -p.")
 
 def main(argv=None, settings=notes.SETTINGS_FILE, now=None):
@@ -283,7 +286,7 @@ def main(argv=None, settings=notes.SETTINGS_FILE, now=None):
         else:
             folder, card = make(work_repos, projects, args.state, now or datetime.now())
             print(f"Made {folder.name} ({args.state})\n  ticket folder: {folder}\n  dashboard card: {card}\n"
-                  f"{try_command(folder, work_repos)}\n"
+                  f"{try_command(folder, work_repos, folders.get('brain_folder', '').strip())}\n"
                   f"Remove it after: tools/demo_ticket.py --remove {folder.name}")
     except DemoError as err:
         print(err)

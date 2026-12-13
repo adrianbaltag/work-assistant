@@ -1348,7 +1348,7 @@ def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
     assert "DOCS.md" not in section(plan, "Step 1")
 
     docs = one_line(side_file("plan-milestones", "DOCS.md"))
-    assert "`_2nd_brain/libraries/<name>.md` in the folder above this one" in docs and "same version" in docs
+    assert "`libraries/<name>.md` in the engineer's second brain" in docs and "same version" in docs
     assert "python -m pip show <name>" in docs
     assert "extra tokens" in docs and "Ask first" in docs              # the engineer pays: they decide
     assert "first-hand" in docs and "a link next to each fact" in docs
@@ -1485,7 +1485,7 @@ def test_both_readmes_list_every_skill_folder_and_credit_the_catalog():
 
 
 # ---------- 0.2.4 (plan 2026-12-06): the second brain ----------
-# One person's folder of lasting facts: <work_repos>/_2nd_brain (second_brain.py). The hooks make it, hand Claude
+# One person's folder of lasting facts: brain_folder= in settings.ini (second_brain.py). The hooks make it, hand Claude
 # its index, remind Claude to save a pasted fact, keep secrets out and check the index after each edit.
 
 import io                                                               # noqa: E402
@@ -1508,7 +1508,7 @@ def test_session_start_in_a_ticket_makes_the_brain_and_hands_claude_its_index(tm
     settings, _ = hook_settings(tmp_path)
     work = work_project(tmp_path)
     context = start_in(settings, work)
-    brain = tmp_path / "work_repos" / sb.BRAIN
+    brain = tmp_path / sb.BRAIN
     assert (brain / sb.INDEX).is_file()
     assert "ticket-flow:second-brain" in context
     assert "## servers\nHolds: where things run and where files live." in context
@@ -1527,23 +1527,24 @@ def test_session_start_in_the_work_repos_folder_itself_hands_over_the_index(tmp_
 def test_session_start_inside_the_brain_folder_hands_over_the_index(tmp_path):
     settings, _ = hook_settings(tmp_path)
     start_in(settings, tmp_path / "work_repos")
-    assert "## people" in start_in(settings, tmp_path / "work_repos" / sb.BRAIN / "servers")
+    assert "## people" in start_in(settings, tmp_path / sb.BRAIN / "servers")
 
 
 @pytest.mark.real_brain
-def test_session_start_outside_work_repos_says_and_makes_nothing(tmp_path):
+def test_session_start_outside_work_repos_hands_the_index_too(tmp_path):
+    """0.2.16 (setup rethink M5): the brain comes in every folder, from brain_folder= alone."""
     settings, _ = hook_settings(tmp_path)
     (tmp_path / "elsewhere").mkdir()
-    assert start_in(settings, tmp_path / "elsewhere") == ""
+    assert "## people" in start_in(settings, tmp_path / "elsewhere")
     assert not (tmp_path / "work_repos" / sb.BRAIN).exists()
-    assert start_in({**settings, "work_repos_folder": ""}, tmp_path / "work_repos") == ""
+    assert "## people" in start_in({**settings, "work_repos_folder": ""}, tmp_path / "work_repos")
 
 
 @pytest.mark.real_brain
 def test_session_start_reports_index_problems(tmp_path):
     settings, _ = hook_settings(tmp_path)
     start_in(settings, tmp_path / "work_repos")
-    (tmp_path / "work_repos" / sb.BRAIN / "people" / "team-lead.md").write_text("x", encoding="utf-8")
+    (tmp_path / sb.BRAIN / "people" / "team-lead.md").write_text("x", encoding="utf-8")
     context = start_in(settings, tmp_path / "work_repos")
     assert "people/team-lead.md has no line in index.md" in context
 
@@ -1564,7 +1565,7 @@ def test_a_brain_that_cannot_be_made_is_one_plain_line_and_the_ticket_context_st
     settings, _ = hook_settings(tmp_path)
     work = work_project(tmp_path, log=None, files=["ticket.md"])
 
-    def locked(_work_repos):
+    def locked(_folder):
         raise sb.BrainError("Couldn't make _2nd_brain/index.md: it is locked. Close it in other programs.")
     monkeypatch.setattr(sb, "make_starter", locked)
     context = start_in(settings, work)
@@ -1590,7 +1591,7 @@ def brain_write(settings, path, tool="Write", **tool_input):
 
 def test_the_gate_stops_a_secret_written_into_the_brain(tmp_path):
     settings, _ = hook_settings(tmp_path)
-    page = tmp_path / "work_repos" / sb.BRAIN / "apis" / "reports-api.md"
+    page = tmp_path / sb.BRAIN / "apis" / "reports-api.md"
     reason = brain_write(settings, page, content=f"# Reports API\n- 2026-12-06: {SECRET}\n")
     assert "Not written: apis/reports-api.md" in reason
     assert "a token" in reason and "save the steps, not the" in reason
@@ -1604,7 +1605,7 @@ def test_the_gate_stops_a_secret_written_into_the_brain(tmp_path):
 ])
 def test_the_gate_reads_the_new_text_of_every_edit_tool(tmp_path, tool, tool_input):
     settings, _ = hook_settings(tmp_path)
-    assert "a token" in brain_write(settings, tmp_path / "work_repos" / sb.BRAIN / "apis" / "x.md", tool, **tool_input)
+    assert "a token" in brain_write(settings, tmp_path / sb.BRAIN / "apis" / "x.md", tool, **tool_input)
 
 
 def test_the_gate_lets_the_same_text_through_outside_the_brain_and_clean_text_inside(tmp_path):
@@ -1612,22 +1613,23 @@ def test_the_gate_lets_the_same_text_through_outside_the_brain_and_clean_text_in
     work = work_project(tmp_path)
     assert brain_write(settings, work / "notes.md", content=SECRET) == ""                 # a ticket note: not the brain's job
     assert brain_write(settings, tmp_path / "elsewhere.md", content=SECRET) == ""
-    page = tmp_path / "work_repos" / sb.BRAIN / "apis" / "reports-api.md"
+    page = tmp_path / sb.BRAIN / "apis" / "reports-api.md"
     assert brain_write(settings, page, content="- 2026-12-06: the token is in SLACK_USER_TOKEN.\n") == ""
 
 
 def test_the_brain_is_found_by_the_files_own_path_on_windows_too():
-    root = r"C:\Users\demo\Desktop\work_repos"
-    assert hooks.in_brain(root, r"C:\Users\demo\Desktop\WORK_REPOS\_2nd_Brain\apis\x.md", PureWindowsPath)
+    root = r"C:\Users\demo\Desktop\_2nd_brain"
+    assert hooks.in_brain(root, r"C:\Users\demo\DESKTOP\_2nd_Brain\apis\x.md", PureWindowsPath)
     assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\work_repos\DEMO-1\notes.md", PureWindowsPath)
-    assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\_2nd_brain\x.md", PureWindowsPath)
+    assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\work_repos\_2nd_brain\x.md", PureWindowsPath)
+    assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\_2nd_brain_old\x.md", PureWindowsPath)
 
 
 def test_main_gate_answers_a_secret_with_a_deny(tmp_path, capsys):
     settings, _ = hook_settings(tmp_path)
     ini = tmp_path / "settings.ini"
     ini.write_text("".join(f"{k}={v}\n" for k, v in settings.items()), encoding="utf-8")
-    event = {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "work_repos" / sb.BRAIN / "x.md"),
+    event = {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / sb.BRAIN / "x.md"),
                                                   "content": SECRET}}
     assert hooks.main(["gate"], io.StringIO(json.dumps(event)), ini, NOW) == 0
     answer = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
@@ -1636,63 +1638,66 @@ def test_main_gate_answers_a_secret_with_a_deny(tmp_path, capsys):
 
 # -- after an edit in the brain, the index is checked --
 
-def edited(path):
-    return hooks.after_edit({"session_id": "s1", "tool_input": {"file_path": str(path)}}, NOW)
+def edited(path, brain=None):
+    return hooks.after_edit({"session_id": "s1", "tool_input": {"file_path": str(path)}}, NOW, brain)
 
 
 def test_after_an_edit_in_the_brain_a_missing_index_line_is_reported(tmp_path):
-    work_repos = tmp_path / "work_repos"
-    work_repos.mkdir()
-    sb.make_starter(work_repos)
-    page = work_repos / sb.BRAIN / "servers" / "report-server.md"
+    brain = tmp_path / sb.BRAIN
+    sb.make_starter(brain)
+    page = brain / "servers" / "report-server.md"
     page.write_text("# Report server\n", encoding="utf-8")
-    said = edited(page)
+    said = edited(page, brain)
     assert "servers/report-server.md has no line in index.md" in said and "fix" in said.casefold()
-    index = work_repos / sb.BRAIN / sb.INDEX
+    index = brain / sb.INDEX
     index.write_text(index.read_text(encoding="utf-8").replace(
         "Holds: where things run and where files live.\n",
         "Holds: where things run and where files live.\n- [Report server](servers/report-server.md): what is on it.\n"),
         encoding="utf-8")
-    assert edited(index) == ""
+    assert edited(index, brain) == ""
 
 
 def test_after_an_edit_elsewhere_the_brain_is_not_checked(tmp_path):
     work = work_project(tmp_path)
-    assert edited(work / "notes.md") == ""
+    assert edited(work / "notes.md", tmp_path / sb.BRAIN) == ""
 
 
 def test_main_after_edit_hands_the_problems_to_claude(tmp_path, capsys):
-    work_repos = tmp_path / "work_repos"
-    work_repos.mkdir()
-    sb.make_starter(work_repos)
-    (work_repos / sb.BRAIN / "loose.md").write_text("x", encoding="utf-8")
-    event = {"tool_input": {"file_path": str(work_repos / sb.BRAIN / "loose.md")}}
-    assert hooks.main(["after-edit"], io.StringIO(json.dumps(event)), now=NOW) == 0
+    settings, _ = hook_settings(tmp_path)
+    ini = tmp_path / "settings.ini"
+    ini.write_text("".join(f"{k}={v}\n" for k, v in settings.items()), encoding="utf-8")
+    sb.make_starter(tmp_path / sb.BRAIN)
+    (tmp_path / sb.BRAIN / "loose.md").write_text("x", encoding="utf-8")
+    event = {"tool_input": {"file_path": str(tmp_path / sb.BRAIN / "loose.md")}}
+    assert hooks.main(["after-edit"], io.StringIO(json.dumps(event)), ini, NOW) == 0
     answer = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert answer["hookEventName"] == "PostToolUse" and "loose.md sits loose" in answer["additionalContext"]
 
 
 # -- a pasted prompt gets the save reminder --
 
-def prompted(cwd, text):
-    return hooks.prompt({"cwd": str(cwd), "prompt": text}, NOW)
+def prompted(cwd, text, brain=None):
+    return hooks.prompt({"cwd": str(cwd), "prompt": text}, NOW, brain)
 
 
 def test_a_paste_inside_work_repos_gets_the_save_reminder_and_a_short_prompt_does_not(tmp_path):
     work = work_project(tmp_path)
-    sb.make_starter(tmp_path / "work_repos")
-    said = prompted(work, PASTE)
+    brain = tmp_path / sb.BRAIN
+    sb.make_starter(brain)
+    said = prompted(work, PASTE, brain)
     assert hooks.SAVE_REMINDER in said and hooks.ONE_STEP in said
     assert "ticket-flow:second-brain" in hooks.SAVE_REMINDER and "Saved: " in hooks.SAVE_REMINDER
-    assert hooks.SAVE_REMINDER not in prompted(work, "build M2")
-    assert hooks.SAVE_REMINDER in prompted(tmp_path / "work_repos", PASTE)
+    assert hooks.SAVE_REMINDER not in prompted(work, "build M2", brain)
+    assert hooks.SAVE_REMINDER in prompted(tmp_path / "work_repos", PASTE, brain)
 
 
-def test_a_paste_outside_work_repos_gets_no_save_reminder(tmp_path):
+def test_a_paste_gets_the_save_reminder_outside_work_repos_too_and_none_without_a_brain(tmp_path):
+    """0.2.16 (setup rethink M5): the brain is used in every folder."""
     (tmp_path / "elsewhere").mkdir()
-    (tmp_path / "work_repos").mkdir()
-    sb.make_starter(tmp_path / "work_repos")
-    assert hooks.SAVE_REMINDER not in prompted(tmp_path / "elsewhere", PASTE)
+    sb.make_starter(tmp_path / sb.BRAIN)
+    assert hooks.SAVE_REMINDER in prompted(tmp_path / "elsewhere", PASTE, tmp_path / sb.BRAIN)
+    assert hooks.SAVE_REMINDER not in prompted(tmp_path / "elsewhere", PASTE, None)
+    assert hooks.SAVE_REMINDER not in prompted(tmp_path / "elsewhere", PASTE, tmp_path / "no_brain_yet")
 
 
 # -- the skill and the text that points at it --
@@ -1734,7 +1739,7 @@ def test_the_brain_credits_its_base_skill_and_ships_the_licence():
 
 def test_library_notes_go_into_the_brain():
     docs = one_line(side_file("plan-milestones", "DOCS.md"))
-    assert "`_2nd_brain/libraries/<name>.md` in the folder above this one" in docs
+    assert "`libraries/<name>.md` in the engineer's second brain" in docs
     assert "index.md" in docs
 
 
@@ -1769,7 +1774,7 @@ def test_a_brain_with_no_access_still_lets_the_ticket_context_through(tmp_path, 
     monkeypatch.setattr(Path, "is_file", denied)
     context = start_in(settings, work)
     assert "ticket-flow:clear-ticket" in context and "Second brain: Couldn't" in context
-    said = prompted(work, PASTE)                                        # the prompt hook goes on too
+    said = prompted(work, PASTE, tmp_path / sb.BRAIN)                   # the prompt hook goes on too
     assert hooks.ONE_STEP in said and hooks.SAVE_REMINDER not in said
 
 
@@ -1836,9 +1841,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_15():                              # 0.2.15: Ground review fixes
+def test_the_plugin_version_is_0_2_16():                              # 0.2.16: the brain's own place (M5)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.15"
+    assert meta["version"] == "0.2.16"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

@@ -12,9 +12,8 @@ description: Writes the A-to-Z plain-English story of a finished project (every 
 Months later, nobody remembers what a finished project does in each case. This page tells it:
 one page per project, as a short story in plain words, from the code itself.
 
-Run in a work_repos session: that is where the second brain is (the session-start message gives
-its path). Started anywhere else and no `_2nd_brain` found: say "open Claude in your work_repos
-folder and ask again", and stop.
+The second brain's path is in the session-start message (from `brain_folder=` in settings.ini).
+No path there: say "add brain_folder= to settings.ini, then start a new session", and stop.
 
 ## What it makes
 

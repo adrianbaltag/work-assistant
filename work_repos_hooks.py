@@ -8,7 +8,8 @@ The four words, plus the gate:
     python work_repos_hooks.py gate            before Claude edits or writes a file (PreToolUse)
 The ticket-flow plugin runs them for you: its door (ticket-flow/scripts/door.py) imports this file and calls main().
 
-The second brain (second_brain.py, plugin 0.2.4): one person's folder of lasting facts, <work_repos>/_2nd_brain.
+The second brain (second_brain.py, plugin 0.2.4): one person's folder of lasting facts, found ONLY by brain_folder=
+in settings.ini (0.2.16: its own place, no longer <work_repos>/_2nd_brain). In every folder, not only work_repos:
 session-start makes it the first time and hands Claude its index; prompt reminds Claude to save a pasted fact;
 the gate stops a secret written into it; after-edit checks its index.md after each change in it.
 
@@ -33,6 +34,7 @@ path, which looks like a crash (tried on Claude Code 2.1.267 and 2.1.326, 2026-1
 Any other problem = exit 1, which Claude Code shows but never blocks on.
 """
 import json
+import logging
 import os
 import re
 import sys
@@ -44,6 +46,7 @@ import notes
 import project_note as pn
 import second_brain as sb
 
+log = logging.getLogger(__name__)
 HELPER = Path(__file__).with_name("project_note.py")
 
 CREATE_CARD = """This project has no dashboard card yet. Create it now with one command, then carry on:
@@ -213,11 +216,13 @@ NOT_LOGGED = """Not in tracking_log.md yet (the file has not changed since you g
 {messages}
 {more}Write each one under ## Last update now, like {lines}, then tell the user in one line. """ + ONLY_THEIR_WORDS
 
-# The second brain (second_brain.py). Said only in sessions inside work_repos.
+# The second brain (second_brain.py). Said in every session, wherever it starts.
 BRAIN_INTRO = ("Second brain: {path} holds the user's lasting facts (servers, paths, people, libraries and more). "
                "Look things up there before you ask the user, and save a lasting fact the user gives right away: "
                "both with the ticket-flow:second-brain skill. Its index.md:\n\n{index}")
-BRAIN_MADE = "The hook made it just now (first session in work_repos): tell the user in one line."
+BRAIN_MADE = "The hook made it just now (first session with this brain_folder=): tell the user in one line."
+BRAIN_ADDED = "The hook added new folders to it just now: {names}. Tell the user in one line."
+BRAIN_GIT = "Second brain warning: {why} Tell the user in one line."
 BRAIN_PROBLEMS = ("Problems in its index.md: fix them with the ticket-flow:second-brain skill before the next save, "
                   "and tell the user in one line:\n{problems}")
 BRAIN_FIX = "The second brain's index.md needs fixing after this edit. Fix it now:\n{problems}"
@@ -251,7 +256,7 @@ def stop(event, settings, now):
     if not (work / pn.TRACKING_LOG).is_file():
         return 0, ""                                 # still being set up: SessionStart already said what to do
     said = [m for m in (card_check(projects, work, now), milestone_check(work, event, now),
-                        unwritten_check(work, event, now), summary_check(work_repos, work, event, now)) if m]
+                        unwritten_check(work, event, now), summary_check(settings, work, event, now)) if m]
     if said and not event.get("stop_hook_active"):   # never block twice in a row (no loops)
         return 2, "\n\n".join(said)
     return 0, ""
@@ -315,7 +320,7 @@ def milestone_check(work, event, now):
 DRAFT_HOUR = 3600                                    # a summary draft older than this was left behind
 
 
-def summary_check(work_repos, work, event, now):
+def summary_check(settings, work, event, now):
     """A closed ticket without its page in <brain>/completed_projects: the reminder, or "".
 
     Old tickets closed before 0.2.6 too. Asked once per session (the notepad remembers), so a later reply in a
@@ -328,8 +333,9 @@ def summary_check(work_repos, work, event, now):
     page = f"{SUMMARIES}/{work.name}.md"
     if data is None or data["summary_asked"] or event.get("stop_hook_active"):
         return ""                                    # no notepad = no check, never a wrong block
-    brain = Path(work_repos) / sb.BRAIN
-    if not is_closed(pn.requirements_text(work)) or not (brain / sb.INDEX).is_file() or (brain / page).is_file():
+    brain, _ = sb.brain_folder(settings)
+    if (brain is None or not is_closed(pn.requirements_text(work)) or not (brain / sb.INDEX).is_file()
+            or (brain / page).is_file()):
         return ""                                    # no brain: session start already said why, nowhere to save
     if draft_is_new(brain / ".drafts" / f"{work.name}.md", now):
         return ""                                    # being written now; not marked as asked, so it asks later
@@ -376,7 +382,7 @@ def session_start(event, settings, now):
     for_user = " ".join(said)
 
     cwd = event.get("cwd") or os.getcwd()
-    brain = brain_context(Path(work_repos)) if in_work_repos(work_repos, cwd) else ""
+    brain = brain_context(settings, work_repos)      # every folder (0.2.16), not only inside work_repos
     work = pn.work_project(work_repos, cwd)
     if work is None:
         return brain, for_user
@@ -388,33 +394,33 @@ def session_start(event, settings, now):
     return "\n\n".join(part for part in said if part), for_user
 
 
-def in_work_repos(work_repos, cwd):
-    """True when cwd is the work_repos folder or any folder under it (a ticket, the brain, deeper)."""
-    if not str(work_repos).strip():
-        return False
-    root, here = Path(work_repos).resolve(), Path(cwd).resolve()
-    return any(pn.same_folder(folder, root) for folder in [here, *here.parents])
-
-
 # ---------- the second brain (second_brain.py) ----------
 
-def brain_context(work_repos):
-    """Session start inside work_repos: make the starter brain if it is missing, then its index and problems."""
-    folder = work_repos / sb.BRAIN
+def brain_context(settings, work_repos=""):
+    """Session start, in any folder: make the starter brain if it is missing, then its index and problems."""
+    folder, why = sb.brain_folder(settings)
+    if folder is None:
+        return BRAIN_FAILED.format(why=why)
     try:
-        made = sb.make_starter(work_repos)
+        made = sb.make_starter(folder)
+        added = [] if made else sb.add_categories(folder)
         said = [BRAIN_INTRO.format(path=quoted(folder), index=sb.index_for_claude(folder).rstrip())]
         if made:
             said.append(BRAIN_MADE)
+        if added:
+            said.append(BRAIN_ADDED.format(names=", ".join(added)))
+        git = sb.in_git_repo(folder)
+        if git:
+            said.append(BRAIN_GIT.format(why=git))
         problems = sb.check_index(folder)
         if problems:
             said.append(BRAIN_PROBLEMS.format(problems=problem_list(problems)))
-        if (work_repos / OLD_DOCS_FOLDER).is_dir():
-            said.append(OLD_DOCS.format(old=OLD_DOCS_FOLDER, libraries=f"{sb.BRAIN}/libraries/"))
+        if work_repos and (Path(work_repos) / OLD_DOCS_FOLDER).is_dir():
+            said.append(OLD_DOCS.format(old=OLD_DOCS_FOLDER, libraries=f"{folder.name}/libraries/"))
     except sb.BrainError as err:
         return BRAIN_FAILED.format(why=err)
     except OSError as err:              # never lose the ticket's own words for a brain problem
-        return BRAIN_FAILED.format(why=f"Couldn't read {sb.BRAIN} ({err.strerror or err}): check you can open it.")
+        return BRAIN_FAILED.format(why=f"Couldn't read {folder} ({err.strerror or err}): check you can open it.")
     return "\n\n".join(said)
 
 
@@ -426,40 +432,31 @@ def problem_list(problems):
     return "\n".join(lines)
 
 
-def find_brain(cwd):
-    """The _2nd_brain folder next to cwd or a folder above it (the prompt hook has no settings.ini), or None."""
-    here = Path(cwd or os.getcwd())
-    for folder in [here, *here.parents]:
-        try:
-            if (folder / sb.BRAIN / sb.INDEX).is_file():
-                return folder / sb.BRAIN
-        except OSError:
-            continue                    # a folder with no access: look further up, never stop the prompt hook
-    return None
+def settings_brain(settings_path):
+    """The brain folder for the hooks that read settings.ini only for it (prompt, after-edit). None = no brain parts:
+    settings.ini missing or unreadable, or no good brain_folder= line (session start already said why)."""
+    try:
+        folder, why = sb.brain_folder(notes.load_settings(settings_path))
+    except (SystemExit, OSError) as err:
+        log.info("No second brain for this hook, settings.ini %s not read: %s", settings_path, err)
+        return None
+    if folder is None:
+        log.info("No second brain for this hook: %s", why)
+    return folder
 
 
-def brain_of(file_path):
-    """The _2nd_brain folder this file sits in (any depth), or None. By the file's own path, like the gate."""
-    path = Path(file_path)
-    for depth, part in enumerate(path.parts):
-        if part.casefold() == sb.BRAIN.casefold():
-            return Path(*path.parts[:depth + 1])
-    return None
-
-
-def in_brain(work_repos, file_path, pure=PurePath):
-    """The file's path inside <work_repos>/_2nd_brain, or None when it is not in there. Capitals don't count.
+def in_brain(brain, file_path, pure=PurePath):
+    """The file's path inside the brain folder, or None when it is not in there. Capitals don't count.
 
     `pure` is the kind of path: the tests pass PureWindowsPath to try Windows paths on a Mac.
     """
-    root, file = pure(work_repos), pure(file_path)
+    root, file = pure(brain), pure(file_path)
     deep = len(root.parts)
-    if not root.is_absolute() or len(file.parts) < deep + 2:
+    if not root.is_absolute() or len(file.parts) < deep + 1:
         return None
-    if [part.casefold() for part in file.parts[:deep + 1]] != [*(part.casefold() for part in root.parts),
-                                                               sb.BRAIN.casefold()]:
+    if [part.casefold() for part in file.parts[:deep]] != [part.casefold() for part in root.parts]:
         return None
-    return pure(*file.parts[deep + 1:])
+    return pure(*file.parts[deep:])
 
 
 def new_text(tool_input):
@@ -471,9 +468,9 @@ def new_text(tool_input):
     return "\n".join(part for part in parts if isinstance(part, str))
 
 
-def brain_gate(work_repos, path, tool_input):
+def brain_gate(brain, path, tool_input):
     """None = not a brain file (the ticket rules decide). "" = go ahead. Else the message that stops the write."""
-    inside = in_brain(work_repos, path)
+    inside = in_brain(brain, path)
     if inside is None:
         return None
     kind = sb.find_secret(new_text(tool_input))
@@ -482,19 +479,23 @@ def brain_gate(work_repos, path, tool_input):
     return SECRET_STOP.format(file=inside.as_posix(), kind=kind, word=kind.split()[-1])
 
 
-def brain_reminder(event):
-    """A paste-sized prompt in a session inside work_repos: remind Claude to save a lasting fact now."""
-    if not sb.is_paste(event.get("prompt") or "") or find_brain(event.get("cwd")) is None:
+def brain_reminder(event, brain):
+    """A paste-sized prompt, in any folder, when there is a brain: remind Claude to save a lasting fact now."""
+    if brain is None or not sb.is_paste(event.get("prompt") or ""):
         return ""
-    return SAVE_REMINDER
+    try:
+        there = (brain / sb.INDEX).is_file()
+    except OSError as err:              # a brain with no access: no reminder, the rest of the prompt hook goes on
+        log.warning("Save reminder skipped, %s not read: %s", brain / sb.INDEX, err)
+        return ""
+    return SAVE_REMINDER if there else ""
 
 
-def brain_check(path):
-    """After an edit inside a _2nd_brain folder: its index problems for Claude, or ""."""
-    folder = brain_of(path)
-    if folder is None:
+def brain_check(brain, path):
+    """After an edit inside the brain folder: its index problems for Claude, or ""."""
+    if brain is None or in_brain(brain, Path(path).resolve()) is None:
         return ""
-    problems = sb.check_index(folder)
+    problems = sb.check_index(brain)
     return BRAIN_FIX.format(problems=problem_list(problems)) if problems else ""
 
 
@@ -660,9 +661,9 @@ def find_notepad(cwd, session_id):
     return None
 
 
-def prompt(event, now=None):
+def prompt(event, now=None, brain=None):
     """Every prompt you send: the one-step reminder, "start a new session" after a tick, new dashboard messages."""
-    said = [one_step(event), brain_reminder(event)]
+    said = [one_step(event), brain_reminder(event, brain)]
     work = find_inbox(event.get("cwd"))              # last: a message is marked seen only when nothing above failed
     if work:
         said.append(dashboard_messages(work, now or datetime.now(), start=False))
@@ -680,12 +681,19 @@ def one_step(event):
     return f"{ONE_STEP} {FINISHED.format(ids=', '.join(new))}" if new else ONE_STEP
 
 
-def after_edit(event, now):
+def after_edit(event, now, brain=None):
     """After Claude edits a file: in the second brain, its index check; if it just ticked a new box in the ticket's
-    requirements.md, the checklist (once)."""
+    requirements.md, the checklist (once). Both, when a file is both (a brain set inside a ticket folder)."""
     path = (event.get("tool_input") or {}).get("file_path") or ""
-    if path and brain_of(path):
-        return brain_check(path)
+    said = ""
+    if path and brain is not None and in_brain(brain.resolve(), Path(path).resolve()) is not None:
+        said = brain_check(brain.resolve(), path)
+    ticked = tick_checklist(event, now, path)
+    return "\n\n".join(part for part in (ticked, said) if part)
+
+
+def tick_checklist(event, now, path):
+    """The end-of-milestone checklist when this edit just ticked a new box in a ticket's requirements.md, else ""."""
     if Path(path).name.casefold() != pn.REQUIREMENTS:
         return ""
     work = Path(path).parent
@@ -840,13 +848,17 @@ def gate(event, settings):
     if not isinstance(tool_input, dict):
         return ""
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
+    if not path:
+        return ""
+    folder, _ = sb.brain_folder(settings)
+    if folder is not None:                           # the brain first: it needs no work_repos (0.2.16)
+        brain = brain_gate(folder.resolve(), Path(path).resolve(), tool_input)
+        if brain:                                    # a secret: stopped. "" = clean, the ticket rules still judge it
+            return brain
     work_repos = settings.get("work_repos_folder", "").strip()
-    if not path or not work_repos:
+    if not work_repos:
         return ""
     work_repos = Path(work_repos).resolve()
-    brain = brain_gate(work_repos, Path(path).resolve(), tool_input)
-    if brain is not None:
-        return brain
     found = ticket_file(work_repos, Path(path).resolve())
     if found is None or is_note(found[1]):
         return ""
@@ -1034,7 +1046,7 @@ def main(argv, stdin=sys.stdin, settings_path=notes.SETTINGS_FILE, now=None, eve
     if not isinstance(event, dict):
         event = {}
     if which in ("prompt", "after-edit"):
-        return milestone_main(which, event, now or datetime.now())
+        return milestone_main(which, event, now or datetime.now(), settings_path)
     try:
         settings = notes.load_settings(settings_path)
         if which == "stop":
@@ -1070,16 +1082,18 @@ def main(argv, stdin=sys.stdin, settings_path=notes.SETTINGS_FILE, now=None, eve
         return 1
 
 
-def milestone_main(which, event, now):
-    """The hooks that need no settings.ini. They never block Claude: a problem here only skips a check."""
+def milestone_main(which, event, now, settings_path=notes.SETTINGS_FILE):
+    """The hooks that need settings.ini only for the brain (missing = no brain parts). They never block Claude:
+    a problem here only skips a check."""
     context, event_name = "", ""
     try:
+        brain = settings_brain(settings_path)
         if which == "prompt":
             event_name = "UserPromptSubmit"
-            context = prompt(event, now)
+            context = prompt(event, now, brain)
         else:
             event_name = "PostToolUse"
-            context = after_edit(event, now)
+            context = after_edit(event, now, brain)
     except Exception as err:             # a locked or odd file: skip the milestone check, keep the reminder
         print(f"work_repos milestone hook skipped a check ({err}). Claude can carry on. If this keeps coming back, "
               "close other Claude windows on this project, then delete the milestone-*.json files in its .claude "
