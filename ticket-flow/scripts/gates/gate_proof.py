@@ -82,6 +82,18 @@ def short(code):
 
 # ---------- tests ----------
 
+def command_for(test_command, names, windows=os.name == "nt"):
+    """The test command with the test names on the end, ready for subprocess.
+
+    On Windows it stays one line: Windows splits it itself, so backslashes and quoted paths with spaces
+    ("C:\\Users\\Jo Ann\\...") survive. Mac-style splitting (shlex) would eat them. On a Mac: a list of words.
+    """
+    if windows:
+        shlex.split(test_command, posix=False)   # only a check: an unclosed quote raises ValueError = "not-run"
+        return " ".join([test_command, *(subprocess.list2cmdline([name]) for name in names)])
+    return [*shlex.split(test_command), *names]
+
+
 def run_tests(root, config, limit, names=()):
     """Run the test command, with any test names added on the end. Returns (result, why).
 
@@ -90,7 +102,7 @@ def run_tests(root, config, limit, names=()):
     """
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     try:
-        done = subprocess.run([*shlex.split(config["test_command"]), *names], cwd=root, stdin=subprocess.DEVNULL,
+        done = subprocess.run(command_for(config["test_command"], names), cwd=root, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=limit, env=env)
     except subprocess.TimeoutExpired:
         return "timed-out", f"stopped after {limit}s"

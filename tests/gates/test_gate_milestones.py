@@ -13,10 +13,10 @@ import gate_core
 import gate_milestones
 import gates
 
-PASSES = f'{sys.executable} -c "pass"'
+PASSES = f'"{sys.executable}" -c "pass"'
 NAMED = "tests/test_app.py::test_total"
-COUNTS_RUNS = f'''{sys.executable} -c "open('runs.txt', 'a').write('x')"'''
-ONLY_NAMED_PASS = f'''{sys.executable} -c "import sys; sys.exit(0 if sys.argv[1:] == ['{NAMED}'] else 1)"'''
+COUNTS_RUNS = f'''"{sys.executable}" -c "open('runs.txt', 'a').write('x')"'''
+ONLY_NAMED_PASS = f'''"{sys.executable}" -c "import sys; sys.exit(0 if sys.argv[1:] == ['{NAMED}'] else 1)"'''
 REQUIREMENTS = """# Requirements
 
 <!-- - [ ] M9 — <what it delivers> · Done when: <named test, or user check> -->
@@ -310,7 +310,7 @@ def test_a_tick_runs_the_named_tests_itself(planned):
 
 
 def test_a_tick_with_failing_named_tests_would_block(planned):
-    settings(planned, test_command=f'{sys.executable} -c "raise SystemExit(1)"')
+    settings(planned, test_command=f'"{sys.executable}" -c "raise SystemExit(1)"')
 
     tick_m2(planned)
 
@@ -551,7 +551,7 @@ def test_a_committed_tick_in_a_project_inside_a_bigger_repo_is_fine(repo):
 
 
 def test_a_failing_tick_is_not_asked_to_commit(planned):
-    settings(planned, test_command=f'{sys.executable} -c "raise SystemExit(1)"')
+    settings(planned, test_command=f'"{sys.executable}" -c "raise SystemExit(1)"')
     tick_m2(planned)
 
     fire(stop_event(planned))
@@ -740,7 +740,7 @@ def test_the_log_never_holds_milestone_text(planned):
 
 # ---------- block mode ----------
 
-FAILS = f'{sys.executable} -c "raise SystemExit(1)"'
+FAILS = f'"{sys.executable}" -c "raise SystemExit(1)"'
 UNTICK_M1 = REQUIREMENTS.replace("- [x] M1", "- [ ] M1")
 
 

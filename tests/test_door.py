@@ -361,7 +361,7 @@ def test_no_venv_call_is_left_in_the_starters():
 
 def test_as_a_real_process_nothing_to_say_is_exit_0_and_silent(tmp_path, claude):
     event = {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": str(tmp_path), "prompt": "hi"}
-    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(claude), "HOME": str(tmp_path)}
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(claude), "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
 
     done = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "door.py")], input=json.dumps(event),
                           capture_output=True, text=True, env=env, timeout=60)
@@ -372,7 +372,7 @@ def test_as_a_real_process_nothing_to_say_is_exit_0_and_silent(tmp_path, claude)
 
 def test_as_a_real_process_the_off_file_means_no_output(tmp_path, claude):
     (claude / door.OFF_NAME).touch()
-    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(claude), "HOME": str(tmp_path)}
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(claude), "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
 
     done = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "door.py")], input=json.dumps(EDIT),
                           capture_output=True, text=True, env=env, timeout=60)

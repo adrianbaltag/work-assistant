@@ -15,14 +15,14 @@ import gate_proof
 import gates
 
 SCRIPT = Path(gates.__file__)
-PASSES = f'{sys.executable} -c "pass"'
-FAILS = f'{sys.executable} -c "raise SystemExit(3)"'
-LEAKY = f'{sys.executable} -c "print(\'secret-output\'); raise SystemExit(1)"'
-COUNTS = f'''{sys.executable} -c "open('ran.txt', 'a').write('x')"'''
-WRITES_CACHE = (f'''{sys.executable} -c "import os, time; os.makedirs('tests/__pycache__', exist_ok=True); '''
+PASSES = f'"{sys.executable}" -c "pass"'
+FAILS = f'"{sys.executable}" -c "raise SystemExit(3)"'
+LEAKY = f'"{sys.executable}" -c "print(\'secret-output\'); raise SystemExit(1)"'
+COUNTS = f'''"{sys.executable}" -c "open('ran.txt', 'a').write('x')"'''
+WRITES_CACHE = (f'''"{sys.executable}" -c "import os, time; os.makedirs('tests/__pycache__', exist_ok=True); '''
                 f'''open('tests/__pycache__/t.cpython-310.pyc', 'w').write(str(time.time()))"''')
-WRITES_PAGE = f'''{sys.executable} -c "import time; open('report.html', 'w').write(str(time.time()))"'''
-NO_GIT_VARIABLES =f'''{sys.executable} -c "import os, sys; sys.exit(any(k.startswith('GIT_') for k in os.environ))"'''
+WRITES_PAGE = f'''"{sys.executable}" -c "import time; open('report.html', 'w').write(str(time.time()))"'''
+NO_GIT_VARIABLES =f'''"{sys.executable}" -c "import os, sys; sys.exit(any(k.startswith('GIT_') for k in os.environ))"'''
 
 
 def log_of(root):
@@ -245,7 +245,7 @@ def test_a_test_command_that_cannot_start_says_why(repo, command, reason):
 
 def test_tests_that_run_too_long_are_stopped_and_flagged(repo, monkeypatch):
     monkeypatch.setattr(gate_proof, "TEST_TIMEOUT", 0.2)
-    settings(repo, test_command=f'{sys.executable} -c "import time; time.sleep(30)"')
+    settings(repo, test_command=f'"{sys.executable}" -c "import time; time.sleep(30)"')
 
     fire(stop_event(repo))
 
@@ -951,7 +951,7 @@ def test_a_git_failure_after_the_test_run_does_not_blame_every_file(repo, monkey
 
 def test_tests_timing_out_at_claudes_commit_say_how_to_get_past(repo, monkeypatch, capsys):
     monkeypatch.setattr(gate_proof, "COMMIT_TEST_TIMEOUT", 0.2)
-    settings(repo, mode="block", test_command=f'{sys.executable} -c "import time; time.sleep(5)"')
+    settings(repo, mode="block", test_command=f'"{sys.executable}" -c "import time; time.sleep(5)"')
     write(repo, "tests/test_app.py", "def test_it(): pass\n")
     staged(repo, "tests/test_app.py")
     prove(repo, "review")
@@ -986,7 +986,7 @@ def test_a_commit_does_not_rerun_tests_that_already_passed(repo):
 
 def test_tests_at_a_commit_are_stopped_sooner(repo, monkeypatch):
     monkeypatch.setattr(gate_proof, "COMMIT_TEST_TIMEOUT", 0.2)
-    settings(repo, test_command=f'{sys.executable} -c "import time; time.sleep(30)"')
+    settings(repo, test_command=f'"{sys.executable}" -c "import time; time.sleep(30)"')
     write(repo, "tests/test_app.py", "def test_it(): pass\n")
     staged(repo, "tests/test_app.py")
 
@@ -1351,3 +1351,27 @@ def test_a_commit_in_a_copy_with_no_git_folder_says_why(tmp_path, monkeypatch):
 
     assert gates.main(args=["pre-commit"]) == 0
     assert "pre-commit failed" in log_of(project)
+
+
+# ---------- the test command on Windows (plugin 0.2.12, found on the personal Windows laptop) ----------
+
+def test_a_windows_test_command_keeps_its_backslashes_and_spaces():
+    """Mac-style splitting ate every backslash and cut "Jo Ann" in two: no test ever started on Windows."""
+    line = gate_proof.command_for(r'"C:\Users\Jo Ann\py.exe" -m pytest -q', ["tests/test_a.py"], windows=True)
+
+    assert line == r'"C:\Users\Jo Ann\py.exe" -m pytest -q tests/test_a.py'
+
+
+def test_a_test_name_with_a_space_stays_one_word_on_windows():
+    assert gate_proof.command_for("py -m pytest", ["tests/my test.py"], windows=True) == 'py -m pytest "tests/my test.py"'
+
+
+def test_on_a_mac_the_test_command_is_split_into_words():
+    assert gate_proof.command_for("python -m pytest -q", ["tests/test_a.py"], windows=False) == [
+        "python", "-m", "pytest", "-q", "tests/test_a.py"]
+
+
+def test_a_windows_test_command_with_an_unclosed_quote_cannot_start():
+    """Windows itself would run it anyway (python gets 'unclosed' as code): the tests would look red, not broken."""
+    with pytest.raises(ValueError):
+        gate_proof.command_for('python -c "unclosed', [], windows=True)
