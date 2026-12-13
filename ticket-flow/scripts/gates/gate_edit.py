@@ -1,4 +1,4 @@
-"""The checks that run around an edit: test first, skipped skill, ruff and raw colours.
+"""The checks that run around an edit: test first, skipped skill, writing-for-agents, ruff and raw colours.
 
 Each one logs, and in block mode a WOULD-BLOCK refuses. See rules/code-work.md for the rules they watch.
 """
@@ -14,6 +14,10 @@ RUFF = "ruff"
 RUFF_RULES = "T201,LOG,G"
 RUFF_TIMEOUT = 20
 UI_SKILL = "ui-standards"
+WRITING_SKILL = "writing-for-agents"
+NOTED_SKILLS = (UI_SKILL, WRITING_SKILL)
+AGENT_FILES = {"skill.md", "claude.md"}  # Always text Claude reads, wherever they sit.
+AGENT_FOLDERS = {"skills", "rules", "agents"}  # Any .md under one of these is text Claude reads.
 PAGE_FILES = {".css", ".scss", ".html", ".htm", ".jinja", ".jinja2", ".j2"}
 FRONT_END_FILES = PAGE_FILES | {".js"}
 CSS_FILES = {".css", ".scss"}
@@ -52,15 +56,21 @@ def check_test_first(root, config, session_id, path):
 
 # ---------- skipped skill ----------
 
-def skill_mark(session_id):
-    return gate_core.SKILL_FOLDER / gate_core.safe_id(session_id)
+def skill_mark(session_id, skill=UI_SKILL):
+    """The file that says this session ran this skill. ui-standards keeps its old name, the session id alone."""
+    name = gate_core.safe_id(session_id)
+    return gate_core.SKILL_FOLDER / (name if skill == UI_SKILL else f"{name}.{skill}")
 
 
 def note_skill(session_id, name):
-    """Remember that this session ran ui-standards. Kept outside any project: a session can span several."""
-    if name == UI_SKILL:
+    """Remember that this session ran a skill a check asks for. Kept outside any project: a session can span several.
+
+    A plugin's skill comes as "ticket-flow:ui-standards": the part after the colon is the name.
+    """
+    skill = name.rsplit(":", 1)[-1]
+    if skill in NOTED_SKILLS:
         gate_core.SKILL_FOLDER.mkdir(parents=True, exist_ok=True)
-        skill_mark(session_id).touch()
+        skill_mark(session_id, skill).touch()
 
 
 def check_skill(root, config, session_id, path):
@@ -70,6 +80,26 @@ def check_skill(root, config, session_id, path):
     if not skill_mark(session_id).exists():
         gate_core.finding(root, session_id, "WOULD-BLOCK", "skipped-skill",
                           f"{path}: {UI_SKILL} hasn't run this session")
+
+
+# ---------- writing-for-agents ----------
+
+def is_agent_text(path):
+    """Is this a file Claude reads as instructions: a SKILL.md, a CLAUDE.md, or an .md in a skills, rules or
+    agents folder?"""
+    parts = [part.lower() for part in Path(path).parts]
+    if parts[-1] in AGENT_FILES:
+        return True
+    return parts[-1].endswith(".md") and any(part in AGENT_FOLDERS for part in parts[:-1])
+
+
+def check_agent_text(root, config, session_id, path):
+    """A new guard: editing text Claude reads needs writing-for-agents to have run in this session.
+
+    No exempt list here (agreed 2026-12-13): a starter file a skill writes waits for the skill too.
+    """
+    if is_agent_text(path) and not skill_mark(session_id, WRITING_SKILL).exists():
+        gate_core.guard(root, session_id, WRITING_SKILL, f"{path}: {WRITING_SKILL} hasn't run this session")
 
 
 # ---------- ruff ----------

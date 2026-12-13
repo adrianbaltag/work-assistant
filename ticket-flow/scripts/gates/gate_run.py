@@ -23,6 +23,7 @@ FIXES = {
     "git": "Make a branch for the open milestone first: git switch -c feat/<milestone>.",
     "list-change": "Ticked milestones never change. Leave the line as it was.",
     "tick-proof": "Make the named tests pass, or for a user check ask Adrian to type: tested ok.",
+    "writing-for-agents": "Run the writing-for-agents skill, then make this edit again.",
     "unfinished-session": "Write one line under '## Now working on' in tracking_log.md about where this stands.",
     "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
                     "test, and Adrian's tested ok for screen work.",
@@ -74,6 +75,7 @@ def on_edit(root, config, event):
         gate_milestones.before_edit(root, config, session, path, event)
         gate_edit.check_test_first(root, config, session, path)
         gate_edit.check_skill(root, config, session, path)
+        gate_edit.check_agent_text(root, config, session, path)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)

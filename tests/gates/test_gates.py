@@ -435,3 +435,36 @@ def test_a_new_guards_refusal_in_watch_mode_does_not_say_block_mode(repo, a_new_
 
     err = capsys.readouterr().err
     assert "new-guard: app.py" in err and "block mode" not in err
+
+
+# ---------- the writing-for-agents guard, whole run (milestone 3) ----------
+
+def test_editing_a_skill_before_the_writing_skill_is_refused_where_new_guards_are_on(repo, capsys):
+    new_guards(repo, "on")
+
+    assert fire(edit_event("PreToolUse", repo, "skills/report/SKILL.md", tool="Write")) == 2
+    err = capsys.readouterr().err
+    assert "writing-for-agents: skills/report/SKILL.md" in err
+    assert "Run the writing-for-agents skill" in err
+
+
+def test_editing_a_skill_after_the_plugins_writing_skill_goes_through(repo, capsys):
+    new_guards(repo, "on")
+    fire({"hook_event_name": "PostToolUse", "session_id": "s1", "cwd": str(repo), "tool_name": "Skill",
+          "tool_input": {"skill": "ticket-flow:writing-for-agents"}})
+
+    assert fire(edit_event("PreToolUse", repo, "skills/report/SKILL.md", tool="Write")) == 0
+    assert "writing-for-agents" not in capsys.readouterr().err
+
+
+def test_the_writing_skill_typed_as_a_command_counts(repo):
+    new_guards(repo, "on")
+    fire({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": str(repo),
+          "prompt": "/writing-for-agents"})
+
+    assert fire(edit_event("PreToolUse", repo, "CLAUDE.md")) == 0
+
+
+def test_without_the_switch_the_writing_guard_only_logs(repo):
+    assert fire(edit_event("PreToolUse", repo, "CLAUDE.md")) == 0
+    assert "WOULD-BLOCK writing-for-agents CLAUDE.md" in log_of(repo)

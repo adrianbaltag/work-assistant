@@ -142,6 +142,15 @@ def test_skill_in_another_session_does_not_count(repo):
     assert "skipped-skill" in log_of(repo)
 
 
+def test_the_plugins_name_for_the_skill_counts_too(repo):
+    """The plugin's skills reach this as "ticket-flow:<name>"."""
+    gate_edit.note_skill("s1", "ticket-flow:ui-standards")
+
+    gate_edit.check_skill(repo, config, "s1", "static/app.css")
+
+    assert log_of(repo) == ""
+
+
 def test_python_file_needs_no_skill(repo):
     gate_edit.check_skill(repo, config, "s1", "app.py")
 
@@ -528,3 +537,56 @@ def test_exempt_file_is_skipped_for_colours(tokens):
     gate_edit.check_colours(tokens, config, "s1", "scripts/page.css")
 
     assert log_of(tokens) == ""
+
+
+# ---------- files Claude reads: writing-for-agents first (milestone 3) ----------
+
+@pytest.mark.parametrize("name", ["SKILL.md", "skills/report/SKILL.md", "CLAUDE.md", "docs/CLAUDE.md",
+                                  "rules/code-work.md", ".claude/rules/style.md", "skills/report/MECHANICS.md",
+                                  "skills/report/refs/more.md", "agents/reviewer.md", ".claude/agents/helper.md"])
+def test_text_claude_reads_without_the_writing_skill_is_logged(repo, name):
+    gate_edit.check_agent_text(repo, config, "s1", name)
+
+    assert f"WOULD-BLOCK writing-for-agents {name}: writing-for-agents hasn't run this session" in log_of(repo)
+
+
+@pytest.mark.parametrize("name", ["README.md", "docs/notes.md", "rules/check.py", "agents/run.py",
+                                  "skills/report/run.py", "tracking_log.md", "myskills/a.md"])
+def test_other_files_need_no_writing_skill(repo, name):
+    gate_edit.check_agent_text(repo, config, "s1", name)
+
+    assert log_of(repo) == ""
+
+
+@pytest.mark.parametrize("skill", ["writing-for-agents", "ticket-flow:writing-for-agents"])
+def test_text_claude_reads_after_the_writing_skill_is_fine(repo, skill):
+    gate_edit.note_skill("s1", skill)
+
+    gate_edit.check_agent_text(repo, config, "s1", "skills/report/SKILL.md")
+
+    assert log_of(repo) == ""
+
+
+def test_the_writing_skill_in_another_session_does_not_count(repo):
+    gate_edit.note_skill("s2", "writing-for-agents")
+
+    gate_edit.check_agent_text(repo, config, "s1", "CLAUDE.md")
+
+    assert "WOULD-BLOCK writing-for-agents" in log_of(repo)
+
+
+def test_each_skill_counts_only_for_its_own_check(repo):
+    gate_edit.note_skill("s1", "ui-standards")
+    gate_edit.check_agent_text(repo, config, "s1", "CLAUDE.md")
+    gate_edit.note_skill("s2", "writing-for-agents")
+    gate_edit.check_skill(repo, config, "s2", "static/app.css")
+
+    assert "WOULD-BLOCK writing-for-agents CLAUDE.md" in log_of(repo)
+    assert "WOULD-BLOCK skipped-skill static/app.css" in log_of(repo)
+
+
+def test_a_skill_file_in_an_exempt_folder_is_still_watched(repo):
+    """Agreed 2026-12-13: no skip list for this guard."""
+    gate_edit.check_agent_text(repo, config, "s1", "scripts/skills/a/SKILL.md")
+
+    assert "WOULD-BLOCK writing-for-agents scripts/skills/a/SKILL.md" in log_of(repo)

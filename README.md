@@ -712,6 +712,7 @@ by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in `work_jira\_2nd_brain\` and finds them later. |
 | `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `work_jira\_2nd_brain\completed_projects\`. Also by hand on an old repo. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_jira` into it, whole: every file, committed or not. Nothing else. |
+| `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. A newer guard asks for it before such an edit. Works in any project. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). What is not fixed goes in `review-notes.md`. |
@@ -725,7 +726,9 @@ The three ticket skills are adapted from [obra/superpowers](https://github.com/o
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
 (`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`). The `second-brain` skill adapts the "Remember" part of
 [mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
-(`ticket-flow\LICENSE-mattpocock-skills.txt`).
+(`ticket-flow\LICENSE-mattpocock-skills.txt`). The `writing-for-agents` skill is Matt Pocock's
+`writing-for-agents` from the same repo, with a few lines of ours, MIT license
+(`ticket-flow\skills\writing-for-agents\LICENSE`).
 
 **Used the four older skills?** Before the plugin, this repo came with four skills (`writing-plans`,
 `test-driven-development`, `verification-before-completion`, `receiving-code-review`). They are no
