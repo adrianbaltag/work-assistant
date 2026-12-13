@@ -21,7 +21,7 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - Read a live try's log: add `--output-format stream-json --verbose > try.jsonl`, then
   `.venv/bin/python tools/live_try_log.py try.jsonl` (tool calls by agent, errors, replies).
 - Hook try without Claude (Claude may refuse before a hook fires): pipe the event JSON to
-  `python3 ticket-flow/scripts/run_hook.py <hook>`, for example a Write with `tool_input` to `gate`.
+  `python3 ticket-flow/scripts/door.py` (the event's `hook_event_name` picks the hook), for example a PreToolUse Write.
 
 ## Files
 
@@ -41,8 +41,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   The app only adds them, the hooks only mark them. Pure Python, no Flask.
 - `work_jira_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
   dashboard messages handed to Claude). No Flask.
-- `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo, strict reviewer, `hooks/hooks.json`). Its
-  `scripts/run_hook.py` only finds this folder and runs `work_jira_hooks.py`. Bump `version` in
+- `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo, strict reviewer, `hooks/hooks.json`). Every
+  hook runs `scripts/door.py`: one Python, the ticket half (`work_jira_hooks.py`) + the gates half (`scripts/gates/`). Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
 - `work_jira_rules.md`: the block people paste into `work_jira\CLAUDE.md`. A change to the gate, or to what
   Claude needs in every work_jira session, also goes here. Both READMEs get every ticket-flow change.

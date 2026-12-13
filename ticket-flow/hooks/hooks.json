@@ -2,30 +2,39 @@
   "hooks": {
     "SessionStart": [
       { "hooks": [ { "type": "command", "timeout": 30,
-          "command": "python",
-          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run_hook.py", "session-start"] } ] }
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "UserPromptSubmit": [
       { "hooks": [ { "type": "command", "timeout": 30,
-          "command": "python",
-          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run_hook.py", "prompt"] } ] }
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "PreToolUse": [
-      { "matcher": "Write|Edit|MultiEdit|NotebookEdit",
-        "hooks": [ { "type": "command", "timeout": 30,
-          "command": "python",
-          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run_hook.py", "gate"] } ] }
+      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|SubagentHandback",
+        "hooks": [ { "type": "command", "timeout": 330,
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "PostToolUse": [
-      { "matcher": "Write|Edit|MultiEdit",
-        "hooks": [ { "type": "command", "timeout": 30,
-          "command": "python",
-          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run_hook.py", "after-edit"] } ] }
+      { "matcher": "Write|Edit|MultiEdit|Skill|SubagentHandback",
+        "hooks": [ { "type": "command", "timeout": 330,
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "Stop": [
+      { "hooks": [ { "type": "command", "timeout": 330,
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
+    ],
+    "SessionEnd": [
       { "hooks": [ { "type": "command", "timeout": 30,
-          "command": "python",
-          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run_hook.py", "stop"] } ] }
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
+    ],
+    "SubagentStart": [
+      { "matcher": "code-reviewer",
+        "hooks": [ { "type": "command", "timeout": 30,
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
+    ],
+    "SubagentStop": [
+      { "matcher": "code-reviewer",
+        "hooks": [ { "type": "command", "timeout": 30,
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ]
   }
 }

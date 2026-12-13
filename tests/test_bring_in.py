@@ -12,7 +12,7 @@ import notes
 import project_note
 from test_completed import card
 from test_ticket_flow import front_matter
-from test_ticket_flow_hooks import Runner, copied_plugin, fake_home, pointer
+from test_ticket_flow_hooks import copied_plugin, pointer
 
 PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
 
@@ -334,6 +334,30 @@ def test_the_command_without_a_settings_file_moves_nothing(repo, tmp_path, capsy
 
 # ---------- the plugin's starter: ticket-flow/scripts/run_bring_in.py ----------
 
+class Runner:
+    """Stands in for subprocess.run: remembers the command, answers with an exit code or an error."""
+    def __init__(self, code=0, error=None):
+        self.code, self.error, self.commands = code, error, []
+
+    def __call__(self, command):
+        self.commands.append(command)
+        if self.error:
+            raise self.error
+        return self.code
+
+
+def fake_home(tmp_path, venv="bin/python"):
+    """A made-up Work Assistant folder: the hook file and (unless venv=None) its own Python."""
+    home = tmp_path / "work-assistant"
+    home.mkdir()
+    (home / "work_jira_hooks.py").write_text("# the hooks\n", encoding="utf-8")
+    if venv:
+        python = home / ".venv" / venv
+        python.parent.mkdir(parents=True)
+        python.write_text("", encoding="utf-8")
+    return home
+
+
 def load_starter():
     """Import the starter from its file, as Claude runs it: a script, not on the import path."""
     script = PLUGIN / "scripts" / "run_bring_in.py"
@@ -469,3 +493,15 @@ def test_both_readmes_say_what_to_do_when_the_project_already_has_a_folder():
 
 def test_the_project_rules_list_the_new_file():
     assert "- `bring_in.py`:" in (REPO / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("venv", ["Scripts/python.exe", "bin/python"])
+def test_the_apps_own_python_is_found_on_windows_and_mac(tmp_path, venv):
+    """Moved here from run_hook.py with the door (plugin 0.2.12): bring-in is the one starter left that needs it."""
+    starter = load_starter()
+    python = tmp_path / ".venv" / venv
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
+    assert starter.venv_python(tmp_path) == python
+    python.unlink()
+    assert starter.venv_python(tmp_path) is None

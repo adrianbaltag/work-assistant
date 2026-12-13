@@ -6,7 +6,7 @@ The four words, plus the gate:
     python work_jira_hooks.py prompt          when you send a prompt (UserPromptSubmit)
     python work_jira_hooks.py after-edit      after Claude edits or writes a file (PostToolUse)
     python work_jira_hooks.py gate            before Claude edits or writes a file (PreToolUse)
-The ticket-flow plugin runs them for you (ticket-flow/hooks/hooks.json, through ticket-flow/scripts/run_hook.py).
+The ticket-flow plugin runs them for you: its door (ticket-flow/scripts/door.py) imports this file and calls main().
 
 The second brain (second_brain.py, plugin 0.2.4): one person's folder of lasting facts, <work_jira>/_2nd_brain.
 session-start makes it the first time and hands Claude its index; prompt reminds Claude to save a pasted fact;
@@ -236,7 +236,7 @@ SECRET_STOP = ("Not written: {file}. It holds what looks like {kind}. The second
                "without that value. " + STOP_IS_FINAL + " Tell the user this in one plain sentence.")
 
 SUMMARIES = "completed_projects"   # the brain folder the project-summary skill writes into
-NOTEPAD_DAYS = 2        # notepads are deleted at a later session start (no SessionEnd hook: Claude Code cancels it)
+NOTEPAD_DAYS = 2        # notepads are deleted at a later session start (SessionEnd may be cut off after 1.5 s)
 
 
 def stop(event, settings, now):
@@ -1022,13 +1022,15 @@ def quoted(path):
     return f'"{path}"' if " " in path else path
 
 
-def main(argv, stdin=sys.stdin, settings_path=notes.SETTINGS_FILE, now=None):
+def main(argv, stdin=sys.stdin, settings_path=notes.SETTINGS_FILE, now=None, event=None):
+    """event = Claude Code's JSON, already read by the plugin's door. None = read it from stdin here."""
     which = argv[0] if argv else ""
-    try:
-        raw = stdin.buffer.read().decode("utf-8") if hasattr(stdin, "buffer") else stdin.read()
-        event = json.loads(raw or "{}")
-    except ValueError:
-        event = {}
+    if event is None:
+        try:
+            raw = stdin.buffer.read().decode("utf-8") if hasattr(stdin, "buffer") else stdin.read()
+            event = json.loads(raw or "{}")
+        except ValueError:
+            event = {}
     if not isinstance(event, dict):
         event = {}
     if which in ("prompt", "after-edit"):

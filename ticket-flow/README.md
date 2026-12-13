@@ -184,21 +184,34 @@ claude plugin uninstall ticket-flow@work-assistant
 claude plugin marketplace remove work-assistant
 ```
 
-## How the hooks find the app folder
+## How the hooks run: one door
 
-Each hook runs `scripts/run_hook.py` with one word (`gate`, `stop`, ...). That script looks for the
-app folder in two places:
+Every hook runs one script, `scripts/door.py` (since 0.2.12). One Python start per event: the door
+reads what Claude Code sends once, then runs two halves in that same Python:
+
+1. **The ticket half:** `work_jira_hooks.py` in the app folder (the gate, the dashboard sync, the
+   milestone guard, the dashboard messages).
+2. **The project checks:** `scripts/gates/`. They do something only in a folder with
+   `.claude/gates.json`. `"mode": "watch"` only logs, to `.claude/state/gates.log`.
+   `"new_guards": "on"` lets the newer guards refuse, in watch mode too; without it they only log.
+
+A crash in one half is logged in `~/.claude/state/ticket-flow-errors.log`, refuses nothing, and the
+other half still runs. Two answers become one: a refusal from either half is one "deny" with both reasons.
+
+**Off switch:** while a file named `ticket-flow-OFF` sits in your Claude Code folder (`~/.claude`),
+the door does nothing at all. Delete the file to turn the hooks back on.
+
+The door finds the app folder in two places (`scripts/run_hook.py`):
 
 1. Around the plugin folder. This is the case when Claude Code reads the plugin in place.
 2. In `ticket-flow-home.txt`, written by `check_setup.py`. This is the case when Claude Code copied
    the plugin to its own cache.
 
-Then it runs `work_jira_hooks.py` there with the app's own Python (`.venv`). If it finds nothing,
-you see one line when Claude starts, and the hooks do nothing: they never stop Claude by mistake.
+If it finds nothing, you see one line when Claude starts, and the ticket half does nothing: it never
+stops Claude by mistake. The hooks need only Python's standard library, not the app's `.venv`.
 
-There is no `SessionEnd` hook (since 0.2.9). Claude Code cuts it off after 1.5 seconds, and two
-Pythons start for each hook, so on a slow laptop every exit said "Hook cancelled". The small session
-notes it used to delete are deleted at a later session start instead, once they are 2 days old.
+`SessionEnd` is back (0.2.12) for the project checks only. Before 0.2.9 it started two Pythons and
+Claude Code cut it off after 1.5 seconds on a slow laptop ("Hook cancelled"). Now it starts one.
 
 ## Credit
 

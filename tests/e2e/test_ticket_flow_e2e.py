@@ -1,4 +1,4 @@
-"""End to end: the plugin's starter script, started for real, runs the real hook file with the real Python.
+"""End to end: the plugin's door (scripts/door.py), started for real, runs the real hook file in its own Python.
 
 The plugin is copied to a made-up cache folder (as on the Mac), a pointer file leads to a made-up Work
 Assistant folder with copies of the hook files (HOOK_FILES), and a made-up ticket waits for its creator.
@@ -23,7 +23,8 @@ REPO = Path(__file__).resolve().parent.parent.parent
 HOOK_FILES = ("work_jira_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py", "second_brain.py")
 WAITING = "# DEMO-42 — requirements\n\n**Status:** WAITING FOR CREATOR (since 2026-11-14)\n"
 
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="the made-up .venv is a link to Python: needs a Mac or Linux")
+EVENT_NAMES = {"gate": "PreToolUse", "after-edit": "PostToolUse", "prompt": "UserPromptSubmit", "stop": "Stop",
+               "session-start": "SessionStart"}
 
 
 
@@ -45,15 +46,13 @@ def test_every_repo_module_the_hooks_import_is_copied():
 
 @pytest.fixture
 def box(tmp_path):
-    """(starter script in the copied plugin, environment for it, the made-up ticket folder)."""
+    """(the door in the copied plugin, environment for it, the made-up ticket folder)."""
     plugin = tmp_path / "cache" / "ticket-flow"
     shutil.copytree(REPO / "ticket-flow", plugin)
     home = tmp_path / "work-assistant"
     home.mkdir()
     for name in HOOK_FILES:
         shutil.copy(REPO / name, home / name)
-    (home / ".venv" / "bin").mkdir(parents=True)
-    (home / ".venv" / "bin" / "python").symlink_to(sys.executable)
     ticket = tmp_path / "work_jira" / "DEMO-42"
     ticket.mkdir(parents=True)
     (ticket / "requirements.md").write_text(WAITING, encoding="utf-8")
@@ -63,12 +62,14 @@ def box(tmp_path):
     claude = tmp_path / "claude"
     claude.mkdir()
     (claude / "ticket-flow-home.txt").write_text(str(home), encoding="utf-8")
-    return plugin / "scripts" / "run_hook.py", {**os.environ, "CLAUDE_CONFIG_DIR": str(claude)}, ticket
+    return plugin / "scripts" / "door.py", {**os.environ, "CLAUDE_CONFIG_DIR": str(claude)}, ticket
 
 
 def hook(box, word, event):
+    """Fire one event at the door. word = the ticket hook it is meant for (the door finds it from the event)."""
     script, env, _ = box
-    return subprocess.run([sys.executable, str(script), word], input=json.dumps(event), env=env,
+    event = {"hook_event_name": EVENT_NAMES[word], **event}
+    return subprocess.run([sys.executable, str(script)], input=json.dumps(event), env=env,
                           capture_output=True, text=True, timeout=30)
 
 

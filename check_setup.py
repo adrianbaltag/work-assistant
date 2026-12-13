@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 HERE = Path(__file__).parent
 # Plain text marks, not emoji: an old Windows console (or output saved to a file) can't always show emoji.
 OK, BAD, WARN, SKIP = "[ OK ]", "[FAIL]", "[WARN]", "[SKIP]"
-POINTER = "ticket-flow-home.txt"       # tells the ticket-flow hooks where this folder is (ticket-flow/scripts/run_hook.py reads it)
+POINTER = "ticket-flow-home.txt"       # tells the ticket-flow hooks where this folder is (ticket-flow/scripts/run_hook.py reads it for the door)
 PING = "Reply with the word OK."
 PING_TOKENS = 64            # Sonnet 5.5 always thinks a little first; any answer at all proves the login
 

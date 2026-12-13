@@ -1,13 +1,13 @@
-"""The ticket-flow plugin's hooks: hooks/hooks.json and the starter script scripts/run_hook.py.
+"""The ticket-flow plugin's hooks: hooks/hooks.json, the door (scripts/door.py) and its folder finder (run_hook.py).
 
-The hook code itself stays in work_jira_hooks.py, in the Work Assistant folder. The plugin may be read in
-place (the starter sits inside that folder) or copied to Claude Code's cache (it does not), so the starter
+The ticket hook code itself stays in work_jira_hooks.py, in the Work Assistant folder. The plugin may be read in
+place (the door sits inside that folder) or copied to Claude Code's cache (it does not), so run_hook.py
 has to find the folder both ways. Folders are fake (tmp_path); nothing is started for real here.
+The door's own rules (off switch, crashes, one answer) are in tests/test_door.py.
 """
 import importlib.util
 import io
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -21,26 +21,23 @@ WORDS = {"Stop": "stop", "SessionStart": "session-start", "UserPromptSubmit": "p
          "PostToolUse": "after-edit", "PreToolUse": "gate"}
 
 
-def load_starter(script=PLUGIN / "scripts" / "run_hook.py"):
-    """Import run_hook.py from its file (it is not on the import path: Claude Code runs it as a script)."""
-    spec = importlib.util.spec_from_file_location("run_hook", script)
+def load_script(name):
+    """Import a plugin script from its file (it is not on the import path: Claude Code runs it as a script)."""
+    spec = importlib.util.spec_from_file_location(name, PLUGIN / "scripts" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-starter = load_starter()
+starter = load_script("run_hook")
+door = load_script("door")
 
 
-def fake_home(tmp_path, venv="bin/python"):
-    """A made-up Work Assistant folder: the hook file and (unless venv=None) its own Python."""
+def fake_home(tmp_path):
+    """A made-up Work Assistant folder: only the hook file."""
     home = tmp_path / "work-assistant"
     home.mkdir()
     (home / "work_jira_hooks.py").write_text("# the hooks\n", encoding="utf-8")
-    if venv:
-        python = home / ".venv" / venv
-        python.parent.mkdir(parents=True)
-        python.write_text("", encoding="utf-8")
     return home
 
 
@@ -65,36 +62,46 @@ def hook_entries():
     return {event: groups for event, groups in events.items()}
 
 
-def test_the_plugin_runs_all_six_hooks_through_the_starter():
+EVENTS = {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd",
+          "SubagentStart", "SubagentStop"}
+
+
+def test_every_event_goes_through_the_one_door():
     entries = hook_entries()
-    assert set(entries) == set(WORDS)
-    for event, word in WORDS.items():
-        (group,) = entries[event]
+    assert set(entries) == EVENTS
+    for event in EVENTS:
+        (group,) = entries[event]                                                 # one line per event
         (hook,) = group["hooks"]
         assert hook["type"] == "command" and hook["command"] == "python"         # no shell: a real program + args
-        assert hook["args"] == ["${CLAUDE_PLUGIN_ROOT}/scripts/run_hook.py", word]
+        assert hook["args"] == ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"]        # the door reads the event's name
 
 
-def test_every_word_in_hooks_json_is_one_the_hook_file_knows(tmp_path, capsys):
+def test_every_word_the_door_passes_is_one_the_hook_file_knows(tmp_path, capsys):
     ini = tmp_path / "settings.ini"
     ini.write_text("projects_folder=\nwork_jira_folder=\n", encoding="utf-8")
-    for word in WORDS.values():
+    for word in {*door.WORDS.values(), "gate", "after-edit"}:
         hooks.main([word], io.StringIO("{}"), ini)
         assert "needs one word" not in capsys.readouterr().err
 
 
 def test_the_gate_runs_before_every_tool_that_writes_a_file():
     (group,) = hook_entries()["PreToolUse"]
-    assert set(group["matcher"].split("|")) == {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+    assert set(group["matcher"].split("|")) == {"Write", "Edit", "MultiEdit", "NotebookEdit", "SubagentHandback"}
     (after,) = hook_entries()["PostToolUse"]
-    assert {"Write", "Edit", "MultiEdit"} <= set(after["matcher"].split("|"))
+    assert {"Write", "Edit", "MultiEdit", "Skill", "SubagentHandback"} <= set(after["matcher"].split("|"))
 
 
-def test_there_is_no_session_end_hook():
-    """Claude Code 2.1.267 cancels a SessionEnd hook after 1.5 seconds, whatever its timeout says, and two Pythons
-    start here (about 2 seconds on a work laptop): "Hook cancelled" on every exit. Old notepads are cleaned at a
-    later session start instead (NOTEPAD_DAYS)."""
-    assert "SessionEnd" not in hook_entries()
+def test_the_reviewer_events_are_only_for_the_code_reviewer():
+    for event in ("SubagentStart", "SubagentStop"):
+        (group,) = hook_entries()[event]
+        assert group["matcher"] == "code-reviewer"
+
+
+@pytest.mark.parametrize("event", ["Stop", "PreToolUse", "PostToolUse"])
+def test_events_that_can_run_the_tests_wait_longer_than_the_test_limit(event):
+    """The gates run the test command for up to 300 s (at Stop, and for a ticked milestone around an edit)."""
+    (group,) = hook_entries()[event]
+    assert group["hooks"][0]["timeout"] > 300
 
 
 def test_the_readme_does_not_promise_a_hook_when_the_session_closes():
@@ -137,78 +144,41 @@ def test_the_starter_and_check_setup_agree_on_the_pointer_file(tmp_path):
     assert starter.claude_folder({}) == Path.home() / ".claude"
 
 
-@pytest.mark.parametrize("venv", ["Scripts/python.exe", "bin/python"])
-def test_the_apps_own_python_is_found_on_windows_and_mac(tmp_path, venv):
-    home = fake_home(tmp_path, venv)
-    assert starter.venv_python(home) == home / ".venv" / venv
-    shutil.rmtree(home / ".venv")
-    assert starter.venv_python(home) is None
-
-
-# ---------- the starter: main ----------
-
-class Runner:
-    """Stands in for subprocess.run: remembers the command, answers with an exit code or an error."""
-    def __init__(self, code=0, error=None):
-        self.code, self.error, self.commands = code, error, []
-
-    def __call__(self, command):
-        self.commands.append(command)
-        if self.error:
-            raise self.error
-        return self.code
-
-
-def run(tmp_path, word, home="found", runner=None, venv="bin/python"):
-    """Run the starter's main as if copied to the cache. home="found": the pointer leads to a made-up folder."""
-    runner = runner or Runner()
-    claude = tmp_path / "no-claude-folder"
-    if home == "found":
-        home = fake_home(tmp_path, venv)
-        claude = pointer(tmp_path, str(home))
-    code = starter.main([word], plugin_root=copied_plugin(tmp_path), claude=claude, run=runner)
-    return code, runner, home
-
-
-@pytest.mark.parametrize("word", WORDS.values())
-def test_the_starter_hands_every_hook_to_the_apps_own_python(tmp_path, word):
-    code, runner, home = run(tmp_path, word)
-    assert code == 0
-    assert runner.commands == [[str(home / ".venv" / "bin" / "python"), str(home / "work_jira_hooks.py"), word]]
-
-
-@pytest.mark.parametrize("code", [0, 1, 2])
-def test_the_starter_passes_the_hooks_answer_on_unchanged(tmp_path, code):
-    """Claude Code must get exactly the exit code the hook gave (our hooks give 0 or 1; 2 would block)."""
-    assert run(tmp_path, "gate", runner=Runner(code))[0] == code
-
+# ---------- the door's ticket half: folder not found ----------
 
 def test_folder_not_found_says_so_once_at_session_start_and_never_stops_claude(tmp_path, capsys):
-    code, runner, _ = run(tmp_path, "session-start", home=None)
-    out = capsys.readouterr()
-    assert code == 0 and runner.commands == []
-    said = json.loads(out.out)["systemMessage"]
-    assert "ticket-flow cannot find the Work Assistant folder" in said and "check_setup.py" in said
-    for word in ("gate", "stop", "prompt", "after-edit"):
-        code, runner, _ = run(tmp_path, word, home=None)
-        out = capsys.readouterr()
-        assert (code, out.out, out.err, runner.commands) == (0, "", "", [])      # quiet, and the write goes ahead
-
-
-def test_no_python_box_in_the_folder_says_so_at_session_start(tmp_path, capsys):
-    code, runner, _ = run(tmp_path, "session-start", venv=None)
+    nowhere = tmp_path / "no-claude-folder"
+    assert door.ticket_half({"hook_event_name": "SessionStart"}, copied_plugin(tmp_path), nowhere) == 0
     said = json.loads(capsys.readouterr().out)["systemMessage"]
-    assert code == 0 and runner.commands == []
-    assert ".venv" in said and "INSTALL.md" in said
+    assert "ticket-flow cannot find the Work Assistant folder" in said and "check_setup.py" in said
+    for event in ({"hook_event_name": "Stop"}, {"hook_event_name": "UserPromptSubmit"},
+                  {"hook_event_name": "PreToolUse", "tool_name": "Write"},
+                  {"hook_event_name": "PostToolUse", "tool_name": "Edit"}):
+        assert door.ticket_half(event, copied_plugin(tmp_path), nowhere) == 0
+        out = capsys.readouterr()
+        assert (out.out, out.err) == ("", "")                                     # quiet, and the write goes ahead
 
 
-def test_a_python_that_will_not_start_never_stops_claude(tmp_path, capsys):
-    code, _, _ = run(tmp_path, "gate", runner=Runner(error=OSError("cannot start")))
-    err = capsys.readouterr().err
-    assert code == 1 and "Claude can carry on" in err            # exit 1 = shown, not blocking: the write goes ahead
+def test_the_door_hands_the_event_to_the_hook_file_it_found(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(hooks, "main", lambda argv, event=None: seen.append((argv, event)) or 0)
+    event = {"hook_event_name": "PreToolUse", "tool_name": "Edit", "session_id": "s1"}
+
+    assert door.ticket_half(event, PLUGIN, tmp_path / "no-claude-folder") == 0
+    assert seen == [(["gate"], event)]
+# ---------- the door hands the event over ----------
+
+class NoReading:
+    """A stdin that fails the test if anyone reads it: the door has read Claude Code's JSON already."""
+    def read(self):
+        raise AssertionError("main read stdin, but the door gave it the event")
+
+    buffer = property(lambda self: self)
 
 
-def test_the_starter_without_a_word_does_nothing(tmp_path):
-    runner = Runner()
-    assert starter.main([], plugin_root=copied_plugin(tmp_path), claude=tmp_path, run=runner) == 0
-    assert runner.commands == []
+def test_main_takes_the_event_the_door_gives_it(tmp_path, capsys):
+    ini = tmp_path / "settings.ini"
+    ini.write_text("projects_folder=\nwork_jira_folder=\n", encoding="utf-8")
+    event = {"hook_event_name": "Stop", "session_id": "s1", "cwd": str(tmp_path)}
+
+    assert hooks.main(["stop"], NoReading(), ini, event=event) == 0

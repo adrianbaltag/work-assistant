@@ -653,19 +653,20 @@ whether you trust this folder, say yes. Hooks only run in trusted folders, and t
 covers the project folders inside it.
 
 **10. Check it.** Close Claude and start it again (hooks are read when a session starts). In the
-Claude panel type `/hooks`. You should see five hooks from ticket-flow: `SessionStart`,
-`UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`.
+Claude panel type `/hooks`. You should see eight hooks from ticket-flow: `SessionStart`,
+`UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SessionEnd`, `SubagentStart` and `SubagentStop`.
 
 What the hooks do, and when:
 
 - `SessionStart` runs when a Claude session starts. `UserPromptSubmit` runs when you send a message.
   `PreToolUse` (the gate) runs before Claude edits or writes a file, and `PostToolUse` right after.
-  `Stop` runs after every Claude reply. All of them finish in a second or two and send nothing
-  over the network. There is no `SessionEnd` hook (since 0.2.9): Claude Code gives it 1.5 seconds,
-  and on a slow laptop it was cut off on every exit ("Hook cancelled").
-- Each hook starts a small script in the plugin (`run_hook.py`). It finds the app folder and runs
-  `work_jira_hooks.py` there with the app's own Python (`.venv`). So the hook code, `settings.ini`
-  and the tests all stay in one place: the app folder.
+  `Stop` runs after every Claude reply. `SessionEnd`, `SubagentStart` and `SubagentStop` are for the
+  project checks only. They send nothing over the network.
+- Each hook starts one script in the plugin (`door.py`), in one Python. It runs the ticket hooks
+  (`work_jira_hooks.py` in the app folder) and the project checks (`ticket-flow/scripts/gates/`, only
+  in a folder with `.claude/gates.json`). The hooks need only Python's standard library, not `.venv`.
+- **To turn every ticket-flow hook off** for a while: create an empty file named `ticket-flow-OFF`
+  in your `.claude` folder (`New-Item $HOME\.claude\ticket-flow-OFF`). Delete it to turn them back on.
 - **After `git pull`** the plugin may have a new version. Run
   `claude plugin update ticket-flow@work-assistant`, then start Claude again. `check_setup.py` warns
   when the installed version is older than the one in the app folder.

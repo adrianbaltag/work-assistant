@@ -1835,9 +1835,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_11():                              # 0.2.11: bring-in-repo asks about a folder already there
+def test_the_plugin_version_is_0_2_12():                              # 0.2.12: one door for every hook (ticket half + gates)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.11"
+    assert meta["version"] == "0.2.12"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

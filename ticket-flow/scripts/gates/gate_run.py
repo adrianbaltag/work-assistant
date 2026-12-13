@@ -1,0 +1,180 @@
+"""Sends each hook event to its checks. gates.py calls this, and catches anything it lets through.
+
+Each run returns the refusals block mode collected, as (rule, detail) pairs. gates.py turns them into the exit code.
+"""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import gate_core
+import gate_edit
+import gate_milestones
+import gate_proof
+
+EDIT_TOOLS = ("Edit", "Write")
+HANDBACK = "SubagentHandback"
+FIXES = {
+    "test-first": "Write or change a test file for this first (test_globs in .claude/gates.json say which files count).",
+    "skipped-skill": "Run the ui-standards skill first.",
+    "no-milestones": "Add a milestone to requirements.md, and create tracking_log.md, first.",
+    "one-milestone": "One milestone per session: write a progress note and stop. The next one is for a new session.",
+    "git": "Make a branch for the open milestone first: git switch -c feat/<milestone>.",
+    "list-change": "Ticked milestones never change. Leave the line as it was.",
+    "tick-proof": "Make the named tests pass, or for a user check ask Adrian to type: tested ok.",
+    "unfinished-session": "Write one line under '## Now working on' in tracking_log.md about where this stands.",
+    "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
+                    "test, and Adrian's tested ok for screen work.",
+}
+
+
+def project_of(event):
+    """The project an event belongs to. A file tool goes by its file, anything else by the session's folder.
+
+    SessionEnd goes by the folder the session started in, as that's the project whose list it's on.
+    """
+    if event.get("hook_event_name") == "SessionEnd":
+        start = gate_core.start_folder(event)
+    else:
+        start = (event.get("tool_input") or {}).get("file_path") or event.get("cwd")
+    return gate_core.find_project(start) if start else None
+
+
+def write_brief(root, config, minutes):
+    """Plain facts about the project, its current milestone, and any second session. Claude sees this at the start."""
+    mode = "blocking" if config["mode"] == "block" else "watch-only"
+    brief = (f"Project checks are in {mode} mode. Branch: {gate_core.branch(root) or 'unknown'}. "
+             f"Test command: {config['test_command'] or 'none set'}. {gate_milestones.brief(root, minutes)}")
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                                        "additionalContext": brief}}))
+
+
+def typed_skill(prompt):
+    """The skill name if the message is a slash command, else None."""
+    words = gate_proof.typed_text(prompt).split()
+    return words[0][1:] if words and words[0].startswith("/") else None
+
+
+def skill_of(event):
+    """The skill this event ran, or None. A skill belongs to the session, whichever folder it ran from."""
+    if event.get("hook_event_name") == "UserPromptSubmit":
+        return typed_skill(event.get("prompt") or "")
+    if event.get("hook_event_name") == "PostToolUse" and event.get("tool_name") == "Skill":
+        return event["tool_input"].get("skill")
+    return None
+
+
+def on_edit(root, config, event):
+    session = event.get("session_id")
+    path = gate_core.relative(root, event["tool_input"]["file_path"])
+    if path is None:
+        return
+    if event["hook_event_name"] == "PreToolUse":
+        gate_milestones.before_edit(root, config, session, path, event)
+        gate_edit.check_test_first(root, config, session, path)
+        gate_edit.check_skill(root, config, session, path)
+    else:
+        gate_edit.check_ruff(root, config, session, path)
+        gate_edit.check_colours(root, config, session, path)
+        gate_milestones.after_edit(root, config, session, path)
+
+
+def can_refuse(event):
+    """Only these events can be refused. Stop only once per turn: the second try has stop_hook_active set."""
+    name = event.get("hook_event_name")
+    return name == "PreToolUse" or (name == "Stop" and not event.get("stop_hook_active"))
+
+
+def refusal_message(refusals):
+    """What Claude reads when a check refuses (block mode, or a new guard): each reason, its fix, what to do if wrong."""
+    lines = ["The project checks refused this (.claude/gates.json):"]
+    for rule, detail in refusals:
+        lines.append(f"- {rule}: {detail}")
+        lines.append(f"  Fix: {FIXES.get(rule, 'Ask Adrian.')}")
+    lines.append("If a check is wrong, stop and tell Adrian. Don't work around it.")
+    return "\n".join(dict.fromkeys(lines)) + "\n"
+
+
+def handle(root, event):
+    """Send one event to its checks."""
+    name, tool = event.get("hook_event_name"), event.get("tool_name")
+    if name == "SessionEnd":  # Claude Code gives this event very little time, so it does only this.
+        gate_milestones.end_session(root, event.get("session_id"))
+        return
+    config = gate_core.load_config(root)
+    if can_refuse(event):
+        gate_core.start_refusing(old_checks=config["mode"] == "block")
+    is_tool_event = name in ("PreToolUse", "PostToolUse")
+    minutes = gate_milestones.on_event(root, config, event)
+    if name == "SessionStart":
+        write_brief(root, config, minutes)
+    elif name == "UserPromptSubmit":
+        gate_proof.note_typed(root, config, event)
+    elif name == "Stop":
+        gate_milestones.on_stop(root, config, event)
+        gate_proof.on_stop(root, config, event)
+    elif is_tool_event and tool in EDIT_TOOLS:
+        on_edit(root, config, event)
+    elif gate_proof.is_reviewer(event):
+        if name == "SubagentStart":
+            gate_proof.on_reviewer_start(root, config, event)
+        elif name == "SubagentStop":
+            gate_proof.on_reviewer_stop(root, event)
+        elif is_tool_event and tool == HANDBACK:
+            gate_proof.on_reviewer_handback(root, event)
+
+
+def run(event):
+    """Run one event (Claude Code's JSON, already read), and return its refusals. A failure is logged, in the
+    project's own log when it's known.
+
+    A failure refuses nothing, even if a check had refused before it: a bug must never block a session.
+    """
+    root, where = None, "gates"
+    try:
+        where = str(event.get("hook_event_name"))
+        skill = skill_of(event)
+        if skill:
+            gate_edit.note_skill(event.get("session_id"), skill)
+        root = project_of(event)
+        if root:
+            handle(root, event)
+        return gate_core.stop_refusing()
+    except Exception:
+        gate_core.stop_refusing()
+        gate_core.record_failure(root, where)
+        return []
+
+
+def projects_in_commit(top, top_project):
+    """The top folder's project, and each project the staged files belong to, once.
+
+    A project can sit in a subfolder of the repo, and Git runs pre-commit only in the top folder.
+    """
+    staged = gate_core.git_strict(top, "diff", "--cached", "--name-only", "-z").split("\0")
+    found = {top_project} | {gate_core.find_project(top / path) for path in staged if path}
+    return sorted(found - {None})
+
+
+def run_commit():
+    """Git's pre-commit runs this in the top folder of the repo. Returns the refusals, as run() does.
+
+    Block mode refuses only Claude's commits. Claude Code sets CLAUDECODE=1 in Claude's shell (seen, not documented),
+    and a commit Adrian types by hand goes through with its WOULD-BLOCK lines logged.
+    """
+    root, refused = None, []
+    try:
+        top = Path.cwd()
+        root = gate_core.find_project(top)
+        for root in projects_in_commit(top, root):
+            if os.environ.get("CLAUDECODE") == "1" and gate_core.load_config(root)["mode"] == "block":
+                gate_core.start_refusing()
+            gate_proof.commit_check(root)
+            gate_milestones.check_commit(root)
+            refused += gate_core.stop_refusing()
+        return refused
+    except Exception:
+        gate_core.stop_refusing()
+        gate_core.record_failure(root, "pre-commit")
+        return []

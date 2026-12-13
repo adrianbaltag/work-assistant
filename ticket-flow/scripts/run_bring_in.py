@@ -24,6 +24,15 @@ NO_PYTHON = ("ticket-flow found the Work Assistant folder ({home}) but not its o
              f"Do Step 2 of INSTALL.md in that folder, then try again. {NOTHING_MOVED}")
 
 
+def venv_python(home):
+    """The app's own Python: .venv\\Scripts\\python.exe on Windows, .venv/bin/python on a Mac. None = no .venv."""
+    for inside in ("Scripts/python.exe", "bin/python"):
+        python = Path(home) / ".venv" / inside
+        if python.is_file():
+            return python
+    return None
+
+
 def fail(message):
     sys.stderr.write(message + "\n")
     return 1
@@ -37,7 +46,7 @@ def main(argv, plugin_root=None, claude=None, run=None):
     home = run_hook.find_home(plugin_root, claude or run_hook.claude_folder(os.environ))
     if home is None:
         return fail(NOT_FOUND)
-    python = run_hook.venv_python(home)
+    python = venv_python(home)
     if python is None:
         return fail(NO_PYTHON.format(home=home))
     run = run or (lambda command: subprocess.run(command).returncode)
