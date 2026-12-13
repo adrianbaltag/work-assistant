@@ -450,20 +450,20 @@ def test_new_project_null_id_or_non_object_body_is_a_400(tmp_path, client, body)
 @pytest.fixture
 def work_client(tmp_path):
     (tmp_path / "projects").mkdir()
-    (tmp_path / "work_jira").mkdir()
-    app = create_app(tmp_path / "projects", work_jira_folder=str(tmp_path / "work_jira"))
+    (tmp_path / "work_repos").mkdir()
+    app = create_app(tmp_path / "projects", work_repos_folder=str(tmp_path / "work_repos"))
     app.config.update(TESTING=True)
     return app.test_client()
 
 
-def test_new_work_project_also_makes_the_work_jira_folder(tmp_path, work_client):
+def test_new_work_project_also_makes_the_work_repos_folder(tmp_path, work_client):
     response = work_client.post("/api/projects", json={"id": "ABC-123", "title": "Alarms", "status": "active",
                                                        "work": True, "description": "Fix it.", "created_by": "Mike"})
     assert response.json == {"id": "ABC-123"}
-    ticket = (tmp_path / "work_jira" / "ABC-123" / "ticket.md").read_text(encoding="utf-8")
+    ticket = (tmp_path / "work_repos" / "ABC-123" / "ticket.md").read_text(encoding="utf-8")
     assert "Created by: Mike" in ticket and "Fix it." in ticket
     card = work_client.get("/api/projects/ABC-123").json["project"]
-    assert (card["source"], card["folder"]) == ("work_jira", str(tmp_path / "work_jira" / "ABC-123"))
+    assert (card["source"], card["folder"]) == ("work_repos", str(tmp_path / "work_repos" / "ABC-123"))
 
 
 def test_new_work_project_puts_the_description_in_the_goal(work_client):
@@ -476,7 +476,7 @@ def test_new_work_project_with_a_lowercase_ticket_id_uses_capitals_everywhere(tm
     response = work_client.post("/api/projects", json={"id": "abc-123", "title": "Alarms", "status": "active",
                                                        "work": True})
     assert response.json == {"id": "ABC-123"}
-    assert [f.name for f in (tmp_path / "work_jira").iterdir()] == ["ABC-123"]
+    assert [f.name for f in (tmp_path / "work_repos").iterdir()] == ["ABC-123"]
     assert work_client.get("/api/projects/ABC-123").json["project"]["jira"] == "ABC-123"
 
 
@@ -484,18 +484,18 @@ def test_new_personal_project_name_is_never_capitalised(work_client):
     assert work_client.post("/api/projects", json={"id": "phase-2", "status": "active"}).json == {"id": "phase-2"}
 
 
-def test_new_personal_project_stays_out_of_work_jira(tmp_path, work_client):
+def test_new_personal_project_stays_out_of_work_repos(tmp_path, work_client):
     work_client.post("/api/projects", json={"id": "my idea", "status": "active", "work": False})
-    assert list((tmp_path / "work_jira").iterdir()) == []
+    assert list((tmp_path / "work_repos").iterdir()) == []
     assert "source" not in work_client.get("/api/projects/my_idea").json["project"]
 
 
-def test_new_work_project_keeps_an_existing_work_jira_folder(tmp_path, work_client):
-    (tmp_path / "work_jira" / "ABC-1").mkdir()
-    (tmp_path / "work_jira" / "ABC-1" / "notes.md").write_text("mine", encoding="utf-8")
+def test_new_work_project_keeps_an_existing_work_repos_folder(tmp_path, work_client):
+    (tmp_path / "work_repos" / "ABC-1").mkdir()
+    (tmp_path / "work_repos" / "ABC-1" / "notes.md").write_text("mine", encoding="utf-8")
     response = work_client.post("/api/projects", json={"id": "ABC-1", "status": "active", "work": True, "description": "x"})
-    assert [p.name for p in (tmp_path / "work_jira" / "ABC-1").iterdir()] == ["notes.md"]
-    assert work_client.get("/api/projects/ABC-1").json["project"]["source"] == "work_jira"
+    assert [p.name for p in (tmp_path / "work_repos" / "ABC-1").iterdir()] == ["notes.md"]
+    assert work_client.get("/api/projects/ABC-1").json["project"]["source"] == "work_repos"
     assert "already existed" in response.json["note"]      # the page tells the person the description was not used
 
 
@@ -506,14 +506,14 @@ def test_new_work_project_in_a_new_folder_has_no_note(work_client):
 
 def test_new_work_project_without_the_setting_is_refused_and_changes_nothing(tmp_path, client):
     response = client.post("/api/projects", json={"id": "ABC-1", "status": "active", "work": True})
-    assert response.status_code == 400 and "work_jira_folder=" in response.json["error"]
+    assert response.status_code == 400 and "work_repos_folder=" in response.json["error"]
     assert list(tmp_path.iterdir()) == []
 
 
-def test_new_work_project_name_taken_leaves_work_jira_alone(tmp_path, work_client):
+def test_new_work_project_name_taken_leaves_work_repos_alone(tmp_path, work_client):
     make_project(tmp_path / "projects", "P", {"title": "old"})
     response = work_client.post("/api/projects", json={"id": "P", "status": "active", "work": True})
-    assert response.status_code == 400 and list((tmp_path / "work_jira").iterdir()) == []
+    assert response.status_code == 400 and list((tmp_path / "work_repos").iterdir()) == []
 
 
 def test_home_page_greys_the_work_box_without_the_setting(client, work_client):
@@ -832,18 +832,18 @@ def test_home_page_without_the_work_setting_says_to_restart_after_adding_it(clie
     assert b"then restart the app" in client.get("/").data
 
 
-def test_home_page_greys_the_work_box_when_the_work_jira_folder_is_missing(tmp_path):
-    client = create_app(tmp_path, work_jira_folder=str(tmp_path / "nope")).test_client()
+def test_home_page_greys_the_work_box_when_the_work_repos_folder_is_missing(tmp_path):
+    client = create_app(tmp_path, work_repos_folder=str(tmp_path / "nope")).test_client()
     page = client.get("/").text
     assert 'id="np-work" disabled' in page
-    assert "Fix work_jira_folder=" in page and str(tmp_path / "nope") in page
+    assert "Fix work_repos_folder=" in page and str(tmp_path / "nope") in page
 
 
-def test_new_work_project_with_a_missing_work_jira_folder_is_refused_and_changes_nothing(tmp_path):
+def test_new_work_project_with_a_missing_work_repos_folder_is_refused_and_changes_nothing(tmp_path):
     (tmp_path / "projects").mkdir()
-    client = create_app(tmp_path / "projects", work_jira_folder=str(tmp_path / "nope")).test_client()
+    client = create_app(tmp_path / "projects", work_repos_folder=str(tmp_path / "nope")).test_client()
     response = client.post("/api/projects", json={"id": "ABC-1", "status": "active", "work": True})
-    assert response.status_code == 400 and "work_jira_folder=" in response.json["error"]
+    assert response.status_code == 400 and "work_repos_folder=" in response.json["error"]
     assert list((tmp_path / "projects").iterdir()) == []
 
 

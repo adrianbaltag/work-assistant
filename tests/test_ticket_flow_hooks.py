@@ -1,6 +1,6 @@
 """The ticket-flow plugin's hooks: hooks/hooks.json, the door (scripts/door.py) and its folder finder (run_hook.py).
 
-The ticket hook code itself stays in work_jira_hooks.py, in the Work Assistant folder. The plugin may be read in
+The ticket hook code itself stays in work_repos_hooks.py, in the Work Assistant folder. The plugin may be read in
 place (the door sits inside that folder) or copied to Claude Code's cache (it does not), so run_hook.py
 has to find the folder both ways. Folders are fake (tmp_path); nothing is started for real here.
 The door's own rules (off switch, crashes, one answer) are in tests/test_door.py.
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import check_setup
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 
 REPO = Path(__file__).resolve().parent.parent
 PLUGIN = REPO / "ticket-flow"
@@ -37,7 +37,7 @@ def fake_home(tmp_path):
     """A made-up Work Assistant folder: only the hook file."""
     home = tmp_path / "work-assistant"
     home.mkdir()
-    (home / "work_jira_hooks.py").write_text("# the hooks\n", encoding="utf-8")
+    (home / "work_repos_hooks.py").write_text("# the hooks\n", encoding="utf-8")
     return home
 
 
@@ -78,7 +78,7 @@ def test_every_event_goes_through_the_one_door():
 
 def test_every_word_the_door_passes_is_one_the_hook_file_knows(tmp_path, capsys):
     ini = tmp_path / "settings.ini"
-    ini.write_text("projects_folder=\nwork_jira_folder=\n", encoding="utf-8")
+    ini.write_text("projects_folder=\nwork_repos_folder=\n", encoding="utf-8")
     for word in {*door.WORDS.values(), "gate", "after-edit"}:
         hooks.main([word], io.StringIO("{}"), ini)
         assert "needs one word" not in capsys.readouterr().err
@@ -178,7 +178,7 @@ class NoReading:
 
 def test_main_takes_the_event_the_door_gives_it(tmp_path, capsys):
     ini = tmp_path / "settings.ini"
-    ini.write_text("projects_folder=\nwork_jira_folder=\n", encoding="utf-8")
+    ini.write_text("projects_folder=\nwork_repos_folder=\n", encoding="utf-8")
     event = {"hook_event_name": "Stop", "session_id": "s1", "cwd": str(tmp_path)}
 
     assert hooks.main(["stop"], NoReading(), ini, event=event) == 0

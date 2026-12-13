@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from test_completed import card, client, folders, ticket as work_folder, rows   # noqa: F401 (fixtures)
 from test_ticket_flow import PLUGIN, front_matter, section, side_file, skill_text, table_row
 from test_ticket_gate import ALL_TICKED, CLOSED, CONFIRMED, OLD, PLANNED, WAITING, ticket, write
-from test_work_jira_hooks import begin
+from test_work_repos_hooks import begin
 
 REOPENED = CLOSED + "\n## Reopened (2026-11-22): the report skips Sundays\n"
 FIX = "- [ ] M4 — Sundays counted · Done when: test_sundays passes\n"
@@ -202,7 +202,7 @@ def test_plan_milestones_says_how_to_reopen():
 # ---------- the words for people ----------
 
 def rule_block():
-    text = (REPO / "work_jira_rules.md").read_text(encoding="utf-8")
+    text = (REPO / "work_repos_rules.md").read_text(encoding="utf-8")
     return " ".join(text[text.index("```markdown"):text.rindex("```")].split())
 
 

@@ -352,7 +352,7 @@ def test_make_client_without_any_login_says_how_to_fix_it(monkeypatch):
         claude_chat.make_client()
 
 
-# ---------- project_context: a work project's work_jira files ----------
+# ---------- project_context: a work project's work_repos files ----------
 
 def link_work_folder(folder, work):
     note = folder / "note.md"
@@ -362,7 +362,7 @@ def link_work_folder(folder, work):
 
 def test_context_adds_the_work_folder_files_right_after_the_note(tmp_path):
     folder = make_project(tmp_path, {"sessions/2026-10-15.md": "a session"})
-    work = tmp_path / "work_jira" / "DEMO-1"
+    work = tmp_path / "work_repos" / "DEMO-1"
     work.mkdir(parents=True)
     for name in ("ticket.md", "requirements.md", "tracking_log.md", "CLAUDE.md"):
         (work / name).write_text(f"text of {name}", encoding="utf-8")
@@ -378,7 +378,7 @@ def test_context_adds_the_work_folder_files_right_after_the_note(tmp_path):
 
 def test_context_work_folder_files_count_toward_the_cap(tmp_path):
     folder = make_project(tmp_path)
-    work = tmp_path / "work_jira" / "DEMO-1"
+    work = tmp_path / "work_repos" / "DEMO-1"
     work.mkdir(parents=True)
     (work / "tracking_log.md").write_text("x" * 2000, encoding="utf-8")
     link_work_folder(folder, work)
@@ -395,7 +395,7 @@ def test_context_says_when_the_work_folder_is_missing(tmp_path):
 
 def test_context_lists_a_work_file_it_cannot_read_and_still_answers(tmp_path, monkeypatch):
     folder = make_project(tmp_path)
-    work = tmp_path / "work_jira" / "DEMO-1"
+    work = tmp_path / "work_repos" / "DEMO-1"
     work.mkdir(parents=True)
     (work / "ticket.md").write_text("ticket", encoding="utf-8")
     (work / "tracking_log.md").write_text("log", encoding="utf-8")
@@ -415,7 +415,7 @@ def test_context_lists_a_work_file_it_cannot_read_and_still_answers(tmp_path, mo
 
 def test_context_lists_a_work_folder_it_cannot_open(tmp_path, monkeypatch):
     folder = make_project(tmp_path)
-    work = tmp_path / "work_jira" / "DEMO-1"
+    work = tmp_path / "work_repos" / "DEMO-1"
     link_work_folder(folder, work)
     real_is_dir = claude_chat.Path.is_dir
 

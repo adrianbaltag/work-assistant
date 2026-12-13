@@ -45,8 +45,8 @@ def test_a_note_in_the_wrong_encoding_is_its_own_row_and_the_others_still_show(d
 
 def test_a_card_follows_its_work_folder_after_a_change_by_hand(dash, folders):
     """No Claude session, no hook: the log is changed by hand and the next refresh of the page shows it."""
-    projects, work_jira = folders
-    (work_jira / "DEMO-42" / pn.TRACKING_LOG).write_text(
+    projects, work_repos = folders
+    (work_repos / "DEMO-42" / pn.TRACKING_LOG).write_text(
         LOG.format(now="M3 — email the report", last="2026-11-18 — M2 ticked"), encoding="utf-8")
     dash.reload()
     expect(row(dash, "DEMO-42")).to_contain_text("M3 — email the report")
@@ -288,7 +288,7 @@ def test_the_first_complete_asks_where_once_and_restore_brings_the_folder_back(d
     dash.reload()
 
     complete_button(dash, "DEMO-42").click()                     # no PROD_SCRIPTS yet: the one-time box
-    expect(dash.locator("#cp-text")).to_contain_text("moves from work_jira to the folder below")
+    expect(dash.locator("#cp-text")).to_contain_text("moves from work_repos to the folder below")
     expect(dash.locator("#cp-where")).to_be_visible()
     expect(dash.locator("#cp-folder")).to_have_value(str(prod))
     dash.locator("#cp-folder").fill("PROD_SCRIPTS")              # not a whole path: refused, nothing moves

@@ -1,4 +1,4 @@
-"""work_jira sync, slice 1: project_note.py (the helper that creates and syncs dashboard notes).
+"""work_repos sync, slice 1: project_note.py (the helper that creates and syncs dashboard notes).
 
 All folders are fake (tmp_path) and all text is made up.
 """
@@ -35,8 +35,8 @@ PAUSED = LOG.replace("M2 — parse the alarm file\nand write its tests.",
 
 
 def work_project(root, name="DEMO-42", log=LOG, files=()):
-    """A fake work_jira\\<name> folder with a tracking_log.md (log=None: no log yet)."""
-    folder = root / "work_jira" / name
+    """A fake work_repos\\<name> folder with a tracking_log.md (log=None: no log yet)."""
+    folder = root / "work_repos" / name
     folder.mkdir(parents=True)
     if log is not None:
         (folder / "tracking_log.md").write_text(log, encoding="utf-8")
@@ -200,19 +200,19 @@ def test_milestones_in_a_folder_without_requirements_md_is_empty(tmp_path):
     assert pn.folder_milestones(tmp_path) == {"M1": True}
 
 
-# ---------- which work_jira folder is a project ----------
+# ---------- which work_repos folder is a project ----------
 
-def test_work_project_is_the_folder_right_under_work_jira(tmp_path):
+def test_work_project_is_the_folder_right_under_work_repos(tmp_path):
     folder = work_project(tmp_path)
     (folder / "tests").mkdir()
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     assert pn.work_project(wj, folder) == folder
     assert pn.work_project(wj, folder / "tests") == folder      # Claude may cd deeper
     assert pn.work_project(wj, wj) is None
     assert pn.work_project(wj, tmp_path) is None
     (wj / "_templates").mkdir()
     assert pn.work_project(wj, wj / "_templates") is None
-    assert pn.work_project("", folder) is None                  # work_jira_folder= not set
+    assert pn.work_project("", folder) is None                  # work_repos_folder= not set
 
 
 # ---------- sync ----------
@@ -224,7 +224,7 @@ def test_sync_copies_next_status_and_a_claude_history_line(tmp_path):
     f = fields_of(card)
     assert f["next"] == "M3 — email the report, then run it in Spyder."
     assert (f["status"], f["blocked_by"], f["priority"]) == ("active", "", "normal")
-    assert (f["source"], f["folder"]) == ("work_jira", str(work))
+    assert (f["source"], f["folder"]) == ("work_repos", str(work))
     assert history_of(card) == [{"date": "2026-10-22", "who": "Claude", "text": "M1 ticked, 4 tests green."}]
 
 
@@ -378,7 +378,7 @@ def test_create_makes_a_filled_card_with_goal(tmp_path):
     card, what = pn.create(projects(tmp_path), work, "Alarm update", "Parse alarms.\nEmail a daily report.", NOW)
     assert what == "created" and card == projects(tmp_path) / "DEMO-42"
     f = fields_of(card)
-    assert (f["title"], f["jira"], f["source"], f["priority"]) == ("Alarm update", "DEMO-42", "work_jira", "normal")
+    assert (f["title"], f["jira"], f["source"], f["priority"]) == ("Alarm update", "DEMO-42", "work_repos", "normal")
     assert f["next"].startswith("M3")
     body = notes.parse_note((card / "note.md").read_text(encoding="utf-8"))[1]
     assert "## Goal\nParse alarms.\nEmail a daily report.\n" in body
@@ -390,7 +390,7 @@ def test_create_works_for_a_non_ticket_project_and_before_the_log_exists(tmp_pat
     card, what = pn.create(projects(tmp_path), work, "", "", NOW)
     f = fields_of(card)
     assert what == "created"
-    assert (f["title"], f["jira"], f["source"], f["folder"]) == ("beaver_reports", "", "work_jira", str(work))
+    assert (f["title"], f["jira"], f["source"], f["folder"]) == ("beaver_reports", "", "work_repos", str(work))
 
 
 def test_create_when_the_card_exists_only_syncs(tmp_path):
@@ -398,7 +398,7 @@ def test_create_when_the_card_exists_only_syncs(tmp_path):
     card = notes.new_project(projects(tmp_path), "DEMO-42", "Mine")
     again, what = pn.create(projects(tmp_path), work, "Other title", "goal", NOW)
     assert (again, what) == (card, "exists")
-    assert fields_of(card)["title"] == "Mine" and fields_of(card)["source"] == "work_jira"
+    assert fields_of(card)["title"] == "Mine" and fields_of(card)["source"] == "work_repos"
 
 
 def test_create_restores_the_newest_archived_card_instead_of_making_a_second(tmp_path):
@@ -422,15 +422,15 @@ def test_create_refuses_to_restore_when_the_name_is_taken_by_a_plain_folder(tmp_
     assert notes.find_archived(projects(tmp_path), "DEMO-42")      # still safe in the Archive
 
 
-# ---------- archive check: folders that left work_jira ----------
+# ---------- archive check: folders that left work_repos ----------
 
-def test_archive_gone_archives_only_work_jira_cards_whose_folder_left(tmp_path):
-    wj = tmp_path / "work_jira"
+def test_archive_gone_archives_only_work_repos_cards_whose_folder_left(tmp_path):
+    wj = tmp_path / "work_repos"
     stay = work_project(tmp_path, "DEMO-1")
     gone = work_project(tmp_path, "DEMO-2")
     pn.create(projects(tmp_path), stay, "", "", NOW)
     pn.create(projects(tmp_path), gone, "", "", NOW)
-    notes.new_project(projects(tmp_path), "my_idea")         # personal: no source: work_jira
+    notes.new_project(projects(tmp_path), "my_idea")         # personal: no source: work_repos
     os.rename(gone, tmp_path / "prod_DEMO-2")                 # moved to prod
     assert pn.archive_gone(projects(tmp_path), wj, NOW) == ["DEMO-2"]
     assert {p["id"] for p in notes.list_projects(projects(tmp_path))} == {"DEMO-1", "my_idea"}
@@ -440,11 +440,11 @@ def test_archive_gone_archives_only_work_jira_cards_whose_folder_left(tmp_path):
 
 
 @pytest.mark.parametrize("problem", ["missing", "empty", "not set"])
-def test_archive_gone_does_nothing_when_work_jira_is_missing_or_empty(tmp_path, problem):
+def test_archive_gone_does_nothing_when_work_repos_is_missing_or_empty(tmp_path, problem):
     work = work_project(tmp_path, "DEMO-1")
     pn.create(projects(tmp_path), work, "", "", NOW)
     os.rename(work, tmp_path / "elsewhere")
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     if problem == "missing":
         os.rename(wj, tmp_path / "renamed")
     elif problem == "empty":
@@ -456,7 +456,7 @@ def test_archive_gone_does_nothing_when_work_jira_is_missing_or_empty(tmp_path, 
 
 
 def test_archive_gone_leaves_a_card_you_restored_by_hand(tmp_path):
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     work_project(tmp_path, "DEMO-1")
     gone = work_project(tmp_path, "DEMO-2")
     pn.create(projects(tmp_path), gone, "", "", NOW)
@@ -468,7 +468,7 @@ def test_archive_gone_leaves_a_card_you_restored_by_hand(tmp_path):
 
 
 def test_archive_gone_again_after_a_hand_restore_once_the_folder_was_worked_on(tmp_path):
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     work_project(tmp_path, "DEMO-1")
     gone = work_project(tmp_path, "DEMO-2")
     pn.create(projects(tmp_path), gone, "", "", NOW)
@@ -483,7 +483,7 @@ def test_archive_gone_again_after_a_hand_restore_once_the_folder_was_worked_on(t
 
 
 def test_archive_gone_again_after_the_folder_came_back_and_left_again(tmp_path):
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     work_project(tmp_path, "DEMO-1")
     gone = work_project(tmp_path, "DEMO-2")
     pn.create(projects(tmp_path), gone, "", "", NOW)
@@ -500,28 +500,28 @@ def test_archive_gone_compares_names_ignoring_case(tmp_path):
     pn.create(projects(tmp_path), work, "", "", NOW)
     os.rename(work, work.parent / "tmp")
     os.rename(work.parent / "tmp", work.parent / "DEMO-1")    # same folder on Windows
-    assert pn.archive_gone(projects(tmp_path), tmp_path / "work_jira", NOW) == []
+    assert pn.archive_gone(projects(tmp_path), tmp_path / "work_repos", NOW) == []
 
 
-# ---------- import: a card for every work_jira folder ----------
+# ---------- import: a card for every work_repos folder ----------
 
 def test_import_missing_makes_a_bare_card_for_a_folder_without_tracking_log(tmp_path):
     work = work_project(tmp_path, "boss_rpa", log=None, files=["note.md", "plan.md"])
-    assert pn.import_missing(projects(tmp_path), tmp_path / "work_jira", NOW) == ["boss_rpa"]
+    assert pn.import_missing(projects(tmp_path), tmp_path / "work_repos", NOW) == ["boss_rpa"]
     f = fields_of(projects(tmp_path) / "boss_rpa")
-    assert (f["title"], f["status"], f["source"], f["folder"]) == ("boss_rpa", "active", "work_jira", str(work))
+    assert (f["title"], f["status"], f["source"], f["folder"]) == ("boss_rpa", "active", "work_repos", str(work))
 
 
 def test_import_missing_fills_the_card_from_tracking_log(tmp_path):
     work_project(tmp_path, "DEMO-42")
-    assert pn.import_missing(projects(tmp_path), tmp_path / "work_jira", NOW) == ["DEMO-42"]
+    assert pn.import_missing(projects(tmp_path), tmp_path / "work_repos", NOW) == ["DEMO-42"]
     card = projects(tmp_path) / "DEMO-42"
     assert fields_of(card)["next"].startswith("M3") and fields_of(card)["jira"] == "DEMO-42"
     assert history_of(card)[0]["text"] == "M1 ticked, 4 tests green."
 
 
 def test_import_missing_skips_cards_that_exist_and_non_project_folders(tmp_path):
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     pn.create(projects(tmp_path), work_project(tmp_path, "DEMO-1"), "Mine", "", NOW)
     (wj / "_templates").mkdir()
     (wj / ".claude").mkdir()
@@ -535,12 +535,12 @@ def test_import_missing_never_brings_back_a_card_you_archived_yourself(tmp_path)
     work = work_project(tmp_path, "DEMO-1")
     card, _ = pn.create(projects(tmp_path), work, "", "", NOW)
     notes.archive_project(projects(tmp_path), card, NOW)            # the card's Archive button
-    assert pn.import_missing(projects(tmp_path), tmp_path / "work_jira", NOW) == []
+    assert pn.import_missing(projects(tmp_path), tmp_path / "work_repos", NOW) == []
     assert notes.find_project(projects(tmp_path), "DEMO-1") is None
 
 
 def test_import_missing_restores_a_card_whose_folder_came_back_from_prod(tmp_path):
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     work_project(tmp_path, "DEMO-1")
     gone = work_project(tmp_path, "DEMO-2")
     pn.create(projects(tmp_path), gone, "Two", "", NOW)
@@ -555,9 +555,9 @@ def test_import_missing_restores_a_card_whose_folder_came_back_from_prod(tmp_pat
 
 def test_import_missing_with_bad_log_headings_still_makes_a_linked_card(tmp_path):
     work = work_project(tmp_path, "DEMO-1", log="# just notes, no headings\n")
-    assert pn.import_missing(projects(tmp_path), tmp_path / "work_jira", NOW) == ["DEMO-1"]
+    assert pn.import_missing(projects(tmp_path), tmp_path / "work_repos", NOW) == ["DEMO-1"]
     f = fields_of(projects(tmp_path) / "DEMO-1")
-    assert (f["source"], f["folder"]) == ("work_jira", str(work))
+    assert (f["source"], f["folder"]) == ("work_repos", str(work))
     assert pn.needs_sync(projects(tmp_path) / "DEMO-1", work)    # so the Stop hook still says what to fix
 
 
@@ -565,7 +565,7 @@ def test_import_missing_never_brings_back_a_card_you_archived_with_other_capital
     card = notes.new_project(projects(tmp_path), "DEMO-1")
     notes.archive_project(projects(tmp_path), card, NOW)
     work_project(tmp_path, "demo-1")                                # same folder on Windows
-    assert pn.import_missing(projects(tmp_path), tmp_path / "work_jira", NOW) == []
+    assert pn.import_missing(projects(tmp_path), tmp_path / "work_repos", NOW) == []
 
 
 def test_import_missing_skips_a_folder_when_linking_its_card_fails(tmp_path, monkeypatch):
@@ -575,11 +575,11 @@ def test_import_missing_skips_a_folder_when_linking_its_card_fails(tmp_path, mon
     def locked(card, folder):
         raise PermissionError("note.md is open in another program")
     monkeypatch.setattr(pn, "link_card", locked)
-    assert pn.import_missing(projects(tmp_path), tmp_path / "work_jira", NOW) == ["DEMO-2"]
+    assert pn.import_missing(projects(tmp_path), tmp_path / "work_repos", NOW) == ["DEMO-2"]
 
 
 def test_import_missing_skips_a_folder_whose_card_cannot_be_made(tmp_path):
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     work_project(tmp_path, "DEMO-1")
     work_project(tmp_path, "DEMO-2")
     (projects(tmp_path) / "DEMO-1").write_text("x", encoding="utf-8")   # a stray file has the name
@@ -587,17 +587,17 @@ def test_import_missing_skips_a_folder_whose_card_cannot_be_made(tmp_path):
 
 
 @pytest.mark.parametrize("problem", ["missing", "not set"])
-def test_import_missing_does_nothing_without_a_work_jira_folder(tmp_path, problem):
+def test_import_missing_does_nothing_without_a_work_repos_folder(tmp_path, problem):
     wj = "" if problem == "not set" else tmp_path / "nowhere"
     assert pn.import_missing(projects(tmp_path), wj, NOW) == []
 
 
 # ---------- command line (what Claude runs) ----------
 
-def settings_ini(tmp_path, work_jira=True):
+def settings_ini(tmp_path, work_repos=True):
     ini = tmp_path / "settings.ini"
     ini.write_text(f"projects_folder={projects(tmp_path)}\n"
-                   f"work_jira_folder={tmp_path / 'work_jira' if work_jira else ''}\n", encoding="utf-8")
+                   f"work_repos_folder={tmp_path / 'work_repos' if work_repos else ''}\n", encoding="utf-8")
     return ini
 
 
@@ -619,15 +619,15 @@ def test_command_create_then_sync(tmp_path, capsys):
 ])
 def test_command_errors_are_plain_english(tmp_path, capsys, args, says):
     work_project(tmp_path)
-    (tmp_path / "work_jira" / "_templates").mkdir()
-    (tmp_path / "work_jira" / "_archive").mkdir()
+    (tmp_path / "work_repos" / "_templates").mkdir()
+    (tmp_path / "work_repos" / "_archive").mkdir()
     assert pn.main(args, settings_ini(tmp_path), NOW) == 1
     assert says in capsys.readouterr().err
 
 
-def test_command_without_work_jira_folder_setting_says_what_to_add(tmp_path, capsys):
-    assert pn.main(["sync", "DEMO-42"], settings_ini(tmp_path, work_jira=False), NOW) == 1
-    assert "work_jira_folder=" in capsys.readouterr().err
+def test_command_without_work_repos_folder_setting_says_what_to_add(tmp_path, capsys):
+    assert pn.main(["sync", "DEMO-42"], settings_ini(tmp_path, work_repos=False), NOW) == 1
+    assert "work_repos_folder=" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("value", ["", "missing"])
@@ -635,7 +635,7 @@ def test_command_with_a_bad_projects_folder_says_what_to_fix(tmp_path, capsys, v
     work = work_project(tmp_path)
     ini = tmp_path / "settings.ini"
     ini.write_text(f"projects_folder={'' if value == '' else tmp_path / 'nope'}\n"
-                   f"work_jira_folder={tmp_path / 'work_jira'}\n", encoding="utf-8")
+                   f"work_repos_folder={tmp_path / 'work_repos'}\n", encoding="utf-8")
     monkeypatch.chdir(work)                                          # where Claude runs it
     assert pn.main(["create", "DEMO-42"], ini, NOW) == 1
     assert "projects_folder=" in capsys.readouterr().err
@@ -649,10 +649,10 @@ def test_is_project_folder(tmp_path):
     assert sorted(f.name for f in tmp_path.iterdir() if pn.is_project_folder(f)) == ["DEMO-1"]
 
 
-# ---------- slice 3: the app's + New project makes the work_jira folder ----------
+# ---------- slice 3: the app's + New project makes the work_repos folder ----------
 
 def test_start_work_folder_makes_folder_and_ticket_md(tmp_path):
-    wj = tmp_path / "work_jira"
+    wj = tmp_path / "work_repos"
     wj.mkdir()
     folder, made = pn.start_work_folder(wj, "ABC-123", "Line one\r\nLine two\n", " Mike ")
     assert (folder, made) == (wj / "ABC-123", True)
@@ -661,20 +661,20 @@ def test_start_work_folder_makes_folder_and_ticket_md(tmp_path):
 
 
 def test_start_work_folder_without_text_makes_an_empty_folder(tmp_path):
-    (tmp_path / "work_jira").mkdir()
-    folder, made = pn.start_work_folder(tmp_path / "work_jira", "beaver_reports", "", "")
+    (tmp_path / "work_repos").mkdir()
+    folder, made = pn.start_work_folder(tmp_path / "work_repos", "beaver_reports", "", "")
     assert made and list(folder.iterdir()) == []
 
 
 def test_start_work_folder_never_touches_an_existing_folder(tmp_path):
     work = work_project(tmp_path, log=LOG, files=["ticket.md"])
     before = sorted((p.name, p.read_text(encoding="utf-8")) for p in work.iterdir())
-    folder, made = pn.start_work_folder(tmp_path / "work_jira", "DEMO-42", "new text", "me")
+    folder, made = pn.start_work_folder(tmp_path / "work_repos", "DEMO-42", "new text", "me")
     assert (folder, made) == (work, False)
     assert sorted((p.name, p.read_text(encoding="utf-8")) for p in work.iterdir()) == before
 
 
-def test_start_work_folder_needs_the_work_jira_folder_to_exist(tmp_path):
+def test_start_work_folder_needs_the_work_repos_folder_to_exist(tmp_path):
     with pytest.raises(FileNotFoundError):
         pn.start_work_folder(tmp_path / "missing", "ABC-1", "", "")
 

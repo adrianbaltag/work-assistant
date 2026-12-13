@@ -1,7 +1,7 @@
-"""second_brain.py: one person's folder of lasting facts under work_jira (plugin 0.2.4, plan 2026-12-06).
+"""second_brain.py: one person's folder of lasting facts under work_repos (plugin 0.2.4, plan 2026-12-06).
 
-    <work_jira>/_2nd_brain/index.md      the list of every page, grouped by category
-    <work_jira>/_2nd_brain/servers/x.md  one page per thing, every fact dated
+    <work_repos>/_2nd_brain/index.md      the list of every page, grouped by category
+    <work_repos>/_2nd_brain/servers/x.md  one page per thing, every fact dated
 
 Folders are fake (tmp_path), all names and values are made up.
 """
@@ -15,7 +15,7 @@ import second_brain as sb
 
 GOOD_INDEX = """# Second brain: index
 
-Team words: see [GLOSSARY.md](../GLOSSARY.md), the word list for all of work_jira.
+Team words: see [GLOSSARY.md](../GLOSSARY.md), the word list for all of work_repos.
 
 ## servers
 Holds: where things run and where files live.
@@ -28,7 +28,7 @@ Holds: who knows or owns what, and how to reach them.
 
 def brain(tmp_path, index=GOOD_INDEX, pages=("servers/report-server.md",)):
     """A fake _2nd_brain with this index.md and these pages (one line of text each)."""
-    folder = tmp_path / "work_jira" / sb.BRAIN
+    folder = tmp_path / "work_repos" / sb.BRAIN
     folder.mkdir(parents=True)
     (folder / "servers").mkdir()
     (folder / "people").mkdir()
@@ -40,13 +40,13 @@ def brain(tmp_path, index=GOOD_INDEX, pages=("servers/report-server.md",)):
     return folder
 
 
-# ---------- make_starter: the hook makes the folder at the first session in work_jira ----------
+# ---------- make_starter: the hook makes the folder at the first session in work_repos ----------
 
 def test_make_starter_makes_the_folder_the_index_and_seven_categories(tmp_path):
-    work_jira = tmp_path / "work_jira"
-    work_jira.mkdir()
-    assert sb.make_starter(work_jira) is True
-    folder = work_jira / sb.BRAIN
+    work_repos = tmp_path / "work_repos"
+    work_repos.mkdir()
+    assert sb.make_starter(work_repos) is True
+    folder = work_repos / sb.BRAIN
     for name in sb.CATEGORIES:
         assert (folder / name).is_dir()
     index = (folder / sb.INDEX).read_text(encoding="utf-8")
@@ -57,10 +57,10 @@ def test_make_starter_makes_the_folder_the_index_and_seven_categories(tmp_path):
 
 
 def test_the_starter_brain_has_no_problems(tmp_path):
-    work_jira = tmp_path / "work_jira"
-    work_jira.mkdir()
-    sb.make_starter(work_jira)
-    assert sb.check_index(work_jira / sb.BRAIN) == []
+    work_repos = tmp_path / "work_repos"
+    work_repos.mkdir()
+    sb.make_starter(work_repos)
+    assert sb.check_index(work_repos / sb.BRAIN) == []
 
 
 def test_make_starter_leaves_an_existing_index_alone(tmp_path):
@@ -70,21 +70,21 @@ def test_make_starter_leaves_an_existing_index_alone(tmp_path):
     assert not (folder / "apis").exists()                     # a category the person left out stays out
 
 
-def test_make_starter_with_no_work_jira_folder_says_what_to_fix(tmp_path):
+def test_make_starter_with_no_work_repos_folder_says_what_to_fix(tmp_path):
     with pytest.raises(sb.BrainError) as err:
-        sb.make_starter(tmp_path / "work_jira")
-    assert "work_jira_folder=" in str(err.value) and "settings.ini" in str(err.value)
-    assert not (tmp_path / "work_jira").exists()
+        sb.make_starter(tmp_path / "work_repos")
+    assert "work_repos_folder=" in str(err.value) and "settings.ini" in str(err.value)
+    assert not (tmp_path / "work_repos").exists()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="chmod cannot lock a folder on Windows")
 def test_make_starter_in_a_locked_folder_says_what_to_fix(tmp_path):
-    folder = tmp_path / "work_jira" / sb.BRAIN
+    folder = tmp_path / "work_repos" / sb.BRAIN
     folder.mkdir(parents=True)
     folder.chmod(stat.S_IRUSR | stat.S_IXUSR)                 # read-only: index.md cannot be made
     try:
         with pytest.raises(sb.BrainError) as err:
-            sb.make_starter(tmp_path / "work_jira")
+            sb.make_starter(tmp_path / "work_repos")
     finally:
         folder.chmod(stat.S_IRWXU)
     assert "index.md" in str(err.value) and "close" in str(err.value)
@@ -284,10 +284,10 @@ def no_access(monkeypatch, method):
 
 
 def test_a_brain_folder_with_no_access_is_a_brain_error_not_a_crash(tmp_path, monkeypatch):
-    (tmp_path / "work_jira").mkdir()
+    (tmp_path / "work_repos").mkdir()
     no_access(monkeypatch, "is_file")
     with pytest.raises(sb.BrainError) as err:
-        sb.make_starter(tmp_path / "work_jira")
+        sb.make_starter(tmp_path / "work_repos")
     assert "_2nd_brain" in str(err.value)
 
 

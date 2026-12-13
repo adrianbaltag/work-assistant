@@ -1,9 +1,9 @@
 """Make a made-up ticket folder (and its dashboard card) for a ticket-flow live try, and remove it after.
 
-    .venv/bin/python tools/demo_ticket.py closed            # makes work_jira/DEMO-9001 (next free number)
+    .venv/bin/python tools/demo_ticket.py closed            # makes work_repos/DEMO-9001 (next free number)
     .venv/bin/python tools/demo_ticket.py --remove DEMO-9001
 
-States: the 8 the hooks know (work_jira_hooks.state_of_text). Folders come from settings.ini.
+States: the 8 the hooks know (work_repos_hooks.state_of_text). Folders come from settings.ini.
 Only names like DEMO-9001 can be removed, so a real ticket folder is never touched.
 Made-up content only: this repo is public.
 """
@@ -173,27 +173,27 @@ def tracking_log(name, state, today):
 
 # ---------- make and remove ----------
 
-def taken(work_jira, projects, name):
+def taken(work_repos, projects, name):
     """True when this name is a work folder, a card, or an archived card already."""
     archive = Path(projects) / notes.ARCHIVE_FOLDER
     archived = archive.is_dir() and any(notes.archived_name(p.name) == name for p in archive.iterdir())
-    return (Path(work_jira) / name).exists() or (Path(projects) / name).exists() or archived
+    return (Path(work_repos) / name).exists() or (Path(projects) / name).exists() or archived
 
 
-def next_name(work_jira, projects):
+def next_name(work_repos, projects):
     """The first free DEMO-<number>, from DEMO-9001 up."""
     number = FIRST_NUMBER
-    while taken(work_jira, projects, f"DEMO-{number}"):
+    while taken(work_repos, projects, f"DEMO-{number}"):
         number += 1
     return f"DEMO-{number}"
 
 
-def make(work_jira, projects, state, now):
+def make(work_repos, projects, state, now):
     """Make a made-up ticket folder in this state and its dashboard card. Returns (folder, card)."""
     if state not in STATES:
         raise DemoError(f"Unknown state {state!r}. Pick one of: {', '.join(STATES)}.")
-    name = next_name(work_jira, projects)
-    folder = Path(work_jira) / name
+    name = next_name(work_repos, projects)
+    folder = Path(work_repos) / name
     if folder.exists():
         raise DemoError(f"{folder} already exists: nothing was changed. Remove it first, or pick another name.")
     card = Path(projects) / name
@@ -223,13 +223,13 @@ def make(work_jira, projects, state, now):
     return folder, card
 
 
-def remove(work_jira, projects, name):
+def remove(work_repos, projects, name):
     """Delete a demo ticket: its work folder, its card, and any archived copy of the card. Returns what went."""
     if not NAME.fullmatch(name or ""):
         raise DemoError(f"Only a demo ticket can be removed: a name like DEMO-9001, not {name!r}. "
                         "Nothing was deleted.")
     archive = Path(projects) / notes.ARCHIVE_FOLDER
-    found = [Path(work_jira) / name, Path(projects) / name]
+    found = [Path(work_repos) / name, Path(projects) / name]
     if archive.is_dir():
         found += sorted(p for p in archive.iterdir() if notes.archived_name(p.name) == name)
     found = [p for p in found if p.exists()]
@@ -254,11 +254,11 @@ def remove(work_jira, projects, name):
 PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
 
 
-def try_command(folder, work_jira):
+def try_command(folder, work_repos):
     """How to talk to Claude in the new ticket. --add-dir lets it read the plugin's side files and the folder
     above (GLOSSARY.md, _2nd_brain); the -- keeps the message from being read as one more --add-dir folder."""
     return (f"Try it, from the ticket folder ({folder}):\n"
-            f'  claude -p --permission-mode acceptEdits --add-dir "{PLUGIN}" --add-dir "{work_jira}" -- "<your message>"\n'
+            f'  claude -p --permission-mode acceptEdits --add-dir "{PLUGIN}" --add-dir "{work_repos}" -- "<your message>"\n'
             "  Next turns: the same command with --continue after -p.")
 
 def main(argv=None, settings=notes.SETTINGS_FILE, now=None):
@@ -271,19 +271,19 @@ def main(argv=None, settings=notes.SETTINGS_FILE, now=None):
 
     folders = notes.load_settings(settings)
     projects = folders.get("projects_folder", "").strip()
-    work_jira = folders.get("work_jira_folder", "").strip()
-    if not projects or not work_jira or not Path(projects).is_dir() or not Path(work_jira).is_dir():
-        print(f"Set projects_folder= and work_jira_folder= in {settings} to folders that exist, then run "
+    work_repos = folders.get("work_repos_folder", "").strip()
+    if not projects or not work_repos or not Path(projects).is_dir() or not Path(work_repos).is_dir():
+        print(f"Set projects_folder= and work_repos_folder= in {settings} to folders that exist, then run "
               "this again.")
         return 1
     try:
         if args.remove is not None:
-            gone = remove(work_jira, projects, args.remove)
+            gone = remove(work_repos, projects, args.remove)
             print("\n".join(f"Deleted {p}" for p in gone) or f"Nothing named {args.remove} to remove.")
         else:
-            folder, card = make(work_jira, projects, args.state, now or datetime.now())
+            folder, card = make(work_repos, projects, args.state, now or datetime.now())
             print(f"Made {folder.name} ({args.state})\n  ticket folder: {folder}\n  dashboard card: {card}\n"
-                  f"{try_command(folder, work_jira)}\n"
+                  f"{try_command(folder, work_repos)}\n"
                   f"Remove it after: tools/demo_ticket.py --remove {folder.name}")
     except DemoError as err:
         print(err)

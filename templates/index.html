@@ -143,10 +143,10 @@
           <input id="np-title" autocomplete="off"></label>
         <label>Status
           <select id="np-status"><option>active</option><option>pending</option></select></label>
-        <label class="np-check"><input type="checkbox" id="np-work" {{ "checked" if work_jira else "disabled" }}>
+        <label class="np-check"><input type="checkbox" id="np-work" {{ "checked" if work_repos else "disabled" }}>
           <span>Work project
-          <span class="hint">{% if work_jira %}Also makes work_jira\&lt;ID&gt;\ so Claude sets it up and keeps this card in sync. Untick for personal projects.{% else %}Greyed: {{ work_jira_problem }}{% endif %}</span></span></label>
-        <div class="np-work-fields" id="np-work-fields"{% if not work_jira %} hidden{% endif %}>
+          <span class="hint">{% if work_repos %}Also makes work_repos\&lt;ID&gt;\ so Claude sets it up and keeps this card in sync. Untick for personal projects.{% else %}Greyed: {{ work_repos_problem }}{% endif %}</span></span></label>
+        <div class="np-work-fields" id="np-work-fields"{% if not work_repos %} hidden{% endif %}>
           <label>Created by <span class="hint">Optional. Who opened the ticket.</span>
             <input id="np-by" autocomplete="off"></label>
           <label>Ticket description <span class="hint">Optional. Paste it from Jira: Claude reads it from ticket.md.</span>

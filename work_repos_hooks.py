@@ -1,14 +1,14 @@
-"""Claude Code hooks that keep the dashboard in step with work_jira. Pure Python, no Flask, no tokens.
+"""Claude Code hooks that keep the dashboard in step with work_repos. Pure Python, no Flask, no tokens.
 
 The four words, plus the gate:
-    python work_jira_hooks.py stop            after every Claude reply
-    python work_jira_hooks.py session-start   when a Claude Code session starts
-    python work_jira_hooks.py prompt          when you send a prompt (UserPromptSubmit)
-    python work_jira_hooks.py after-edit      after Claude edits or writes a file (PostToolUse)
-    python work_jira_hooks.py gate            before Claude edits or writes a file (PreToolUse)
+    python work_repos_hooks.py stop            after every Claude reply
+    python work_repos_hooks.py session-start   when a Claude Code session starts
+    python work_repos_hooks.py prompt          when you send a prompt (UserPromptSubmit)
+    python work_repos_hooks.py after-edit      after Claude edits or writes a file (PostToolUse)
+    python work_repos_hooks.py gate            before Claude edits or writes a file (PreToolUse)
 The ticket-flow plugin runs them for you: its door (ticket-flow/scripts/door.py) imports this file and calls main().
 
-The second brain (second_brain.py, plugin 0.2.4): one person's folder of lasting facts, <work_jira>/_2nd_brain.
+The second brain (second_brain.py, plugin 0.2.4): one person's folder of lasting facts, <work_repos>/_2nd_brain.
 session-start makes it the first time and hands Claude its index; prompt reminds Claude to save a pasted fact;
 the gate stops a secret written into it; after-edit checks its index.md after each change in it.
 
@@ -213,18 +213,18 @@ NOT_LOGGED = """Not in tracking_log.md yet (the file has not changed since you g
 {messages}
 {more}Write each one under ## Last update now, like {lines}, then tell the user in one line. """ + ONLY_THEIR_WORDS
 
-# The second brain (second_brain.py). Said only in sessions inside work_jira.
+# The second brain (second_brain.py). Said only in sessions inside work_repos.
 BRAIN_INTRO = ("Second brain: {path} holds the user's lasting facts (servers, paths, people, libraries and more). "
                "Look things up there before you ask the user, and save a lasting fact the user gives right away: "
                "both with the ticket-flow:second-brain skill. Its index.md:\n\n{index}")
-BRAIN_MADE = "The hook made it just now (first session in work_jira): tell the user in one line."
+BRAIN_MADE = "The hook made it just now (first session in work_repos): tell the user in one line."
 BRAIN_PROBLEMS = ("Problems in its index.md: fix them with the ticket-flow:second-brain skill before the next save, "
                   "and tell the user in one line:\n{problems}")
 BRAIN_FIX = "The second brain's index.md needs fixing after this edit. Fix it now:\n{problems}"
 BRAIN_FAILED = "Second brain: {why} Tell the user in one line."
 BRAIN_PROBLEMS_SHOWN = 10        # more than this: "and N more", so a big import cannot fill the hook's text
 OLD_DOCS_FOLDER = "_docs"        # library notes from before 0.2.4 (plan-milestones wrote them there)
-OLD_DOCS = ("An old `{old}` folder is in work_jira (library notes from before the second brain). Offer the user to "
+OLD_DOCS = ("An old `{old}` folder is in work_repos (library notes from before the second brain). Offer the user to "
             "move its notes to `{libraries}` with the ticket-flow:second-brain skill, each one listed in index.md "
             "under `## libraries`. Move nothing before their yes.")
 SAVE_REMINDER = ("This prompt looks pasted. If it holds a lasting fact a future ticket could need (a server, a path, "
@@ -241,17 +241,17 @@ NOTEPAD_DAYS = 2        # notepads are deleted at a later session start (Session
 
 def stop(event, settings, now):
     """After every Claude reply. Returns (2, reminder) when Claude must keep going, else (0, "")."""
-    projects, work_jira = settings_paths(settings)
+    projects, work_repos = settings_paths(settings)
     cwd = event.get("cwd") or os.getcwd()
-    work = pn.work_project(work_jira, cwd)
+    work = pn.work_project(work_repos, cwd)
     if work is None:
-        if work_jira and pn.same_folder(Path(cwd).resolve(), Path(work_jira).resolve()):
-            sync_all(projects, work_jira, now)       # whole work_jira open (old way): sync quietly, never ask
+        if work_repos and pn.same_folder(Path(cwd).resolve(), Path(work_repos).resolve()):
+            sync_all(projects, work_repos, now)       # whole work_repos open (old way): sync quietly, never ask
         return 0, ""
     if not (work / pn.TRACKING_LOG).is_file():
         return 0, ""                                 # still being set up: SessionStart already said what to do
     said = [m for m in (card_check(projects, work, now), milestone_check(work, event, now),
-                        unwritten_check(work, event, now), summary_check(work_jira, work, event, now)) if m]
+                        unwritten_check(work, event, now), summary_check(work_repos, work, event, now)) if m]
     if said and not event.get("stop_hook_active"):   # never block twice in a row (no loops)
         return 2, "\n\n".join(said)
     return 0, ""
@@ -315,7 +315,7 @@ def milestone_check(work, event, now):
 DRAFT_HOUR = 3600                                    # a summary draft older than this was left behind
 
 
-def summary_check(work_jira, work, event, now):
+def summary_check(work_repos, work, event, now):
     """A closed ticket without its page in <brain>/completed_projects: the reminder, or "".
 
     Old tickets closed before 0.2.6 too. Asked once per session (the notepad remembers), so a later reply in a
@@ -328,7 +328,7 @@ def summary_check(work_jira, work, event, now):
     page = f"{SUMMARIES}/{work.name}.md"
     if data is None or data["summary_asked"] or event.get("stop_hook_active"):
         return ""                                    # no notepad = no check, never a wrong block
-    brain = Path(work_jira) / sb.BRAIN
+    brain = Path(work_repos) / sb.BRAIN
     if not is_closed(pn.requirements_text(work)) or not (brain / sb.INDEX).is_file() or (brain / page).is_file():
         return ""                                    # no brain: session start already said why, nowhere to save
     if draft_is_new(brain / ".drafts" / f"{work.name}.md", now):
@@ -337,7 +337,7 @@ def summary_check(work_jira, work, event, now):
     try:
         write_notepad(file, data)
     except OSError as err:                           # not remembered = it would block every reply: skip it
-        print(f"work_jira hook: project summary reminder skipped, couldn't write {file.name} ({err}).",
+        print(f"work_repos hook: project summary reminder skipped, couldn't write {file.name} ({err}).",
               file=sys.stderr)
         return ""
     return SUMMARY_MISSING.format(page=page)
@@ -356,28 +356,28 @@ def names(text, milestone):
     return bool(re.match(rf"[\s*-]*{milestone}\b", text, re.I))
 
 
-def sync_all(projects, work_jira, now):
-    """Sync every card whose work_jira folder changed since its last sync. Problems are skipped silently."""
-    pn.sync_all(projects, work_jira, now)
+def sync_all(projects, work_repos, now):
+    """Sync every card whose work_repos folder changed since its last sync. Problems are skipped silently."""
+    pn.sync_all(projects, work_repos, now)
 
 
 def session_start(event, settings, now):
     """When a session starts. Returns (context for Claude, note for the user); "" = nothing to say."""
-    projects, work_jira = settings_paths(settings)
-    gone = pn.archive_gone(projects, work_jira, now)
-    added = pn.import_missing(projects, work_jira, now)
-    sync_all(projects, work_jira, now)               # Stop does not run on Esc or a killed session: catch up here
+    projects, work_repos = settings_paths(settings)
+    gone = pn.archive_gone(projects, work_repos, now)
+    added = pn.import_missing(projects, work_repos, now)
+    sync_all(projects, work_repos, now)               # Stop does not run on Esc or a killed session: catch up here
     said = []
     if gone:
-        said.append(f"Dashboard: moved {', '.join(gone)} to the Completed tab (folder no longer in work_jira).")
+        said.append(f"Dashboard: moved {', '.join(gone)} to the Completed tab (folder no longer in work_repos).")
     if added:
         start = "Added" if said else "Dashboard: added"
-        said.append(f"{start} cards for {', '.join(added)} (folders in work_jira).")
+        said.append(f"{start} cards for {', '.join(added)} (folders in work_repos).")
     for_user = " ".join(said)
 
     cwd = event.get("cwd") or os.getcwd()
-    brain = brain_context(Path(work_jira)) if in_work_jira(work_jira, cwd) else ""
-    work = pn.work_project(work_jira, cwd)
+    brain = brain_context(Path(work_repos)) if in_work_repos(work_repos, cwd) else ""
+    work = pn.work_project(work_repos, cwd)
     if work is None:
         return brain, for_user
     start_notepad(work, event, now)
@@ -388,28 +388,28 @@ def session_start(event, settings, now):
     return "\n\n".join(part for part in said if part), for_user
 
 
-def in_work_jira(work_jira, cwd):
-    """True when cwd is the work_jira folder or any folder under it (a ticket, the brain, deeper)."""
-    if not str(work_jira).strip():
+def in_work_repos(work_repos, cwd):
+    """True when cwd is the work_repos folder or any folder under it (a ticket, the brain, deeper)."""
+    if not str(work_repos).strip():
         return False
-    root, here = Path(work_jira).resolve(), Path(cwd).resolve()
+    root, here = Path(work_repos).resolve(), Path(cwd).resolve()
     return any(pn.same_folder(folder, root) for folder in [here, *here.parents])
 
 
 # ---------- the second brain (second_brain.py) ----------
 
-def brain_context(work_jira):
-    """Session start inside work_jira: make the starter brain if it is missing, then its index and problems."""
-    folder = work_jira / sb.BRAIN
+def brain_context(work_repos):
+    """Session start inside work_repos: make the starter brain if it is missing, then its index and problems."""
+    folder = work_repos / sb.BRAIN
     try:
-        made = sb.make_starter(work_jira)
+        made = sb.make_starter(work_repos)
         said = [BRAIN_INTRO.format(path=quoted(folder), index=sb.index_for_claude(folder).rstrip())]
         if made:
             said.append(BRAIN_MADE)
         problems = sb.check_index(folder)
         if problems:
             said.append(BRAIN_PROBLEMS.format(problems=problem_list(problems)))
-        if (work_jira / OLD_DOCS_FOLDER).is_dir():
+        if (work_repos / OLD_DOCS_FOLDER).is_dir():
             said.append(OLD_DOCS.format(old=OLD_DOCS_FOLDER, libraries=f"{sb.BRAIN}/libraries/"))
     except sb.BrainError as err:
         return BRAIN_FAILED.format(why=err)
@@ -447,12 +447,12 @@ def brain_of(file_path):
     return None
 
 
-def in_brain(work_jira, file_path, pure=PurePath):
-    """The file's path inside <work_jira>/_2nd_brain, or None when it is not in there. Capitals don't count.
+def in_brain(work_repos, file_path, pure=PurePath):
+    """The file's path inside <work_repos>/_2nd_brain, or None when it is not in there. Capitals don't count.
 
     `pure` is the kind of path: the tests pass PureWindowsPath to try Windows paths on a Mac.
     """
-    root, file = pure(work_jira), pure(file_path)
+    root, file = pure(work_repos), pure(file_path)
     deep = len(root.parts)
     if not root.is_absolute() or len(file.parts) < deep + 2:
         return None
@@ -471,9 +471,9 @@ def new_text(tool_input):
     return "\n".join(part for part in parts if isinstance(part, str))
 
 
-def brain_gate(work_jira, path, tool_input):
+def brain_gate(work_repos, path, tool_input):
     """None = not a brain file (the ticket rules decide). "" = go ahead. Else the message that stops the write."""
-    inside = in_brain(work_jira, path)
+    inside = in_brain(work_repos, path)
     if inside is None:
         return None
     kind = sb.find_secret(new_text(tool_input))
@@ -483,7 +483,7 @@ def brain_gate(work_jira, path, tool_input):
 
 
 def brain_reminder(event):
-    """A paste-sized prompt in a session inside work_jira: remind Claude to save a lasting fact now."""
+    """A paste-sized prompt in a session inside work_repos: remind Claude to save a lasting fact now."""
     if not sb.is_paste(event.get("prompt") or "") or find_brain(event.get("cwd")) is None:
         return ""
     return SAVE_REMINDER
@@ -823,7 +823,7 @@ def log_lines(messages, now):
 
 def skipped(err):
     """A problem with the dashboard messages: one line on stderr (as the milestone hooks do), and the hook goes on."""
-    print(f"work_jira hook: dashboard messages skipped ({err}). Claude can carry on.", file=sys.stderr)
+    print(f"work_repos hook: dashboard messages skipped ({err}). Claude can carry on.", file=sys.stderr)
 
 
 # ---------- the gate: no code before the creator's yes and an approved plan ----------
@@ -831,7 +831,7 @@ def skipped(err):
 def gate(event, settings):
     """Before Claude writes a file (PreToolUse). Returns "" (go ahead) or the message that stops the write.
 
-    Only files inside a ticket folder under work_jira are judged, by the FILE's own path (not by where Claude is).
+    Only files inside a ticket folder under work_repos are judged, by the FILE's own path (not by where Claude is).
     Notes can always be written. The rest depends on where the ticket stands (ticket_state) and on the notepad.
     A file written by a shell command is not seen here: the stop message forbids it (STOP_IS_FINAL), and the
     review's git diff is the backstop.
@@ -840,18 +840,18 @@ def gate(event, settings):
     if not isinstance(tool_input, dict):
         return ""
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
-    work_jira = settings.get("work_jira_folder", "").strip()
-    if not path or not work_jira:
+    work_repos = settings.get("work_repos_folder", "").strip()
+    if not path or not work_repos:
         return ""
-    work_jira = Path(work_jira).resolve()
-    brain = brain_gate(work_jira, Path(path).resolve(), tool_input)
+    work_repos = Path(work_repos).resolve()
+    brain = brain_gate(work_repos, Path(path).resolve(), tool_input)
     if brain is not None:
         return brain
-    found = ticket_file(work_jira, Path(path).resolve())
+    found = ticket_file(work_repos, Path(path).resolve())
     if found is None or is_note(found[1]):
         return ""
     name, inside = found
-    work = work_jira / name
+    work = work_repos / name
     state = ticket_state(work)
     is_plan = inside.name.casefold() == PLAN
     if state in ("new", "old", "waiting"):
@@ -884,15 +884,15 @@ END_HEADING = re.compile(r"^ {0,3}##[ \t]+(closed|reopened)(?![ \t]*[a-z])", re.
 STATUS_LINE = re.compile(r"^[ \t>*-]*status\**[ \t]*:\**[ \t]*(waiting for|confirmed by)[ \t]+creator\b", re.I | re.M)
 
 
-def ticket_file(work_jira, file_path, pure=PurePath):
-    """(ticket folder name, the file's path inside it) for a file inside a ticket folder under work_jira, else None.
+def ticket_file(work_repos, file_path, pure=PurePath):
+    """(ticket folder name, the file's path inside it) for a file inside a ticket folder under work_repos, else None.
 
     Capitals don't count (Windows and Mac disks). _templates and hidden folders are not tickets.
     `pure` is the kind of path: the tests pass PureWindowsPath to try Windows paths on a Mac.
     """
-    root, file = pure(work_jira), pure(file_path)
+    root, file = pure(work_repos), pure(file_path)
     deep = len(root.parts)
-    if not root.is_absolute() or len(file.parts) < deep + 2:         # needs <work_jira>/<ticket>/<file>
+    if not root.is_absolute() or len(file.parts) < deep + 2:         # needs <work_repos>/<ticket>/<file>
         return None
     if [part.casefold() for part in file.parts[:deep]] != [part.casefold() for part in root.parts]:
         return None
@@ -1005,12 +1005,12 @@ def ticked_now(work, session_id):
 
 
 def settings_paths(settings):
-    """(projects_folder, work_jira_folder). A bad projects_folder= stops the hook (exit 1, message shown to you)."""
-    projects, work_jira = settings.get("projects_folder", "").strip(), settings.get("work_jira_folder", "").strip()
-    if work_jira and not (projects and Path(projects).is_dir()):
+    """(projects_folder, work_repos_folder). A bad projects_folder= stops the hook (exit 1, message shown to you)."""
+    projects, work_repos = settings.get("projects_folder", "").strip(), settings.get("work_repos_folder", "").strip()
+    if work_repos and not (projects and Path(projects).is_dir()):
         raise SystemExit("settings.ini projects_folder= is empty or not a folder. "
                          "Set it to your dashboard projects folder; until then the dashboard is not updated.")
-    return projects, work_jira
+    return projects, work_repos
 
 
 def quoted(path):
@@ -1059,14 +1059,14 @@ def main(argv, stdin=sys.stdin, settings_path=notes.SETTINGS_FILE, now=None, eve
             if out:
                 print(json.dumps(out))
             return 0
-        print("work_jira_hooks.py needs one word: stop, session-start, prompt, after-edit or gate",
+        print("work_repos_hooks.py needs one word: stop, session-start, prompt, after-edit or gate",
               file=sys.stderr)
         return 1
     except SystemExit as err:            # settings.ini missing
-        print(f"work_jira hook: {err}", file=sys.stderr)
+        print(f"work_repos hook: {err}", file=sys.stderr)
         return 1
     except Exception as err:             # never block Claude because of a bug or a locked file here
-        print(f"work_jira hook problem (Claude can carry on): {err}", file=sys.stderr)
+        print(f"work_repos hook problem (Claude can carry on): {err}", file=sys.stderr)
         return 1
 
 
@@ -1081,7 +1081,7 @@ def milestone_main(which, event, now):
             event_name = "PostToolUse"
             context = after_edit(event, now)
     except Exception as err:             # a locked or odd file: skip the milestone check, keep the reminder
-        print(f"work_jira milestone hook skipped a check ({err}). Claude can carry on. If this keeps coming back, "
+        print(f"work_repos milestone hook skipped a check ({err}). Claude can carry on. If this keeps coming back, "
               "close other Claude windows on this project, then delete the milestone-*.json files in its .claude "
               "folder.", file=sys.stderr)
         context = ONE_STEP if which == "prompt" else ""

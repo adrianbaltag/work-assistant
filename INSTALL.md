@@ -5,7 +5,7 @@ Each step shows **Windows** first, then **Mac**. Do only the one for your laptop
 
 The app runs only on your own laptop, at http://127.0.0.1:5050. Nothing is uploaded.
 
-For more detail (Slack, the work_jira hooks, fixing errors) see [README.md](README.md).
+For more detail (Slack, the work_repos hooks, fixing errors) see [README.md](README.md).
 
 ---
 
@@ -113,7 +113,10 @@ type only after the `=`. No spaces around `=`, no quotes.
 |---|---|---|
 | `projects_folder=` | The folder for your project notes. Windows: `C:\Users\YOUR-NAME\Desktop\projects`. Mac: `/Users/YOUR-NAME/Desktop/projects`. | Yes |
 | `jira_url=` | Open any Jira ticket and copy the address **before** `/browse/`. | For the **Open in Jira** button |
-| `work_jira_folder=` | Your `work_jira` folder. Windows: `C:\Users\YOUR-NAME\Desktop\work_jira`. Mac: `/Users/YOUR-NAME/Desktop/work_jira`. Leave it as it is if you don't have one. | For **Work project** folders |
+| `work_repos_folder=` | Your `work_repos` folder. Windows: `C:\Users\YOUR-NAME\Desktop\work_repos`. Mac: `/Users/YOUR-NAME/Desktop/work_repos`. Leave it as it is if you don't have one. | For **Work project** folders |
+
+Have an old `work_jira_folder=` line? It still works. To switch to the new name, see
+README.md, "Upgrading from work_jira".
 
 `YOUR-NAME` = your user name on the laptop. Not sure? Run `echo $HOME` in the window: it prints
 `C:\Users\<your name>` (Mac: `/Users/<your name>`).
@@ -163,12 +166,12 @@ echo $ANTHROPIC_BASE_URL
 - **It prints nothing:** you'll type it in each time you start the app (Part 2, step 2).
   Ask your team lead for the gateway address and your token.
 
-### Step 5 (optional): Slack and work_jira
+### Step 5 (optional): Slack and work_repos
 
 You can skip both. The app works without them.
 
 - **Slack button:** README.md, "Part 1, Step 5".
-- **Cards that follow your work_jira folders, and the ticket flow:** README.md, "Sync with work_jira",
+- **Cards that follow your work_repos folders, and the ticket flow:** README.md, "Sync with work_repos",
   then "Set it up (once)". It installs one Claude Code plugin, `ticket-flow`, from this folder.
   Without it, **+ New project** still makes the card and the folder, but the card never fills in
   with your progress.
@@ -284,24 +287,24 @@ was changed on your laptop. Don't delete anything. Ask for help.
 
 ## Part 4: A new work project, start to finish
 
-You need `work_jira_folder=` in `settings.ini` and the ticket-flow plugin installed (Part 1, Step 5).
+You need `work_repos_folder=` in `settings.ini` and the ticket-flow plugin installed (Part 1, Step 5).
 
 1. **Dashboard:** click **+ New project**. Tick **Work project**. Type the ID (for example `ABC-123`),
    a title, and paste the Jira description. The app makes the card and the folder
-   `work_jira\ABC-123\`, with a `ticket.md` inside.
-2. **Start Claude inside that folder.** Use the project folder itself, never all of `work_jira`:
+   `work_repos\ABC-123\`, with a `ticket.md` inside.
+2. **Start Claude inside that folder.** Use the project folder itself, never all of `work_repos`:
 
    Windows:
 
    ```powershell
-   cd $HOME\Desktop\work_jira\ABC-123
+   cd $HOME\Desktop\work_repos\ABC-123
    claude
    ```
 
    Mac:
 
    ```bash
-   cd ~/Desktop/work_jira/ABC-123
+   cd ~/Desktop/work_repos/ABC-123
    claude
    ```
 
@@ -320,7 +323,7 @@ You need `work_jira_folder=` in `settings.ini` and the ticket-flow plugin instal
 6. **After the last milestone:** Claude writes a short message for the creator. Their yes closes
    the ticket. A new wish later on is a new ticket: start again at step 1, with a new ID.
 7. **Finished?** Once the ticket is closed, its dashboard row shows a green **✓ Complete**: click it
-   to move the card to the Completed tab. Moving the folder out of `work_jira` also moves the card
+   to move the card to the Completed tab. Moving the folder out of `work_repos` also moves the card
    there, the next time Claude starts.
 
 ---

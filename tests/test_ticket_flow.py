@@ -13,7 +13,7 @@ import pytest
 
 import notes
 import project_note as pn
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from test_project_note import LOG, NOW, fields_of, projects, work_project
 
 PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
@@ -602,8 +602,8 @@ def test_the_number_of_repair_checks_is_written_down_as_soon_as_one_comes_back()
 
 
 def test_the_rule_block_for_the_work_folder_follows_the_skills():
-    """work_jira_rules.md is pasted into the work folder's CLAUDE.md: it must not say an older rule."""
-    rules = " ".join((PLUGIN.parent / "work_jira_rules.md").read_text(encoding="utf-8").split())
+    """work_repos_rules.md is pasted into the work folder's CLAUDE.md: it must not say an older rule."""
+    rules = " ".join((PLUGIN.parent / "work_repos_rules.md").read_text(encoding="utf-8").split())
 
     assert "listed in tracking_log.md" not in rules              # the review: only a "must fix" holds the tick
     assert 'every "must fix" is fixed, or is in review-notes.md with the user\'s reason' in rules
@@ -757,7 +757,7 @@ def test_after_two_repair_checks_the_engineer_is_asked_before_any_further_one():
 
 def test_the_rule_block_holds_the_tick_until_every_finding_has_an_answer():
     """Else a review that passed with notes is ticked before the engineer got to pick."""
-    rules = " ".join((PLUGIN.parent / "work_jira_rules.md").read_text(encoding="utf-8").split())
+    rules = " ".join((PLUGIN.parent / "work_repos_rules.md").read_text(encoding="utf-8").split())
 
     assert "answered every finding" in rules
     assert '"No answer yet"' in rules and '"Open"' in rules      # the same two lists Step 6 of build-milestone reads
@@ -1050,7 +1050,7 @@ def test_the_approval_of_an_old_plan_is_committed_by_name():
 
 # ---------- folder layout v2 (decided 2026-12-05) ----------
 
-RULE_BLOCK = PLUGIN.parent / "work_jira_rules.md"
+RULE_BLOCK = PLUGIN.parent / "work_repos_rules.md"
 NEW_IGNORES = ["meetings/", "drafts/", "data/", "old/"]
 FOLDERS = ["`script/`", "`queries/`", "`meetings/`", "`drafts/`", "`data/`"]
 
@@ -1224,7 +1224,7 @@ def rule_block_text():
 
 
 def test_the_rule_block_says_how_to_say_it_again():
-    """Once, in the rule block: every skill would need it, and the block is read in every work_jira session."""
+    """Once, in the rule block: every skill would need it, and the block is read in every work_repos session."""
     block = rule_block_text()
     assert "The user says they don't understand: say it a new way" in block
     assert "where we are in one line" in block and "one small example" in block and "the one thing you need" in block
@@ -1308,7 +1308,7 @@ def test_the_engineers_own_questions_come_in_one_message_with_a_suggested_answer
 KEEP_SHORT = "Keep it short: say each thing once, the reason in a few words."
 
 
-def test_one_word_list_for_all_of_work_jira_is_read_first_and_written_by_clear_ticket():
+def test_one_word_list_for_all_of_work_repos_is_read_first_and_written_by_clear_ticket():
     """Item 7 (Q2): GLOSSARY.md sits in the folder above the ticket. Both first skills read it; clear-ticket writes it
     (0.2.4: the second-brain skill too, see below)."""
     for name in ("clear-ticket", "plan-milestones"):
@@ -1362,11 +1362,11 @@ def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
 def test_the_shared_notes_and_the_word_list_are_no_card_and_no_ticket(tmp_path):
     """Q7: a folder called docs would show as a card. The brain (0.2.4, was _docs) and GLOSSARY.md are left alone
     by the dashboard and the gate's ticket rules."""
-    work_jira = tmp_path / "work_jira"
-    (work_jira / "_2nd_brain").mkdir(parents=True)
-    assert not pn.is_project_folder(work_jira / "_2nd_brain")
-    assert hooks.ticket_file(work_jira, work_jira / "_2nd_brain" / "libraries" / "requests.md") is None
-    assert hooks.ticket_file(work_jira, work_jira / "GLOSSARY.md") is None
+    work_repos = tmp_path / "work_repos"
+    (work_repos / "_2nd_brain").mkdir(parents=True)
+    assert not pn.is_project_folder(work_repos / "_2nd_brain")
+    assert hooks.ticket_file(work_repos, work_repos / "_2nd_brain" / "libraries" / "requests.md") is None
+    assert hooks.ticket_file(work_repos, work_repos / "GLOSSARY.md") is None
 
 
 def test_files_later_sessions_read_are_written_short():
@@ -1485,7 +1485,7 @@ def test_both_readmes_list_every_skill_folder_and_credit_the_catalog():
 
 
 # ---------- 0.2.4 (plan 2026-12-06): the second brain ----------
-# One person's folder of lasting facts: <work_jira>/_2nd_brain (second_brain.py). The hooks make it, hand Claude
+# One person's folder of lasting facts: <work_repos>/_2nd_brain (second_brain.py). The hooks make it, hand Claude
 # its index, remind Claude to save a pasted fact, keep secrets out and check the index after each edit.
 
 import io                                                               # noqa: E402
@@ -1493,7 +1493,7 @@ import json                                                             # noqa: 
 from pathlib import PureWindowsPath                                     # noqa: E402
 
 import second_brain as sb                                               # noqa: E402
-from test_work_jira_hooks import setup as hook_settings                  # noqa: E402
+from test_work_repos_hooks import setup as hook_settings                  # noqa: E402
 
 SECRET = "token: xoxp-1234567890-0987654321-abcdefABCDEF"
 PASTE = "From a colleague's chat message:\n> the config files moved\n> to folder Y\n> on the report server\n> since today"
@@ -1508,7 +1508,7 @@ def test_session_start_in_a_ticket_makes_the_brain_and_hands_claude_its_index(tm
     settings, _ = hook_settings(tmp_path)
     work = work_project(tmp_path)
     context = start_in(settings, work)
-    brain = tmp_path / "work_jira" / sb.BRAIN
+    brain = tmp_path / "work_repos" / sb.BRAIN
     assert (brain / sb.INDEX).is_file()
     assert "ticket-flow:second-brain" in context
     assert "## servers\nHolds: where things run and where files live." in context
@@ -1517,44 +1517,44 @@ def test_session_start_in_a_ticket_makes_the_brain_and_hands_claude_its_index(tm
 
 
 @pytest.mark.real_brain
-def test_session_start_in_the_work_jira_folder_itself_hands_over_the_index(tmp_path):
+def test_session_start_in_the_work_repos_folder_itself_hands_over_the_index(tmp_path):
     settings, _ = hook_settings(tmp_path)
-    context = start_in(settings, tmp_path / "work_jira")
+    context = start_in(settings, tmp_path / "work_repos")
     assert "ticket-flow:second-brain" in context and "## people" in context
 
 
 @pytest.mark.real_brain
 def test_session_start_inside_the_brain_folder_hands_over_the_index(tmp_path):
     settings, _ = hook_settings(tmp_path)
-    start_in(settings, tmp_path / "work_jira")
-    assert "## people" in start_in(settings, tmp_path / "work_jira" / sb.BRAIN / "servers")
+    start_in(settings, tmp_path / "work_repos")
+    assert "## people" in start_in(settings, tmp_path / "work_repos" / sb.BRAIN / "servers")
 
 
 @pytest.mark.real_brain
-def test_session_start_outside_work_jira_says_and_makes_nothing(tmp_path):
+def test_session_start_outside_work_repos_says_and_makes_nothing(tmp_path):
     settings, _ = hook_settings(tmp_path)
     (tmp_path / "elsewhere").mkdir()
     assert start_in(settings, tmp_path / "elsewhere") == ""
-    assert not (tmp_path / "work_jira" / sb.BRAIN).exists()
-    assert start_in({**settings, "work_jira_folder": ""}, tmp_path / "work_jira") == ""
+    assert not (tmp_path / "work_repos" / sb.BRAIN).exists()
+    assert start_in({**settings, "work_repos_folder": ""}, tmp_path / "work_repos") == ""
 
 
 @pytest.mark.real_brain
 def test_session_start_reports_index_problems(tmp_path):
     settings, _ = hook_settings(tmp_path)
-    start_in(settings, tmp_path / "work_jira")
-    (tmp_path / "work_jira" / sb.BRAIN / "people" / "team-lead.md").write_text("x", encoding="utf-8")
-    context = start_in(settings, tmp_path / "work_jira")
+    start_in(settings, tmp_path / "work_repos")
+    (tmp_path / "work_repos" / sb.BRAIN / "people" / "team-lead.md").write_text("x", encoding="utf-8")
+    context = start_in(settings, tmp_path / "work_repos")
     assert "people/team-lead.md has no line in index.md" in context
 
 
 @pytest.mark.real_brain
 def test_session_start_offers_to_move_an_old_docs_folder_and_moves_nothing(tmp_path):
     settings, _ = hook_settings(tmp_path)
-    old = tmp_path / "work_jira" / "_docs"
+    old = tmp_path / "work_repos" / "_docs"
     old.mkdir(parents=True)
     (old / "requests.md").write_text("# requests 2.32\n", encoding="utf-8")
-    context = start_in(settings, tmp_path / "work_jira")
+    context = start_in(settings, tmp_path / "work_repos")
     assert "_docs" in context and "libraries" in context and "Offer the user" in context
     assert (old / "requests.md").is_file()
 
@@ -1564,7 +1564,7 @@ def test_a_brain_that_cannot_be_made_is_one_plain_line_and_the_ticket_context_st
     settings, _ = hook_settings(tmp_path)
     work = work_project(tmp_path, log=None, files=["ticket.md"])
 
-    def locked(_work_jira):
+    def locked(_work_repos):
         raise sb.BrainError("Couldn't make _2nd_brain/index.md: it is locked. Close it in other programs.")
     monkeypatch.setattr(sb, "make_starter", locked)
     context = start_in(settings, work)
@@ -1590,7 +1590,7 @@ def brain_write(settings, path, tool="Write", **tool_input):
 
 def test_the_gate_stops_a_secret_written_into_the_brain(tmp_path):
     settings, _ = hook_settings(tmp_path)
-    page = tmp_path / "work_jira" / sb.BRAIN / "apis" / "reports-api.md"
+    page = tmp_path / "work_repos" / sb.BRAIN / "apis" / "reports-api.md"
     reason = brain_write(settings, page, content=f"# Reports API\n- 2026-12-06: {SECRET}\n")
     assert "Not written: apis/reports-api.md" in reason
     assert "a token" in reason and "save the steps, not the" in reason
@@ -1604,7 +1604,7 @@ def test_the_gate_stops_a_secret_written_into_the_brain(tmp_path):
 ])
 def test_the_gate_reads_the_new_text_of_every_edit_tool(tmp_path, tool, tool_input):
     settings, _ = hook_settings(tmp_path)
-    assert "a token" in brain_write(settings, tmp_path / "work_jira" / sb.BRAIN / "apis" / "x.md", tool, **tool_input)
+    assert "a token" in brain_write(settings, tmp_path / "work_repos" / sb.BRAIN / "apis" / "x.md", tool, **tool_input)
 
 
 def test_the_gate_lets_the_same_text_through_outside_the_brain_and_clean_text_inside(tmp_path):
@@ -1612,14 +1612,14 @@ def test_the_gate_lets_the_same_text_through_outside_the_brain_and_clean_text_in
     work = work_project(tmp_path)
     assert brain_write(settings, work / "notes.md", content=SECRET) == ""                 # a ticket note: not the brain's job
     assert brain_write(settings, tmp_path / "elsewhere.md", content=SECRET) == ""
-    page = tmp_path / "work_jira" / sb.BRAIN / "apis" / "reports-api.md"
+    page = tmp_path / "work_repos" / sb.BRAIN / "apis" / "reports-api.md"
     assert brain_write(settings, page, content="- 2026-12-06: the token is in SLACK_USER_TOKEN.\n") == ""
 
 
 def test_the_brain_is_found_by_the_files_own_path_on_windows_too():
-    root = r"C:\Users\demo\Desktop\work_jira"
-    assert hooks.in_brain(root, r"C:\Users\demo\Desktop\WORK_JIRA\_2nd_Brain\apis\x.md", PureWindowsPath)
-    assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\work_jira\DEMO-1\notes.md", PureWindowsPath)
+    root = r"C:\Users\demo\Desktop\work_repos"
+    assert hooks.in_brain(root, r"C:\Users\demo\Desktop\WORK_REPOS\_2nd_Brain\apis\x.md", PureWindowsPath)
+    assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\work_repos\DEMO-1\notes.md", PureWindowsPath)
     assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\_2nd_brain\x.md", PureWindowsPath)
 
 
@@ -1627,7 +1627,7 @@ def test_main_gate_answers_a_secret_with_a_deny(tmp_path, capsys):
     settings, _ = hook_settings(tmp_path)
     ini = tmp_path / "settings.ini"
     ini.write_text("".join(f"{k}={v}\n" for k, v in settings.items()), encoding="utf-8")
-    event = {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "work_jira" / sb.BRAIN / "x.md"),
+    event = {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / "work_repos" / sb.BRAIN / "x.md"),
                                                   "content": SECRET}}
     assert hooks.main(["gate"], io.StringIO(json.dumps(event)), ini, NOW) == 0
     answer = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
@@ -1641,14 +1641,14 @@ def edited(path):
 
 
 def test_after_an_edit_in_the_brain_a_missing_index_line_is_reported(tmp_path):
-    work_jira = tmp_path / "work_jira"
-    work_jira.mkdir()
-    sb.make_starter(work_jira)
-    page = work_jira / sb.BRAIN / "servers" / "report-server.md"
+    work_repos = tmp_path / "work_repos"
+    work_repos.mkdir()
+    sb.make_starter(work_repos)
+    page = work_repos / sb.BRAIN / "servers" / "report-server.md"
     page.write_text("# Report server\n", encoding="utf-8")
     said = edited(page)
     assert "servers/report-server.md has no line in index.md" in said and "fix" in said.casefold()
-    index = work_jira / sb.BRAIN / sb.INDEX
+    index = work_repos / sb.BRAIN / sb.INDEX
     index.write_text(index.read_text(encoding="utf-8").replace(
         "Holds: where things run and where files live.\n",
         "Holds: where things run and where files live.\n- [Report server](servers/report-server.md): what is on it.\n"),
@@ -1662,11 +1662,11 @@ def test_after_an_edit_elsewhere_the_brain_is_not_checked(tmp_path):
 
 
 def test_main_after_edit_hands_the_problems_to_claude(tmp_path, capsys):
-    work_jira = tmp_path / "work_jira"
-    work_jira.mkdir()
-    sb.make_starter(work_jira)
-    (work_jira / sb.BRAIN / "loose.md").write_text("x", encoding="utf-8")
-    event = {"tool_input": {"file_path": str(work_jira / sb.BRAIN / "loose.md")}}
+    work_repos = tmp_path / "work_repos"
+    work_repos.mkdir()
+    sb.make_starter(work_repos)
+    (work_repos / sb.BRAIN / "loose.md").write_text("x", encoding="utf-8")
+    event = {"tool_input": {"file_path": str(work_repos / sb.BRAIN / "loose.md")}}
     assert hooks.main(["after-edit"], io.StringIO(json.dumps(event)), now=NOW) == 0
     answer = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert answer["hookEventName"] == "PostToolUse" and "loose.md sits loose" in answer["additionalContext"]
@@ -1678,20 +1678,20 @@ def prompted(cwd, text):
     return hooks.prompt({"cwd": str(cwd), "prompt": text}, NOW)
 
 
-def test_a_paste_inside_work_jira_gets_the_save_reminder_and_a_short_prompt_does_not(tmp_path):
+def test_a_paste_inside_work_repos_gets_the_save_reminder_and_a_short_prompt_does_not(tmp_path):
     work = work_project(tmp_path)
-    sb.make_starter(tmp_path / "work_jira")
+    sb.make_starter(tmp_path / "work_repos")
     said = prompted(work, PASTE)
     assert hooks.SAVE_REMINDER in said and hooks.ONE_STEP in said
     assert "ticket-flow:second-brain" in hooks.SAVE_REMINDER and "Saved: " in hooks.SAVE_REMINDER
     assert hooks.SAVE_REMINDER not in prompted(work, "build M2")
-    assert hooks.SAVE_REMINDER in prompted(tmp_path / "work_jira", PASTE)
+    assert hooks.SAVE_REMINDER in prompted(tmp_path / "work_repos", PASTE)
 
 
-def test_a_paste_outside_work_jira_gets_no_save_reminder(tmp_path):
+def test_a_paste_outside_work_repos_gets_no_save_reminder(tmp_path):
     (tmp_path / "elsewhere").mkdir()
-    (tmp_path / "work_jira").mkdir()
-    sb.make_starter(tmp_path / "work_jira")
+    (tmp_path / "work_repos").mkdir()
+    sb.make_starter(tmp_path / "work_repos")
     assert hooks.SAVE_REMINDER not in prompted(tmp_path / "elsewhere", PASTE)
 
 
@@ -1739,7 +1739,7 @@ def test_library_notes_go_into_the_brain():
 
 
 def test_the_rule_block_sends_lasting_facts_to_the_brain_not_auto_memory():
-    block = one_line((PLUGIN.parent / "work_jira_rules.md").read_text(encoding="utf-8"))
+    block = one_line((PLUGIN.parent / "work_repos_rules.md").read_text(encoding="utf-8"))
     assert "ticket-flow:second-brain" in block and "auto memory" in block
 
 
@@ -1751,7 +1751,7 @@ def test_no_tracked_file_names_the_old_docs_folder_except_the_move_offer():
         if name.startswith("tests/") or not path.is_file() or path.suffix not in (".md", ".py", ".json", ".txt"):
             continue
         text = path.read_text(encoding="utf-8")
-        assert text.count("_docs") == (1 if name == "work_jira_hooks.py" else 0), name
+        assert text.count("_docs") == (1 if name == "work_repos_hooks.py" else 0), name
 
 
 # -- review round 1 (2026-12-06) --
@@ -1836,9 +1836,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_13():                              # 0.2.13: writing-for-agents + its guard
+def test_the_plugin_version_is_0_2_14():                              # 0.2.14: work_jira is now work_repos
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.13"
+    assert meta["version"] == "0.2.14"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -1939,7 +1939,7 @@ def test_the_draft_keeps_the_file_lines_below_the_story_and_only_the_story_is_sa
 
 
 def test_the_draft_goes_in_a_dot_folder_of_the_brain_and_is_deleted_after_the_save():
-    """Decided 2026-12-06 (A): one place both ways, always writable from work_jira, out of the index check."""
+    """Decided 2026-12-06 (A): one place both ways, always writable from work_repos, out of the index check."""
     text = one_line(skill_text("project-summary"))
     assert "scratchpad" not in text
     assert "`_2nd_brain/.drafts/<name>.md`" in one_line(between(skill_text("project-summary"), "3. **Write", "4. **"))

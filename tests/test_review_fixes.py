@@ -14,10 +14,10 @@ import app as app_module
 import claude_chat
 import notes
 import project_note as pn
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from app import create_app
 from test_project_note import history_of, projects, work_project
-from test_work_jira_hooks import NOW, REQS, SESSION, begin, setup, tick
+from test_work_repos_hooks import NOW, REQS, SESSION, begin, setup, tick
 
 NOTE = "---\ntitle: Demo\nstatus: active\n---\nbody text\n\n## History\n- 2026-10-01 · you · first\n"
 CP1252_NOTE = "---\ntitle: Café\n---\nbody\n".encode("cp1252")
@@ -118,7 +118,7 @@ def test_create_writes_the_goal_with_the_safe_save(tmp_path, monkeypatch):
             raise PermissionError(13, "in use")
         return real(src, dst)
     monkeypatch.setattr(notes.os, "replace", second_save_is_locked)
-    work = tmp_path / "work_jira" / "DEMO-43"
+    work = tmp_path / "work_repos" / "DEMO-43"
     work.mkdir(parents=True)
     with pytest.raises(PermissionError):         # save 1 = the new card, save 2 = its Goal
         pn.create(projects(tmp_path), work, "T", "a goal", NOW)
@@ -207,10 +207,10 @@ def test_newest_change_stops_at_the_depth_it_is_given(tmp_path):
 
 
 def test_a_work_cards_days_ago_looks_two_levels_into_its_work_folder(tmp_path):
-    work = tmp_path / "work_jira" / "DEMO-42"
+    work = tmp_path / "work_repos" / "DEMO-42"
     aged(work / "src" / "pkg" / "near.py", 5)
     aged(work / "src" / "pkg" / "deep" / "deep.py", 1)
-    card = {"id": "DEMO-42", "status": "active", "priority": "normal", "source": "work_jira",
+    card = {"id": "DEMO-42", "status": "active", "priority": "normal", "source": "work_repos",
             "folder": str(work), "updated": NOW.timestamp() - 9 * 86400}
     assert notes.dashboard([card], NOW)[0]["days_ago"] == 5
 
@@ -239,8 +239,8 @@ def test_the_settings_check_counts_projects_without_opening_their_notes(tmp_path
 
 def test_new_project_asks_the_same_ticket_rule_as_import(tmp_path, monkeypatch):
     (tmp_path / "projects").mkdir()
-    (tmp_path / "work_jira").mkdir()
-    client = client_for(tmp_path / "projects", work_jira_folder=str(tmp_path / "work_jira"))
+    (tmp_path / "work_repos").mkdir()
+    client = client_for(tmp_path / "projects", work_repos_folder=str(tmp_path / "work_repos"))
     assert client.post("/api/projects", json={"id": "abc-123", "work": True}).json["id"] == "ABC-123"
     monkeypatch.setattr(pn, "ticket_key", lambda name: "")         # the one rule now says "not a ticket"...
     assert client.post("/api/projects", json={"id": "abc-124", "work": True}).json["id"] == "abc-124"     # ...so no capitals
@@ -323,16 +323,16 @@ def test_a_card_that_cannot_catch_up_is_logged_once_not_every_30_seconds(tmp_pat
     work = work_project(tmp_path, log="no headings at all\n")
     notes.new_project(projects(tmp_path), "DEMO-42")
     with caplog.at_level(logging.WARNING):
-        assert pn.sync_all(projects(tmp_path), tmp_path / "work_jira", NOW) == []
-        assert pn.sync_all(projects(tmp_path), tmp_path / "work_jira", NOW) == []     # the next refresh
+        assert pn.sync_all(projects(tmp_path), tmp_path / "work_repos", NOW) == []
+        assert pn.sync_all(projects(tmp_path), tmp_path / "work_repos", NOW) == []     # the next refresh
     told = warnings_in(caplog)
     assert len(told) == 1 and "DEMO-42" in told[0] and "heading" in told[0]
     caplog.clear()
     with caplog.at_level(logging.WARNING):
         write_log(work, "2026-10-22 — fixed")
-        assert pn.sync_all(projects(tmp_path), tmp_path / "work_jira", NOW) == ["DEMO-42"]
+        assert pn.sync_all(projects(tmp_path), tmp_path / "work_repos", NOW) == ["DEMO-42"]
         (work / "tracking_log.md").write_text("broken again\n", encoding="utf-8")
-        pn.sync_all(projects(tmp_path), tmp_path / "work_jira", NOW)
+        pn.sync_all(projects(tmp_path), tmp_path / "work_repos", NOW)
     assert len(warnings_in(caplog)) == 1                             # it came back: said again, once
 
 
@@ -356,7 +356,7 @@ def test_a_line_of_only_bold_marks_under_last_update_is_ignored():
 def test_a_log_with_a_line_of_only_bold_marks_still_syncs(tmp_path):
     work_project(tmp_path, log=log_text("**\n2026-10-22 — M2 ticked"))
     card = notes.new_project(projects(tmp_path), "DEMO-42")
-    assert pn.sync_all(projects(tmp_path), tmp_path / "work_jira", NOW) == ["DEMO-42"]
+    assert pn.sync_all(projects(tmp_path), tmp_path / "work_repos", NOW) == ["DEMO-42"]
     assert claude_lines(card) == ["M2 ticked"]
 
 
@@ -373,7 +373,7 @@ def test_an_unexpected_error_in_one_card_does_not_stop_the_others_and_is_logged(
         return real(projects_folder, work_folder, now)
     monkeypatch.setattr(pn, "sync", sync)
     with caplog.at_level(logging.WARNING):
-        assert pn.sync_all(projects(tmp_path), tmp_path / "work_jira", NOW) == ["DEMO-42"]
+        assert pn.sync_all(projects(tmp_path), tmp_path / "work_repos", NOW) == ["DEMO-42"]
     told = warnings_in(caplog)
     assert len(told) == 1 and "DEMO-41" in told[0] and "TypeError" in told[0]
 
@@ -381,9 +381,9 @@ def test_an_unexpected_error_in_one_card_does_not_stop_the_others_and_is_logged(
 def test_a_card_that_could_not_be_archived_is_logged(tmp_path, caplog):
     cards = tmp_path / "projects"
     make_project(cards, "BAD-1", CP1252_NOTE)
-    (tmp_path / "work_jira" / "OTHER-1").mkdir(parents=True)
+    (tmp_path / "work_repos" / "OTHER-1").mkdir(parents=True)
     with caplog.at_level(logging.WARNING):
-        assert pn.archive_gone(cards, tmp_path / "work_jira", NOW) == []
-        assert pn.archive_gone(cards, tmp_path / "work_jira", NOW) == []      # the next session: not said twice
+        assert pn.archive_gone(cards, tmp_path / "work_repos", NOW) == []
+        assert pn.archive_gone(cards, tmp_path / "work_repos", NOW) == []      # the next session: not said twice
     told = warnings_in(caplog)
     assert len(told) == 1 and "BAD-1" in told[0] and "UTF-8" in told[0]

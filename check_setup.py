@@ -20,6 +20,7 @@ HERE = Path(__file__).parent
 OK, BAD, WARN, SKIP = "[ OK ]", "[FAIL]", "[WARN]", "[SKIP]"
 POINTER = "ticket-flow-home.txt"       # tells the ticket-flow hooks where this folder is (ticket-flow/scripts/run_hook.py reads it for the door)
 PING = "Reply with the word OK."
+OLD_HOOK_FILES = ("work_repos_hooks.py", "work_jira_hooks.py")   # hooks pasted by hand: the file had the old name before 0.2.14
 PING_TOKENS = 64            # Sonnet 5.5 always thinks a little first; any answer at all proves the login
 
 
@@ -109,7 +110,7 @@ def check_ticket_flow(claude, here=HERE):
         return lines + [(SKIP, "ticket-flow plugin: could not tell if it is installed (Claude Code's plugin list "
                                "can't be read). In Claude Code, type /plugin to see it.")]
     if not found:
-        return lines + [(SKIP, 'ticket-flow plugin: not installed (optional). README, "Sync with work_jira", '
+        return lines + [(SKIP, 'ticket-flow plugin: not installed (optional). README, "Sync with work_repos", '
                                "shows how.")]
     name, versions = sorted(found.items())[0]
     old = [v for v in versions if v != wanted]
@@ -120,18 +121,18 @@ def check_ticket_flow(claude, here=HERE):
         lines.append((OK, f"ticket-flow plugin: installed, version {wanted}"))
     events = pasted_hook_events(claude / "settings.json")
     if events:
-        lines.append((WARN, f"Old hooks: {claude / 'settings.json'} still runs work_jira_hooks.py itself (under "
+        lines.append((WARN, f"Old hooks: {claude / 'settings.json'} still runs work_jira_hooks.py or work_repos_hooks.py itself (under "
                             f"{', '.join(events)}). The ticket-flow plugin runs these now, so each one runs twice. "
                             'Open that file and delete those entries under "hooks". Keep the "permissions" part.'))
     return lines
 
 
 def pasted_hook_events(settings_file):
-    """The hook events in Claude Code's settings.json that run work_jira_hooks.py (pasted in before the plugin
+    """The hook events in Claude Code's settings.json that run work_repos_hooks.py (pasted in before the plugin
     existed). [] when there are none, or the file can't be read. The file is never changed."""
     try:
         hooks = json.loads(Path(settings_file).read_text(encoding="utf-8-sig"))["hooks"]
-        return [event for event, groups in hooks.items() if "work_jira_hooks.py" in json.dumps(groups)]
+        return [event for event, groups in hooks.items() if any(name in json.dumps(groups) for name in OLD_HOOK_FILES)]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
 

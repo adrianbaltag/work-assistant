@@ -3,7 +3,7 @@
 From a vague ticket to a clear, confirmed problem, then milestones built one per session.
 One plugin holds the skills, the code reviewer and the hooks, so there is one thing to install.
 
-It belongs to the Work Assistant app and needs its folder: the hook code (`work_jira_hooks.py`)
+It belongs to the Work Assistant app and needs its folder: the hook code (`work_repos_hooks.py`)
 and `settings.ini` live there, not in the plugin.
 
 | Part | What it does |
@@ -13,9 +13,9 @@ and `settings.ini` live there, not in the plugin.
 | `build-milestone` (skill) | Builds one milestone per session: test, code, proof, review, tick. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
-| `second-brain` (skill) | Your own folder of lasting facts, `work_jira\_2nd_brain\`: saves what you give right away, finds it later. |
+| `second-brain` (skill) | Your own folder of lasting facts, `work_repos\_2nd_brain\`: saves what you give right away, finds it later. |
 | `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
-| `bring-in-repo` (skill) | Moves a project folder from outside `work_jira` into it, whole. Nothing else. |
+| `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole. Nothing else. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
@@ -28,12 +28,12 @@ and `settings.ini` live there, not in the plugin.
    first version). "I don't know" is fine: every guess and unknown goes to the ticket's
    creator, as a real question where a wrong guess does harm or changes what is built, and the
    rest as one list "I will assume these unless you say no". No plan until the creator says a
-   clear yes. A word the answers settle goes in the team's word list, `work_jira\GLOSSARY.md`.
+   clear yes. A word the answers settle goes in the team's word list, `work_repos\GLOSSARY.md`.
 2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan. The
    dashboard card counts the milestone lines; a line with a `<placeholder>` outside a `code` quote is
    template text and not counted. A
    library new to the ticket: Claude asks before an agent reads its official docs (extra
-   tokens), and saves a short note in your second brain, `work_jira\_2nd_brain\libraries\`.
+   tokens), and saves a short note in your second brain, `work_repos\_2nd_brain\libraries\`.
 3. **build-milestone.** One milestone per session: test first, code, proof, an independent strict
    review, the tick. Then a new session (or `/clear`) for the next one. After the last one, the creator's yes
    closes the ticket. Claude then writes `drafts/flow-feedback.md`: 2 or 3 lines on what
@@ -41,7 +41,7 @@ and `settings.ini` live there, not in the plugin.
 
 ## The gate
 
-Inside a ticket folder (a folder under `work_jira_folder=` from `settings.ini`), a hook checks every
+Inside a ticket folder (a folder under `work_repos_folder=` from `settings.ini`), a hook checks every
 file Claude is about to write:
 
 | Where the ticket stands | Claude can write |
@@ -65,10 +65,10 @@ the app's README.md, "The gate: no code before the yes".
 
 ## The second brain
 
-One folder per person, `work_jira\_2nd_brain\`: `index.md` plus one folder per category (`apis`,
+One folder per person, `work_repos\_2nd_brain\`: `index.md` plus one folder per category (`apis`,
 `servers`, `paths`, `people`, `libraries`, `utils`, `completed_projects`; ask for more). One page per
 thing, every fact dated, an old fact marked as replaced, never deleted. A hook makes the folder at
-the first session in work_jira and gives Claude the index at every session start. A long paste
+the first session in work_repos and gives Claude the index at every session start. A long paste
 gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops a password or
 token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
 `index.md` and the folders match. A word the whole team uses goes in `GLOSSARY.md`, not here.
@@ -79,35 +79,35 @@ your yes. Notes move into pages; a code file stays where it is and gets a page t
 does and where it is. The old folder is never changed or deleted. At the end Claude lists the rules
 files, skills and permission lines that still name the old folder, and asks before changing any.
 
-## Bring in a project from outside work_jira
+## Bring in a project from outside work_repos
 
-Say "bring in `<folder path>`", with the whole path of the folder. It moves into `work_jira` as it
+Say "bring in `<folder path>`", with the whole path of the folder. It moves into `work_repos` as it
 is, in one move (`bring_in.py` in the app folder, started by `scripts/run_bring_in.py`): every file,
 committed or not. Claude says the new place and reads or changes nothing in the folder. It stops,
-with nothing moved, when a folder of that name is already in `work_jira` (capitals don't count),
+with nothing moved, when a folder of that name is already in `work_repos` (capitals don't count),
 when its card is on the dashboard's Completed tab (click Restore there first), when the folder is on
 another drive, when a file in it is open in another program, or when Claude was opened in that
 folder. Open Claude
 in the moved folder next: the hooks treat it like any other project folder.
 
-### The project already has a folder in work_jira
+### The project already has a folder in work_repos
 
-Example: the ticket folder `ABC-123` in `work_jira` holds only notes, and the code lives outside, in
+Example: the ticket folder `ABC-123` in `work_repos` holds only notes, and the code lives outside, in
 `old_repo`. "Bring in" would put the repo next to it: one project, two folders, two dashboard cards.
 So Claude asks first, and stops when you say yes. Join the two by hand instead.
 
 Before you start: close every editor and terminal that is in either folder, keep both folders on the
-same drive, and have no Claude session open in `work_jira` until step 2 is done. In PowerShell, from
-the folder that holds `work_jira`:
+same drive, and have no Claude session open in `work_repos` until step 2 is done. In PowerShell, from
+the folder that holds `work_repos`:
 
 ```powershell
-Move-Item work_jira\ABC-123 ABC-123_notes_backup
-Move-Item "C:\path\to\old_repo" work_jira\ABC-123
+Move-Item work_repos\ABC-123 ABC-123_notes_backup
+Move-Item "C:\path\to\old_repo" work_repos\ABC-123
 cd ABC-123_notes_backup
-Copy-Item requirements.md, tracking_log.md, ticket.md ..\work_jira\ABC-123
+Copy-Item requirements.md, tracking_log.md, ticket.md ..\work_repos\ABC-123
 ```
 
-1. The notes folder steps aside as a backup, outside `work_jira`.
+1. The notes folder steps aside as a backup, outside `work_repos`.
 2. The repo moves in under the ticket's name: its git is on top, and the card stays the same card.
 3. Copy the notes in, each by its name (`Copy-Item` overwrites without asking). Leave out a name
    both folders have, like `CLAUDE.md` or `.claude`: the repo's one stays, the other is safe in the backup.
@@ -130,7 +130,7 @@ check the draft first: `summary-checker` compares it with the code, `summary-rea
 questions from the summary alone. At most 2 fix rounds; what is left is shown to you. A closed
 ticket without its page gets a reminder from the Stop hook, once per session, also for tickets
 closed before 0.2.6. No reminder while the summary is being written (its draft in
-`_2nd_brain\.drafts\` changed in the last hour; an older draft was left behind, so it reminds again). For an old project with no ticket, open Claude in work_jira and say
+`_2nd_brain\.drafts\` changed in the last hour; an older draft was left behind, so it reminds again). For an old project with no ticket, open Claude in work_repos and say
 "summarise the old repo at `<path>`". A reopened ticket that closes again gets its page rewritten.
 A summary of the same name already there in any other case: Claude asks "same project?" (yes =
 rewrite it, no = a new name).
@@ -156,7 +156,7 @@ More, and the limits: the app's README.md, "Messages from the dashboard to Claud
 
 ## Install (Windows PowerShell)
 
-The full steps are in the app's README.md, "Sync with work_jira", "Set it up (once)". In short:
+The full steps are in the app's README.md, "Sync with work_repos", "Set it up (once)". In short:
 
 ```powershell
 cd $HOME\Desktop\work-assistant
@@ -185,12 +185,29 @@ claude plugin uninstall ticket-flow@work-assistant
 claude plugin marketplace remove work-assistant
 ```
 
+### Upgrading from work_jira (0.2.14)
+
+The work folder is now called `work_repos`. Old names still work:
+
+- Your old `work_jira_folder=` line in `settings.ini` still works.
+- Old dashboard cards (`source: work_jira`) still work.
+
+To use the new name:
+
+1. Close all Claude Code sessions and the app first.
+2. Rename the folder (optional). In PowerShell, from the folder that holds it:
+   `Rename-Item work_jira work_repos`
+3. In `settings.ini`, change the line to `work_repos_folder=`, then restart the app.
+4. Paste the new block from `work_repos_rules.md` into your work folder's `CLAUDE.md`.
+
+Full steps: the app's README.md, "Upgrading from work_jira".
+
 ## How the hooks run: one door
 
 Every hook runs one script, `scripts/door.py` (since 0.2.12). One Python start per event: the door
 reads what Claude Code sends once, then runs two halves in that same Python:
 
-1. **The ticket half:** `work_jira_hooks.py` in the app folder (the gate, the dashboard sync, the
+1. **The ticket half:** `work_repos_hooks.py` in the app folder (the gate, the dashboard sync, the
    milestone guard, the dashboard messages).
 2. **The project checks:** `scripts/gates/`. They do something only in a folder with
    `.claude/gates.json`. `"mode": "watch"` only logs, to `.claude/state/gates.log`.

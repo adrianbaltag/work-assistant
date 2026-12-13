@@ -32,12 +32,12 @@ def folder(tmp_path):
 
 @pytest.fixture
 def work(tmp_path):
-    """A projects folder with the ideas file, a work_jira folder, and a client over both."""
+    """A projects folder with the ideas file, a work_repos folder, and a client over both."""
     projects = tmp_path / "projects"
     projects.mkdir()
-    (tmp_path / "work_jira").mkdir()
+    (tmp_path / "work_repos").mkdir()
     (projects / ideas.IDEA_FILE).write_text(FILE, encoding="utf-8")
-    app = create_app(projects, work_jira_folder=str(tmp_path / "work_jira"), home=tmp_path)
+    app = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"), home=tmp_path)
     app.config.update(TESTING=True)
     return app.test_client(), projects
 

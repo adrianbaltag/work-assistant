@@ -35,7 +35,7 @@ const doneRow = (p, i) => `
 let completing = null;      // the project the pop-up asks about
 let prodFolder = null;      // where its ticket folder goes: the folder found by its tag, or null = ask (the box)
 
-// The folder's own name (the last part of its path), e.g. "ABC-1" from C:\Users\me\Desktop\work_jira\ABC-1.
+// The folder's own name (the last part of its path), e.g. "ABC-1" from C:\Users\me\Desktop\work_repos\ABC-1.
 const lastPart = path => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "";
 
 async function askComplete(id) {
@@ -71,7 +71,7 @@ async function askComplete(id) {
     prodFolder = where.folder;
     const folder = `<b>${esc(lastPart(p.folder) || p.id)}</b>`;
     $("cp-text").innerHTML = `${lead} The card moves to the Completed tab, and the folder ${folder} moves `
-      + `from work_jira to ${prodFolder ? `<b>${esc(prodFolder)}</b>` : "the folder below"}. `
+      + `from work_repos to ${prodFolder ? `<b>${esc(prodFolder)}</b>` : "the folder below"}. `
       + "Restore brings both back.";
     if (!prodFolder) showWhere(where.suggest);
   }

@@ -10,7 +10,7 @@ import os
 
 import notes
 import project_note as pn
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from test_project_note import LOG, NOW, PAUSED, fields_of, history_of, projects, work_project
 
 MINE = "Waiting for the lab key: Dana brings it Monday"
@@ -55,7 +55,7 @@ def test_sync_keeps_the_users_blocker(tmp_path):
 
     assert kept(card)
     assert fields_of(card)["status"] == "active" and fields_of(card)["blocked_by"] == ""
-    assert fields_of(card)["source"] == "work_jira" and fields_of(card)["next"].startswith("M3")
+    assert fields_of(card)["source"] == "work_repos" and fields_of(card)["next"].startswith("M3")
 
 
 def test_sync_of_a_pending_log_keeps_the_users_blocker_next_to_the_logs_own(tmp_path):
@@ -77,7 +77,7 @@ def test_sync_all_keeps_the_users_blocker(tmp_path):
     work_project(tmp_path)
     card = card_with_my_blocker(tmp_path)
 
-    assert pn.sync_all(tmp_path / "projects", tmp_path / "work_jira", NOW) == ["DEMO-42"]
+    assert pn.sync_all(tmp_path / "projects", tmp_path / "work_repos", NOW) == ["DEMO-42"]
 
     assert kept(card) and fields_of(card)["next"].startswith("M3")
 
@@ -88,7 +88,7 @@ def test_import_missing_leaves_a_card_with_the_users_blocker_alone(tmp_path):
     card = card_with_my_blocker(tmp_path)
     before = (card / "note.md").read_text(encoding="utf-8")
 
-    assert pn.import_missing(tmp_path / "projects", tmp_path / "work_jira", NOW) == ["DEMO-7"]
+    assert pn.import_missing(tmp_path / "projects", tmp_path / "work_repos", NOW) == ["DEMO-7"]
 
     assert (card / "note.md").read_text(encoding="utf-8") == before
 
@@ -109,7 +109,7 @@ def test_the_automatic_archive_keeps_the_users_blocker(tmp_path):
     pn.sync(tmp_path / "projects", gone, NOW)
     os.rename(gone, tmp_path / "prod")
 
-    assert pn.archive_gone(tmp_path / "projects", tmp_path / "work_jira", NOW) == ["DEMO-42"]
+    assert pn.archive_gone(tmp_path / "projects", tmp_path / "work_repos", NOW) == ["DEMO-42"]
 
     archived = notes.find_archived(tmp_path / "projects", "DEMO-42")
     assert kept(archived) and fields_of(archived)["status"] == "done"
@@ -117,13 +117,13 @@ def test_the_automatic_archive_keeps_the_users_blocker(tmp_path):
 
 
 def archived_by_the_hook(tmp_path):
-    """A card with the user's blocker whose folder left work_jira and came back: (the folder, the archived card)."""
+    """A card with the user's blocker whose folder left work_repos and came back: (the folder, the archived card)."""
     work_project(tmp_path, "DEMO-1")
     work = work_project(tmp_path)
     card_with_my_blocker(tmp_path)
     pn.sync(tmp_path / "projects", work, NOW)
     os.rename(work, tmp_path / "prod")
-    pn.archive_gone(tmp_path / "projects", tmp_path / "work_jira", NOW)
+    pn.archive_gone(tmp_path / "projects", tmp_path / "work_repos", NOW)
     os.rename(tmp_path / "prod", work)
     return work
 
@@ -140,14 +140,14 @@ def test_the_automatic_restore_keeps_the_users_blocker(tmp_path):
 def test_import_missing_brings_the_card_back_with_the_users_blocker(tmp_path):
     archived_by_the_hook(tmp_path)
 
-    assert "DEMO-42" in pn.import_missing(tmp_path / "projects", tmp_path / "work_jira", NOW)
+    assert "DEMO-42" in pn.import_missing(tmp_path / "projects", tmp_path / "work_repos", NOW)
 
     assert kept(tmp_path / "projects" / "DEMO-42")
 
 
 def test_the_stop_hook_brings_the_card_back_with_the_users_blocker(tmp_path):
     work = archived_by_the_hook(tmp_path)
-    settings = {"projects_folder": str(tmp_path / "projects"), "work_jira_folder": str(tmp_path / "work_jira")}
+    settings = {"projects_folder": str(tmp_path / "projects"), "work_repos_folder": str(tmp_path / "work_repos")}
 
     assert hooks.stop({"cwd": str(work), "stop_hook_active": False}, settings, NOW) == (0, "")
 
@@ -159,8 +159,8 @@ def test_a_whole_session_start_keeps_the_users_blocker(tmp_path):
     """archive check, import and sync of all cards in one go, as the SessionStart hook runs them."""
     work = work_project(tmp_path)
     card = card_with_my_blocker(tmp_path)
-    settings = {"projects_folder": str(tmp_path / "projects"), "work_jira_folder": str(tmp_path / "work_jira")}
+    settings = {"projects_folder": str(tmp_path / "projects"), "work_repos_folder": str(tmp_path / "work_repos")}
 
     hooks.session_start({"cwd": str(work), "source": "startup"}, settings, NOW)
 
-    assert kept(card) and fields_of(card)["source"] == "work_jira"
+    assert kept(card) and fields_of(card)["source"] == "work_repos"

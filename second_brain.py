@@ -1,6 +1,6 @@
-"""The second brain: one person's folder of lasting facts under work_jira. Pure Python, no Flask.
+"""The second brain: one person's folder of lasting facts under work_repos. Pure Python, no Flask.
 
-    <work_jira>/_2nd_brain/
+    <work_repos>/_2nd_brain/
         index.md                  every page, grouped by category (the hooks check it, the dashboard will read it)
         servers/report-server.md  one thing per page, every fact dated, old facts marked as replaced, never deleted
         apis/ paths/ people/ libraries/ utils/ completed_projects/
@@ -11,14 +11,14 @@ index.md is strict, so a program can read it:
 
     # Second brain: index
 
-    Team words: see [GLOSSARY.md](../GLOSSARY.md), the word list for all of work_jira.
+    Team words: see [GLOSSARY.md](../GLOSSARY.md), the word list for all of work_repos.
 
     ## servers
     Holds: where things run and where files live.
     - [Report server](servers/report-server.md): what is on it, folder by folder.
 
 Who writes what: the hooks make the starter folder (make_starter) and only read after that. Claude writes pages
-and index lines with the ticket-flow:second-brain skill. The gate (work_jira_hooks.py) stops a write that holds
+and index lines with the ticket-flow:second-brain skill. The gate (work_repos_hooks.py) stops a write that holds
 something shaped like a secret (find_secret).
 """
 import logging
@@ -30,7 +30,8 @@ log = logging.getLogger(__name__)
 BRAIN = "_2nd_brain"
 INDEX = "index.md"
 TITLE = "# Second brain: index"
-GLOSSARY_LINE = "Team words: see [GLOSSARY.md](../GLOSSARY.md), the word list for all of work_jira."
+GLOSSARY_LINE = "Team words: see [GLOSSARY.md](../GLOSSARY.md), the word list for all of work_repos."
+OLD_GLOSSARY_LINE = GLOSSARY_LINE.replace("work_repos", "work_jira")   # written before the rename: still fine
 # The 7 starter categories and what each one holds. More come when the person asks for one (the skill adds them).
 CATEGORIES = {
     "apis": "how to call each service: address, login steps, quirks (never the login itself).",
@@ -79,17 +80,17 @@ class BrainError(Exception):
     """A problem with the brain folder, as one plain sentence that says what to do."""
 
 
-def make_starter(work_jira):
-    """Make <work_jira>/_2nd_brain with index.md and the 7 category folders, when index.md is missing.
+def make_starter(work_repos):
+    """Make <work_repos>/_2nd_brain with index.md and the 7 category folders, when index.md is missing.
 
     Returns True when it was made now, False when index.md was already there (then nothing is touched:
     a category the person removed stays removed). BrainError when it cannot be made.
     """
-    work_jira = Path(work_jira)
-    if not work_jira.is_dir():
-        log.warning("Second brain not made: work_jira folder %s is missing", work_jira)
-        raise BrainError(f"The work_jira folder {work_jira} is not there: check work_jira_folder= in settings.ini.")
-    folder = work_jira / BRAIN
+    work_repos = Path(work_repos)
+    if not work_repos.is_dir():
+        log.warning("Second brain not made: work_repos folder %s is missing", work_repos)
+        raise BrainError(f"The work_repos folder {work_repos} is not there: check work_repos_folder= in settings.ini.")
+    folder = work_repos / BRAIN
     try:
         if (folder / INDEX).is_file():           # inside the try: a folder with no access raises here, not "False"
             return False
@@ -138,7 +139,7 @@ def read_index(folder):
             current = {"holds": "", "line": number, "pages": [], "odd": []}
             index["categories"][heading["name"]] = current
         elif current is None:
-            if line.strip() and line not in (TITLE, GLOSSARY_LINE):
+            if line.strip() and line not in (TITLE, GLOSSARY_LINE, OLD_GLOSSARY_LINE):
                 index["outside"].append((number, line))
         elif not line.strip():
             continue

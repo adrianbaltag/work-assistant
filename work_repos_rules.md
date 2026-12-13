@@ -1,11 +1,11 @@
-# Rule block for work_jira\CLAUDE.md
+# Rule block for work_repos\CLAUDE.md
 
-Put the block below in `work_jira\CLAUDE.md`, in place of the older "Milestones" block.
+Put the block below in `work_repos\CLAUDE.md`, in place of the older "Milestones" block.
 It has two parts: "Milestones" and "Dashboard messages". If you pasted an older copy
 (no "Dashboard messages" part, no "A stop by the gate is final" line, no "reopen" line,
 no `queries/` in the gate line, no "they don't understand" line, or no "second brain" line),
 paste this one over it.
-The ticket-flow hooks (README, "Sync with work_jira") check part of it.
+The ticket-flow hooks (README, "Sync with work_repos") check part of it.
 
 ```markdown
 ## Milestones (hooks check part of this)

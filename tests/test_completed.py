@@ -12,7 +12,7 @@ OPEN = "**Status:** CONFIRMED BY CREATOR (2026-11-01)\n\n## Milestones\n\n- [ ] 
 
 @pytest.fixture
 def folders(tmp_path):
-    projects, work = tmp_path / "home" / "projects", tmp_path / "home" / "work_jira"
+    projects, work = tmp_path / "home" / "projects", tmp_path / "home" / "work_repos"
     projects.mkdir(parents=True)
     work.mkdir()
     return projects, work
@@ -21,16 +21,16 @@ def folders(tmp_path):
 @pytest.fixture
 def client(folders):
     projects, work = folders
-    app = create_app(projects, work_jira_folder=str(work), home=projects.parent)
+    app = create_app(projects, work_repos_folder=str(work), home=projects.parent)
     app.config.update(TESTING=True)
     return app.test_client()
 
 
 def card(projects, name, title="", linked_to=None, history=""):
-    """A card (projects/<name>/note.md). linked_to = its work folder (source: work_jira)."""
+    """A card (projects/<name>/note.md). linked_to = its work folder (source: work_repos)."""
     folder = projects / name
     folder.mkdir()
-    link = f"source: work_jira\nfolder: {linked_to}\n" if linked_to else ""
+    link = f"source: work_repos\nfolder: {linked_to}\n" if linked_to else ""
     (folder / "note.md").write_text(f"---\ntitle: {title or name}\nstatus: active\npriority: normal\n"
                                     f"jira: {name}\n{link}---\n\n## History\n{history}", encoding="utf-8")
     return folder
@@ -466,7 +466,7 @@ def test_restore_of_a_suffixed_folder_puts_it_back_under_its_own_name(folders, c
     assert [f.name for f in prod(folders).iterdir() if not f.name.startswith(".")] == ["ABC-1"]
 
 
-def test_restore_never_overwrites_a_folder_already_in_work_jira(folders, client):
+def test_restore_never_overwrites_a_folder_already_in_work_repos(folders, client):
     projects, work = folders
     card(projects, "ABC-1", linked_to=ticket(work, "ABC-1", CLOSED))
     complete(client, folders, "ABC-1")
@@ -522,20 +522,20 @@ def test_restore_puts_the_folder_back_in_prod_scripts_when_the_card_cannot_move(
     assert (prod(folders) / "ABC-1").is_dir() and not (work / "ABC-1").exists()
 
 
-def test_restore_with_no_work_jira_setting_moves_nothing_and_says_what_to_fix(folders, client):
+def test_restore_with_no_work_repos_setting_moves_nothing_and_says_what_to_fix(folders, client):
     projects, work = folders
     card(projects, "ABC-1", linked_to=ticket(work, "ABC-1", CLOSED))
     complete(client, folders, "ABC-1")
-    no_work = create_app(projects, work_jira_folder="", home=projects.parent).test_client()
+    no_work = create_app(projects, work_repos_folder="", home=projects.parent).test_client()
 
     restored = no_work.post("/api/completed/ABC-1/restore")
 
     assert restored.status_code == 400
-    assert restored.json["error"] == app_module.NO_WORK_JIRA.format((prod(folders) / "ABC-1").resolve())
+    assert restored.json["error"] == app_module.NO_WORK_REPOS.format((prod(folders) / "ABC-1").resolve())
     assert (prod(folders) / "ABC-1").is_dir() and (projects / "_archive" / "ABC-1").is_dir()
 
 
-def test_complete_refuses_a_card_whose_folder_is_not_in_work_jira(folders, client):
+def test_complete_refuses_a_card_whose_folder_is_not_in_work_repos(folders, client):
     projects, work = folders
     elsewhere = projects.parent / "Documents" / "ABC-1"
     elsewhere.mkdir(parents=True)
@@ -545,7 +545,7 @@ def test_complete_refuses_a_card_whose_folder_is_not_in_work_jira(folders, clien
     response = complete(client, folders, "ABC-1")
 
     assert response.status_code == 400
-    assert response.json["error"] == app_module.NOT_IN_WORK_JIRA.format("ABC-1", elsewhere, work)
+    assert response.json["error"] == app_module.NOT_IN_WORK_REPOS.format("ABC-1", elsewhere, work)
     assert elsewhere.is_dir() and "ABC-1" in rows(client)
 
 
@@ -619,20 +619,20 @@ def test_when_the_folder_cannot_be_put_back_it_says_where_it_is_and_logs_it(fold
     assert any("put" in r.getMessage() and "back" in r.getMessage() for r in caplog.records)
 
 
-def test_the_not_in_work_jira_refusal_says_what_to_do(folders, client):
-    words = app_module.NOT_IN_WORK_JIRA.format("ABC-1", "x", "y")
-    assert "Move the folder into work_jira" in words and "click ✓ Complete again" in words
+def test_the_not_in_work_repos_refusal_says_what_to_do(folders, client):
+    words = app_module.NOT_IN_WORK_REPOS.format("ABC-1", "x", "y")
+    assert "Move the folder into work_repos" in words and "click ✓ Complete again" in words
 
 
-def test_restore_with_the_folder_gone_brings_the_card_back_even_with_a_clash_or_no_work_jira(folders, client):
+def test_restore_with_the_folder_gone_brings_the_card_back_even_with_a_clash_or_no_work_repos(folders, client):
     import shutil
     projects, work = folders
     for name in ("ABC-1", "ABC-2"):
         card(projects, name, linked_to=ticket(work, name, CLOSED))
         complete(client, folders, name)
         shutil.rmtree(prod(folders) / name)
-    (work / "ABC-1").mkdir()                                                # a new ABC-1 in work_jira
-    no_work = create_app(projects, work_jira_folder="", home=projects.parent).test_client()
+    (work / "ABC-1").mkdir()                                                # a new ABC-1 in work_repos
+    no_work = create_app(projects, work_repos_folder="", home=projects.parent).test_client()
 
     assert client.post("/api/completed/ABC-1/restore").json["warning"]
     assert no_work.post("/api/completed/ABC-2/restore").json["warning"]
@@ -666,9 +666,9 @@ def test_a_folder_name_with_two_spaces_goes_out_and_comes_back(folders, client):
     assert (work / "ABC-1  hotfix" / "requirements.md").is_file()
 
 
-def test_other_drive_message_says_to_pick_a_folder_on_work_jiras_drive():
-    words = app_module.OTHER_DRIVE.format("ABC-1", r"D:\work_jira")
-    assert "same drive as D:\\work_jira" in words
+def test_other_drive_message_says_to_pick_a_folder_on_work_reposs_drive():
+    words = app_module.OTHER_DRIVE.format("ABC-1", r"D:\work_repos")
+    assert "same drive as D:\\work_repos" in words
 
 
 # ---------- review round 2 ----------
@@ -731,13 +731,13 @@ def test_restore_never_moves_a_folder_named_with_dot_dot(folders, client):
     assert not (work / "ABC-1").exists()
 
 
-def test_restore_after_work_jira_moved_points_the_card_at_the_new_place(folders, client):
+def test_restore_after_work_repos_moved_points_the_card_at_the_new_place(folders, client):
     projects, work = folders
     card(projects, "ABC-1", linked_to=ticket(work, "ABC-1", CLOSED))
     complete(client, folders, "ABC-1")
-    new_work = projects.parent / "Desktop" / "work_jira"
+    new_work = projects.parent / "Desktop" / "work_repos"
     new_work.mkdir(parents=True)
-    moved_app = create_app(projects, work_jira_folder=str(new_work), home=projects.parent).test_client()
+    moved_app = create_app(projects, work_repos_folder=str(new_work), home=projects.parent).test_client()
 
     assert moved_app.post("/api/completed/ABC-1/restore").status_code == 200
 

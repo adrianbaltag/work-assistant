@@ -1,6 +1,6 @@
 """This repo is public: no real project or ticket name from this laptop may sit in a file git tracks.
 
-The real names are the folder names in projects_folder (and its _archive) and work_jira_folder, read
+The real names are the folder names in projects_folder (and its _archive) and work_repos_folder, read
 from this laptop's settings.ini. A name counts as a whole word, in a file's text or in its path.
 Harmless names go in settings.ini as public_ok= (a gitignored file, so that list stays private too).
 No settings.ini, or no folder reachable: the real check is skipped, with the reason.
@@ -20,13 +20,13 @@ SHORTEST = 4                # shorter folder names ("old", "x") would match ordi
 
 
 def real_names(settings):
-    """The folder names under projects_folder, its _archive, and work_jira_folder.
+    """The folder names under projects_folder, its _archive, and work_repos_folder.
 
     Hidden, _ and made-up names are left out, and so are the names listed in public_ok= (any case).
     """
     folders = notes.load_settings(settings)
     names = set()
-    for key in ("projects_folder", "work_jira_folder"):
+    for key in ("projects_folder", "work_repos_folder"):
         top = folders.get(key, "").strip()
         for place in ([Path(top), Path(top) / notes.ARCHIVE_FOLDER] if top else []):
             if place.is_dir():
@@ -78,7 +78,7 @@ def test_real_names_are_the_folders_of_both_places_and_the_archive(tmp_path):
     (work / "XYZ-123").mkdir(parents=True)
     (projects / "notes.md").write_text("a file, not a folder", encoding="utf-8")
     settings = tmp_path / "settings.ini"
-    settings.write_text(f"projects_folder={projects}\nwork_jira_folder={work}\n", encoding="utf-8")
+    settings.write_text(f"projects_folder={projects}\nwork_repos_folder={work}\n", encoding="utf-8")
     assert real_names(settings) == {"acme-report", "old-thing", "XYZ-123"}
 
 

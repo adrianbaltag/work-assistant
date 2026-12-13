@@ -65,10 +65,10 @@ def test_a_folder_named_like_the_tag_does_not_count(home):
     assert prod_folder.find(home) is None
 
 
-def test_a_tagged_folder_inside_work_jira_or_projects_is_ignored(home):
-    tagged(home / "Desktop" / "work_jira" / "P")
+def test_a_tagged_folder_inside_work_repos_or_projects_is_ignored(home):
+    tagged(home / "Desktop" / "work_repos" / "P")
     target = tagged(home / "x" / "PROD")
-    assert prod_folder.find(home, forbidden=[home / "Desktop" / "work_jira"]) == target
+    assert prod_folder.find(home, forbidden=[home / "Desktop" / "work_repos"]) == target
 
 
 def test_a_folder_that_cannot_be_read_is_skipped(home, monkeypatch):
@@ -105,8 +105,8 @@ def test_box_refuses_outside_the_user_folder_and_the_user_folder_itself(home, tm
         assert folder is None and "user folder" in why
 
 
-def test_box_refuses_work_jira_and_the_projects_folder_and_inside_them(home):
-    work, projects = home / "Desktop" / "work_jira", home / "Desktop" / "projects"
+def test_box_refuses_work_repos_and_the_projects_folder_and_inside_them(home):
+    work, projects = home / "Desktop" / "work_repos", home / "Desktop" / "projects"
     for typed in (work, work / "PROD", projects / "PROD"):
         folder, why = prod_folder.check_choice(str(typed), home, forbidden=[work, projects])
         assert folder is None and "inside" in why
@@ -143,7 +143,7 @@ def test_make_hides_the_tag_on_windows(home):
 
 def test_move_out_keeps_the_name_or_adds_the_date_when_taken(home, tmp_path):
     prod = tagged(home / "Documents" / "PROD_SCRIPTS")
-    work = tmp_path / "work_jira"
+    work = tmp_path / "work_repos"
     (work / "ABC-1").mkdir(parents=True)
     (work / "ABC-1" / "x.py").write_text("x", encoding="utf-8")
 
@@ -205,9 +205,9 @@ def test_move_out_makes_double_spaces_in_the_name_single(home, tmp_path):
     assert moved == prod / "ABC-1 hotfix"
 
 
-def test_work_jira_on_another_drive_is_allowed_and_suggested(home, tmp_path):
-    drive = tmp_path / "D-drive"                               # stands in for D:\ (work_jira's drive)
-    work = drive / "work_jira"
+def test_work_repos_on_another_drive_is_allowed_and_suggested(home, tmp_path):
+    drive = tmp_path / "D-drive"                               # stands in for D:\ (work_repos's drive)
+    work = drive / "work_repos"
     work.mkdir(parents=True)
     folder, why = prod_folder.check_choice(str(drive / "PROD_SCRIPTS"), home, forbidden=[work], extra_roots=[drive])
     assert (folder, why) == ((drive / "PROD_SCRIPTS").resolve(), "")
@@ -218,9 +218,9 @@ def test_work_jira_on_another_drive_is_allowed_and_suggested(home, tmp_path):
     assert prod_folder.find(home, forbidden=[work], near=drive, extra_roots=[drive]) == target
 
 
-def test_work_drive_only_when_work_jira_is_on_another_drive():
+def test_work_drive_only_when_work_repos_is_on_another_drive():
     from pathlib import PureWindowsPath as W
-    assert prod_folder.work_drive(W(r"C:\Users\me"), r"D:\work_jira", W) == (W("D:\\"), W("D:\\"))
-    assert prod_folder.work_drive(W(r"C:\Users\me"), r"D:\jobs\work_jira", W) == (W("D:\\"), W(r"D:\jobs"))
-    assert prod_folder.work_drive(W(r"C:\Users\me"), r"c:\Users\me\Desktop\work_jira", W) == (None, None)
+    assert prod_folder.work_drive(W(r"C:\Users\me"), r"D:\work_repos", W) == (W("D:\\"), W("D:\\"))
+    assert prod_folder.work_drive(W(r"C:\Users\me"), r"D:\jobs\work_repos", W) == (W("D:\\"), W(r"D:\jobs"))
+    assert prod_folder.work_drive(W(r"C:\Users\me"), r"c:\Users\me\Desktop\work_repos", W) == (None, None)
     assert prod_folder.work_drive(W(r"C:\Users\me"), "", W) == (None, None)

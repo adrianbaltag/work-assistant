@@ -40,7 +40,7 @@ async function createProject(e) {
     closeNewProject();
     if (npIdea) loadIdeas();                                 // the idea has left the list
     openCard(data.id);
-    if (data.note) toast(data.note, 5);    // 5 s: longer message. e.g. the work_jira folder already existed, so it was left alone
+    if (data.note) toast(data.note, 5);    // 5 s: longer message. e.g. the work_repos folder already existed, so it was left alone
   } catch (err) {
     $("np-alert").innerHTML = `<span class="err">${esc(err.message)}</span>`;
   } finally {

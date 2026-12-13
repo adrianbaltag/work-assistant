@@ -29,7 +29,9 @@ COMPLETED = "Completed"      # History line when ✓ Complete moves a card to _a
 QUIET_DAYS = 7               # untouched this long = "gone quiet"
 IGNORED_FILES = {"desktop.ini", "thumbs.db"}     # the system makes these: they are no change of yours (lower case)
 WORK_FOLDER_DEPTH = 2        # a work card's days-ago also looks this many folder levels into its work folder
-WORK_SOURCE = "work_jira"    # source: work_jira = the card follows a Claude work folder (its folder: line)
+WORK_SOURCE = "work_repos"   # source: work_repos = the card follows a Claude work folder (its folder: line)
+WORK_SOURCES = (WORK_SOURCE, "work_jira")   # work_jira = the old name: cards made before the rename still count
+OLD_WORK_FOLDER_KEY = "work_jira_folder"    # the old settings.ini name of work_repos_folder=: still read
 SYNCED_FIELDS = ("status", "blocked_by", "working_on", "next")   # on such a card the sync fills these in: not yours to edit
 MY_BLOCKER = "my_blocker"    # card field: why YOU blocked the project (the card's Blocker button). Empty = not blocked.
                              # Its own line, so the sync (which rewrites status: and blocked_by:) never touches it.
@@ -68,7 +70,10 @@ def load_settings(path=SETTINGS_FILE):
         parser.read_string("[settings]\n" + text)
     except configparser.Error as err:
         raise SystemExit(unreadable_line(path, text, err)) from None
-    return dict(parser["settings"])
+    settings = dict(parser["settings"])
+    if "work_repos_folder" not in settings and OLD_WORK_FOLDER_KEY in settings:    # settings.ini from before the rename
+        settings["work_repos_folder"] = settings[OLD_WORK_FOLDER_KEY]
+    return settings
 
 
 def unreadable_line(path, text, err):
@@ -234,12 +239,12 @@ def list_projects(projects_folder):
 
 
 def linked_folder(fields):
-    """The Claude work folder this card follows (source: work_jira + folder:), as text. "" = it follows none.
+    """The Claude work folder this card follows (source: work_repos + folder:), as text. "" = it follows none.
 
     The folder may be away right now (VPN off): the card is still linked, the sync fills it again later.
     """
     work = str(fields.get("folder") or "").strip()
-    return work if fields.get("source") == WORK_SOURCE else ""
+    return work if fields.get("source") in WORK_SOURCES else ""
 
 
 def blockers(project):
@@ -262,7 +267,7 @@ def dashboard(projects, now):
     """Add days_ago, quiet, linked, blockers, blocked and shown_status to each project, sorted for the dashboard.
 
     Critical projects first, then the longest-untouched. Ideas never go quiet.
-    A card that follows a work folder (source: work_jira) counts that folder's files too.
+    A card that follows a work folder (source: work_repos) counts that folder's files too.
     days_ago is never negative (a clock ahead on a network drive).
     shown_status = what the page shows: "pending" while anyone blocks the project (see blockers),
     else the saved status. status itself stays what note.md says.
@@ -601,7 +606,7 @@ def restore_project(projects_folder, archived, now, name=None, said="Restored fr
     """Move an archived project back to the projects folder as active. Returns its (maybe suffixed) ID.
 
     name: the ID to restore it as (e.g. without the archive's time suffix). Default = its archived name.
-    said: the history line (the work_jira hooks use their own, so a hand Restore can be told apart).
+    said: the history line (the work_repos hooks use their own, so a hand Restore can be told apart).
     fields: other card fields to set at the same time ("" empties one).
     """
     target = free_name(projects_folder, name or Path(archived).name, now, folder=True)

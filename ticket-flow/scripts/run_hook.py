@@ -1,6 +1,6 @@
 """Finds the Work Assistant folder for the ticket-flow scripts (door.py, run_bring_in.py).
 
-The ticket hook code is not in this plugin. It is work_jira_hooks.py in the Work Assistant folder, next to
+The ticket hook code is not in this plugin. It is work_repos_hooks.py in the Work Assistant folder, next to
 settings.ini. door.py imports it from there, in its own Python: one Python start per hook event.
 
 Where the folder is:
@@ -13,7 +13,7 @@ Folder not found = door.py says so once at session start, and the ticket half do
 """
 from pathlib import Path
 
-HOOK_FILE = "work_jira_hooks.py"
+HOOK_FILE = "work_repos_hooks.py"
 POINTER = "ticket-flow-home.txt"
 NOT_FOUND = ("ticket-flow cannot find the Work Assistant folder. Run check_setup.py in that folder. "
              "Until then the ticket-flow hooks do nothing.")
@@ -26,7 +26,7 @@ def claude_folder(env):
 
 
 def find_home(plugin_root, claude):
-    """The Work Assistant folder (the one that holds work_jira_hooks.py), or None."""
+    """The Work Assistant folder (the one that holds work_repos_hooks.py), or None."""
     around = Path(plugin_root).parent
     if (around / HOOK_FILE).is_file():
         return around

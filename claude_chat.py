@@ -18,7 +18,7 @@ TEXT_CAP = 200_000          # default characters of text per question (~50k toke
                             # settings.ini text_limit= changes it
 IMAGE_BYTES = 5 * 1024 * 1024   # the API refuses bigger images
 IMAGE_COUNT = 20            # newest images only
-WORK_FILES = ("ticket.md", "requirements.md", "tracking_log.md")    # read from a work project's work_jira folder
+WORK_FILES = ("ticket.md", "requirements.md", "tracking_log.md")    # read from a work project's work_repos folder
 IMAGE_MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp"}
 MAX_TOKENS = 16000

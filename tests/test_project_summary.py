@@ -10,8 +10,8 @@ from datetime import timedelta
 import pytest
 
 import notes
-import work_jira_hooks as hooks
-from test_work_jira_hooks import NOW, REQS, begin, notepad, stop, ticket
+import work_repos_hooks as hooks
+from test_work_repos_hooks import NOW, REQS, begin, notepad, stop, ticket
 
 pytestmark = pytest.mark.real_brain      # session start makes the starter brain (conftest)
 

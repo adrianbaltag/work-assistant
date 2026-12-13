@@ -1,6 +1,6 @@
 """The gate: the hook that runs before Claude writes a file (PreToolUse) and stops code that comes too early.
 
-Rules (decided 2026-11-15), only inside ticket folders under work_jira:
+Rules (decided 2026-11-15), only inside ticket folders under work_repos:
     no creator's yes            -> notes only (any .md file, .gitignore, and .html charts directly in docs/diagrams/)
     yes, no approved plan       -> notes and PLAN.md
     approved plan, open milestone -> everything
@@ -16,8 +16,8 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import pytest
 
 import project_note as pn
-import work_jira_hooks as hooks
-from test_work_jira_hooks import NOW, SESSION, begin, setup, tick, write_ini
+import work_repos_hooks as hooks
+from test_work_repos_hooks import NOW, SESSION, begin, setup, tick, write_ini
 from test_project_note import LOG, work_project
 
 WAITING = """# DEMO-42 — requirements
@@ -57,7 +57,7 @@ YES_LINE = "\n**Status:** CONFIRMED BY CREATOR (2026-11-15)\n"
 
 
 def ticket(tmp_path, reqs):
-    """A ticket folder DEMO-42 under work_jira with this requirements.md (None = no such file)."""
+    """A ticket folder DEMO-42 under work_repos with this requirements.md (None = no such file)."""
     settings, _ = setup(tmp_path)
     work = work_project(tmp_path, log=LOG)
     if reqs is not None:
@@ -72,43 +72,43 @@ def write(settings, path, session=SESSION, tool="Write"):
 
 # ---------- which file belongs to which ticket (Windows and Mac paths) ----------
 
-WORK_JIRA = r"C:\Users\demo\Desktop\work_jira"
+WORK_REPOS = r"C:\Users\demo\Desktop\work_repos"
 
 
 def test_a_windows_path_inside_a_ticket_folder_is_found():
-    found = hooks.ticket_file(WORK_JIRA, r"C:\Users\demo\Desktop\work_jira\ABC-12\report.py", PureWindowsPath)
+    found = hooks.ticket_file(WORK_REPOS, r"C:\Users\demo\Desktop\work_repos\ABC-12\report.py", PureWindowsPath)
     assert found == ("ABC-12", PureWindowsPath("report.py"))
-    deeper = hooks.ticket_file(WORK_JIRA, r"C:\Users\demo\Desktop\work_jira\ABC-12\tests\test_report.py", PureWindowsPath)
+    deeper = hooks.ticket_file(WORK_REPOS, r"C:\Users\demo\Desktop\work_repos\ABC-12\tests\test_report.py", PureWindowsPath)
     assert deeper == ("ABC-12", PureWindowsPath(r"tests\test_report.py"))
 
 
 def test_on_windows_capitals_and_the_kind_of_slash_do_not_matter():
-    typed_in_settings = "c:/users/DEMO/desktop/Work_Jira"
-    found = hooks.ticket_file(typed_in_settings, r"C:\Users\demo\Desktop\work_jira\ABC-12\report.py", PureWindowsPath)
+    typed_in_settings = "c:/users/DEMO/desktop/Work_Repos"
+    found = hooks.ticket_file(typed_in_settings, r"C:\Users\demo\Desktop\work_repos\ABC-12\report.py", PureWindowsPath)
     assert found == ("ABC-12", PureWindowsPath("report.py"))
 
 
 @pytest.mark.parametrize("path", [
-    r"C:\Users\demo\Desktop\work_jira\CLAUDE.md",                 # in work_jira itself, in no ticket
-    r"C:\Users\demo\Desktop\work_jira_old\ABC-12\report.py",      # a folder whose name only starts the same
+    r"C:\Users\demo\Desktop\work_repos\CLAUDE.md",                 # in work_repos itself, in no ticket
+    r"C:\Users\demo\Desktop\work_repos_old\ABC-12\report.py",      # a folder whose name only starts the same
     r"C:\Users\demo\Desktop\other\report.py",
-    r"D:\Users\demo\Desktop\work_jira\ABC-12\report.py",          # another drive
-    r"C:\Users\demo\Desktop\work_jira\_templates\CLAUDE.md",      # _ and . folders are not tickets
-    r"C:\Users\demo\Desktop\work_jira\.claude\settings.json",
+    r"D:\Users\demo\Desktop\work_repos\ABC-12\report.py",          # another drive
+    r"C:\Users\demo\Desktop\work_repos\_templates\CLAUDE.md",      # _ and . folders are not tickets
+    r"C:\Users\demo\Desktop\work_repos\.claude\settings.json",
 ])
 def test_a_windows_path_outside_every_ticket_folder_is_not_gated(path):
-    assert hooks.ticket_file(WORK_JIRA, path, PureWindowsPath) is None
+    assert hooks.ticket_file(WORK_REPOS, path, PureWindowsPath) is None
 
 
 def test_a_mac_path_inside_a_ticket_folder_is_found():
-    found = hooks.ticket_file("/Users/demo/Desktop/work_jira", "/Users/demo/Desktop/work_jira/ABC-12/src/report.py",
+    found = hooks.ticket_file("/Users/demo/Desktop/work_repos", "/Users/demo/Desktop/work_repos/ABC-12/src/report.py",
                               PurePosixPath)
     assert found == ("ABC-12", PurePosixPath("src/report.py"))
-    assert hooks.ticket_file("/Users/demo/Desktop/work_jira", "/Users/demo/Desktop/notes/report.py", PurePosixPath) is None
+    assert hooks.ticket_file("/Users/demo/Desktop/work_repos", "/Users/demo/Desktop/notes/report.py", PurePosixPath) is None
 
 
-def test_a_work_jira_folder_that_is_not_a_full_path_gates_nothing():
-    assert hooks.ticket_file("work_jira", "work_jira/ABC-12/report.py", PurePosixPath) is None
+def test_a_work_repos_folder_that_is_not_a_full_path_gates_nothing():
+    assert hooks.ticket_file("work_repos", "work_repos/ABC-12/report.py", PurePosixPath) is None
 
 
 # ---------- what is a note ----------
@@ -314,8 +314,8 @@ def test_an_old_ticket_without_milestones_is_only_asked_about_the_creator(tmp_pa
 
 def test_a_file_in_a_ticket_folder_that_does_not_exist_yet_is_gated_too(tmp_path):
     settings, _ = setup(tmp_path)
-    assert "ticket-flow:clear-ticket" in write(settings, tmp_path / "work_jira" / "DEMO-99" / "report.py")
-    assert write(settings, tmp_path / "work_jira" / "DEMO-99" / "ticket.md") == ""
+    assert "ticket-flow:clear-ticket" in write(settings, tmp_path / "work_repos" / "DEMO-99" / "report.py")
+    assert write(settings, tmp_path / "work_repos" / "DEMO-99" / "ticket.md") == ""
 
 
 def test_the_gate_looks_at_where_the_file_is_not_at_where_claude_is(tmp_path):
@@ -323,7 +323,7 @@ def test_the_gate_looks_at_where_the_file_is_not_at_where_claude_is(tmp_path):
     event = {"session_id": SESSION, "cwd": str(tmp_path), "tool_name": "Edit",
              "tool_input": {"file_path": str(work / "report.py")}}
     assert "Not written" in hooks.gate(event, settings)
-    roundabout = tmp_path / "work_jira" / "DEMO-42" / "src" / ".." / "report.py"
+    roundabout = tmp_path / "work_repos" / "DEMO-42" / "src" / ".." / "report.py"
     assert "Not written" in write(settings, roundabout)
 
 
@@ -336,9 +336,9 @@ def test_a_notebook_is_gated_like_any_other_code_file(tmp_path):
 def test_files_outside_the_ticket_folders_are_never_stopped(tmp_path):
     settings, work = ticket(tmp_path, WAITING)
     assert write(settings, tmp_path / "elsewhere" / "report.py") == ""
-    assert write(settings, tmp_path / "work_jira" / "CLAUDE.md") == ""
-    assert write(settings, tmp_path / "work_jira" / "_templates" / "report.py") == ""
-    assert write({**settings, "work_jira_folder": ""}, work / "report.py") == ""      # sync with work_jira is off
+    assert write(settings, tmp_path / "work_repos" / "CLAUDE.md") == ""
+    assert write(settings, tmp_path / "work_repos" / "_templates" / "report.py") == ""
+    assert write({**settings, "work_repos_folder": ""}, work / "report.py") == ""      # sync with work_repos is off
     assert hooks.gate({"tool_name": "Write", "tool_input": {}}, settings) == ""       # no path: nothing to judge
     assert hooks.gate({}, settings) == ""
 
@@ -390,7 +390,7 @@ def test_missing_settings_or_bad_hook_input_never_stop_claude(tmp_path, capsys):
     _, work = ticket(tmp_path, WAITING)
     event = json.dumps({"tool_name": "Write", "tool_input": {"file_path": str(work / "report.py")}})
     assert hooks.main(["gate"], io.StringIO(event), tmp_path / "missing.ini", NOW) == 1
-    settings = {"projects_folder": str(tmp_path / "projects"), "work_jira_folder": str(tmp_path / "work_jira")}
+    settings = {"projects_folder": str(tmp_path / "projects"), "work_repos_folder": str(tmp_path / "work_repos")}
     assert hooks.main(["gate"], io.StringIO("not json"), write_ini(tmp_path, settings), NOW) == 0
     assert hooks.main(["gate"], io.StringIO('{"tool_input": "odd"}'), write_ini(tmp_path, settings), NOW) != 2
     assert denied(capsys.readouterr()) == ""                    # none of the three printed a "deny"
@@ -461,7 +461,7 @@ def flat(name):
     return " ".join((REPO / name).read_text(encoding="utf-8").split())
 
 
-@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md", "work_jira_rules.md"])
+@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md", "work_repos_rules.md"])
 def test_every_text_for_people_says_a_chart_in_docs_diagrams_is_a_note(name):
     text = flat(name)
     assert "docs/diagrams/" in text
@@ -470,18 +470,18 @@ def test_every_text_for_people_says_a_chart_in_docs_diagrams_is_a_note(name):
 
 
 def test_the_rule_block_commits_new_charts_at_the_tick():
-    text = flat("work_jira_rules.md")
+    text = flat("work_repos_rules.md")
     commit = text[text.index("if the folder has .git: `git add`"):text.index("Never push.")]
     assert "docs/diagrams/" in commit
 
 
-@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md", "work_jira_rules.md"])
+@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md", "work_repos_rules.md"])
 def test_every_text_for_people_says_a_query_in_queries_is_a_note(name):
     assert "`.sql`" in flat(name) and "directly in `queries/`" in flat(name)
 
 
 def test_the_rule_block_commits_new_queries_at_the_tick():
-    text = flat("work_jira_rules.md")
+    text = flat("work_repos_rules.md")
     commit = text[text.index("if the folder has .git: `git add`"):text.index("Never push.")]
     assert "queries/" in commit
 

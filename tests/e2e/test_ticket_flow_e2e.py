@@ -20,7 +20,7 @@ import dashboard_inbox
 REPO = Path(__file__).resolve().parent.parent.parent
 # The app files the hooks need, copied into the made-up Work Assistant folder. A module the hooks import that is
 # missing here breaks every test below with "no module" (retro 2026-12-06): the first test guards this list.
-HOOK_FILES = ("work_jira_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py", "second_brain.py")
+HOOK_FILES = ("work_repos_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py", "second_brain.py")
 WAITING = "# DEMO-42 — requirements\n\n**Status:** WAITING FOR CREATOR (since 2026-11-14)\n"
 
 EVENT_NAMES = {"gate": "PreToolUse", "after-edit": "PostToolUse", "prompt": "UserPromptSubmit", "stop": "Stop",
@@ -36,7 +36,7 @@ def repo_imports(file):
 
 def test_every_repo_module_the_hooks_import_is_copied():
     """Followed through every copied file: a module imported by project_note.py counts too."""
-    needed, todo = set(), ["work_jira_hooks.py"]
+    needed, todo = set(), ["work_repos_hooks.py"]
     while todo:
         file = todo.pop()
         if file not in needed:
@@ -53,12 +53,12 @@ def box(tmp_path):
     home.mkdir()
     for name in HOOK_FILES:
         shutil.copy(REPO / name, home / name)
-    ticket = tmp_path / "work_jira" / "DEMO-42"
+    ticket = tmp_path / "work_repos" / "DEMO-42"
     ticket.mkdir(parents=True)
     (ticket / "requirements.md").write_text(WAITING, encoding="utf-8")
     (tmp_path / "projects").mkdir()
     (home / "settings.ini").write_text(f"projects_folder={tmp_path / 'projects'}\n"
-                                       f"work_jira_folder={tmp_path / 'work_jira'}\n", encoding="utf-8")
+                                       f"work_repos_folder={tmp_path / 'work_repos'}\n", encoding="utf-8")
     claude = tmp_path / "claude"
     claude.mkdir()
     (claude / "ticket-flow-home.txt").write_text(str(home), encoding="utf-8")

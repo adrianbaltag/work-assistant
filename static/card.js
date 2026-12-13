@@ -99,7 +99,7 @@ function startChat() {
   const n = card.files.sessions.length, r = card.files.raw.length;
   const plural = (count, word) => `${count} ${word} file${count === 1 ? "" : "s"}`;
   const reads = ["its note", plural(n, "session"), plural(r, "raw")];
-  if (card.project.folder) {      // a work project: Claude also reads these from its work_jira folder
+  if (card.project.folder) {      // a work project: Claude also reads these from its work_repos folder
     reads.push("the ticket, requirements and tracking log in its work folder");
   }
   const said = reads.slice(0, -1).join(", ") + " and " + reads[reads.length - 1];
@@ -222,7 +222,7 @@ function drawOverview() {
       ${p.linked ? "" : select("status", "Status", ["active", "pending"])}
       ${select("priority", "Priority", ["critical", "high", "normal"], '<span class="hint">Only you set this. Claude never changes it.</span>')}${yours}
       ${input("jira", "Jira")}
-      ${input("folder", "Code folder", "wide", '<span class="hint">Info only, e.g. work_jira\\DEMO-1111</span>')}
+      ${input("folder", "Code folder", "wide", '<span class="hint">Info only, e.g. work_repos\\DEMO-1111</span>')}
     </div>
     <div class="row"><button class="btn sm" id="v-openfolder">Open notes folder</button><button class="btn sm" id="v-jira">Open in Jira</button></div>
     <div class="box"><h4>History</h4><div id="v-log"></div></div>

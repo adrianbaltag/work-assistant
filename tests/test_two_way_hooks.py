@@ -19,10 +19,10 @@ import pytest
 import dashboard_inbox as inbox
 import notes
 import project_note as pn
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from test_project_note import LOG, PAUSED, work_project
 from test_ticket_gate import ALL_TICKED, CLOSED, CONFIRMED, DRAFT, PLANNED, WAITING
-from test_work_jira_hooks import NOW, REQS, SESSION, begin, notepad, setup, stop, tick, ticket, write_ini
+from test_work_repos_hooks import NOW, REQS, SESSION, begin, notepad, setup, stop, tick, ticket, write_ini
 
 SENT = datetime(2026, 10, 22, 16, 5)            # the day before the hooks' clock (NOW)
 NOTE = "Dana wants the csv by Friday"
@@ -115,7 +115,7 @@ def test_a_folder_without_a_log_still_gets_the_message(tmp_path):
 def test_session_start_outside_the_ticket_folder_hands_nothing_over(tmp_path):
     settings, work = ticket(tmp_path)
     send(work)
-    assert begin(settings, tmp_path / "work_jira") == ("", "")
+    assert begin(settings, tmp_path / "work_repos") == ("", "")
     assert message(work)["seen"] == ""
 
 
@@ -784,12 +784,12 @@ REPO = Path(hooks.__file__).parent
 
 def rule_block():
     """The block people paste into the work folder's CLAUDE.md (the part between the ``` lines)."""
-    text = (REPO / "work_jira_rules.md").read_text(encoding="utf-8")
+    text = (REPO / "work_repos_rules.md").read_text(encoding="utf-8")
     return text[text.index("```markdown"):text.rindex("```")]
 
 
 def test_the_rule_block_for_the_work_folder_has_the_dashboard_message_rules():
-    """work_jira_rules.md is pasted into the work folder's CLAUDE.md: the same rules as the hook's message."""
+    """work_repos_rules.md is pasted into the work folder's CLAUDE.md: the same rules as the hook's message."""
     rules = " ".join(rule_block().split())
 
     assert "## Dashboard messages" in rules and "Note, a Blocker or an Unblock" in rules

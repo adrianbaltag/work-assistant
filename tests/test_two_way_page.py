@@ -46,13 +46,13 @@ def test_my_blocker_blocks_the_project_with_the_label_you():
 
 
 def test_a_pending_log_blocks_a_linked_project_with_the_label_log(tmp_path):
-    p = shown(source="work_jira", folder=str(tmp_path), status="pending", blocked_by="waiting for the lab key")
+    p = shown(source="work_repos", folder=str(tmp_path), status="pending", blocked_by="waiting for the lab key")
     assert p["blockers"] == [{"by": "log", "text": "waiting for the lab key"}]
     assert p["blocked"] is True and p["shown_status"] == "pending" and p["linked"] is True
 
 
 def test_both_blockers_show_both_labels_and_one_alone_still_blocks(tmp_path):
-    linked = {"source": "work_jira", "folder": str(tmp_path)}
+    linked = {"source": "work_repos", "folder": str(tmp_path)}
     both = shown(**linked, status="pending", blocked_by="lab key", my_blocker="waiting for Dana")
     assert [b["by"] for b in both["blockers"]] == ["you", "log"]
     only_you = shown(**linked, status="active", blocked_by="", my_blocker="waiting for Dana")
@@ -67,12 +67,12 @@ def test_a_card_with_no_claude_folder_has_no_log_blocker():
     """Its status and blocked_by are typed by hand on the card: shown as saved, with no label."""
     p = shown(status="pending", blocked_by="typed by hand")
     assert p["blockers"] == [] and p["shown_status"] == "pending" and p["linked"] is False
-    info_only = shown(folder="work_jira\\TEST-101")       # folder: alone is just information
+    info_only = shown(folder="work_repos\\TEST-101")       # folder: alone is just information
     assert info_only["linked"] is False
 
 
 def test_a_card_stays_linked_while_its_work_folder_is_away(tmp_path):
-    p = shown(source="work_jira", folder=str(tmp_path / "gone"), status="pending", blocked_by="lab key")
+    p = shown(source="work_repos", folder=str(tmp_path / "gone"), status="pending", blocked_by="lab key")
     assert p["linked"] is True and [b["by"] for b in p["blockers"]] == ["log"]
 
 
@@ -122,8 +122,8 @@ def projects(tmp_path):
 
 @pytest.fixture
 def work(tmp_path, projects):
-    """work_jira/TEST-101 with a tracking log, and its card TEST-101 that follows it (a linked card)."""
-    folder = tmp_path / "work_jira" / "TEST-101"
+    """work_repos/TEST-101 with a tracking log, and its card TEST-101 that follows it (a linked card)."""
+    folder = tmp_path / "work_repos" / "TEST-101"
     folder.mkdir(parents=True)
     (folder / pn.TRACKING_LOG).write_text(LOG.format(now="M2 — parse the file"), encoding="utf-8")
     pn.create(projects, folder, "", "", NOW)
@@ -132,7 +132,7 @@ def work(tmp_path, projects):
 
 @pytest.fixture
 def client(tmp_path, projects):
-    app = create_app(projects, work_jira_folder=str(tmp_path / "work_jira"))
+    app = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"))
     app.config.update(TESTING=True)
     return app.test_client()
 
@@ -439,7 +439,7 @@ def test_save_writes_only_the_fields_it_was_sent(projects, client):
 def test_save_still_checks_what_it_was_sent(projects, client):
     for bad in [{"title": "  "}, {"status": "done"}, {"priority": "urgent"}]:
         assert save_fields(client, URL, bad).status_code == 400, bad
-    assert save_fields(client, URL, {"my_blocker": "sneaked in", "source": "work_jira"}).status_code == 200
+    assert save_fields(client, URL, {"my_blocker": "sneaked in", "source": "work_repos"}).status_code == 200
     assert "my_blocker" not in fields_of(projects) and "source" not in fields_of(projects)
 
 
@@ -516,7 +516,7 @@ def test_a_synced_field_proposed_on_a_linked_card_is_dropped_and_claude_says_why
 
 def test_the_app_tells_claude_when_the_card_is_linked(tmp_path, projects, work):
     fake = FakeClaude()
-    client = create_app(projects, work_jira_folder=str(tmp_path / "work_jira"), claude=lambda: fake).test_client()
+    client = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"), claude=lambda: fake).test_client()
     client.post(f"{LINKED}/ask", json={"question": "Update it"})
     assert offered(fake) == ["title", "tags"]
     client.post(f"{URL}/ask", json={"question": "Update it"})
@@ -524,7 +524,7 @@ def test_the_app_tells_claude_when_the_card_is_linked(tmp_path, projects, work):
 
 
 def test_approve_on_a_linked_card_refuses_a_synced_field_and_changes_nothing(tmp_path, projects, work):
-    client = create_app(projects, work_jira_folder=str(tmp_path / "work_jira"), claude=FakeClaude).test_client()
+    client = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"), claude=FakeClaude).test_client()
     before = note_of(projects, "TEST-101")
     body = {"proposal": proposal_with("status", "pending"), "stamp": notes.note_stamp(projects / "TEST-101")}
     response = client.post(f"{LINKED}/apply", json=body)

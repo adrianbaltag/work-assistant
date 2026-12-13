@@ -1,4 +1,4 @@
-"""work_jira sync, slice 2: work_jira_hooks.py (the Stop and SessionStart hooks).
+"""work_repos sync, slice 2: work_repos_hooks.py (the Stop and SessionStart hooks).
 
 Hook input is fake JSON, folders are fake (tmp_path), all text is made up.
 """
@@ -13,7 +13,7 @@ from pathlib import Path, PureWindowsPath
 
 import notes
 import project_note as pn
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from test_project_note import LOG, age, fields_of, history_of, work_project
 
 NOW = datetime(2026, 10, 23, 9, 30)
@@ -23,8 +23,8 @@ def setup(tmp_path):
     """settings dict + the projects folder, like settings.ini at work."""
     projects = tmp_path / "projects"
     projects.mkdir()
-    (tmp_path / "work_jira").mkdir(exist_ok=True)
-    return {"projects_folder": str(projects), "work_jira_folder": str(tmp_path / "work_jira")}, projects
+    (tmp_path / "work_repos").mkdir(exist_ok=True)
+    return {"projects_folder": str(projects), "work_repos_folder": str(tmp_path / "work_repos")}, projects
 
 
 def settings_ini(tmp_path, settings):
@@ -39,10 +39,10 @@ def stop(settings, cwd, active=False):
 
 # ---------- Stop hook ----------
 
-def test_stop_outside_work_jira_does_nothing(tmp_path):
+def test_stop_outside_work_repos_does_nothing(tmp_path):
     settings, _ = setup(tmp_path)
     assert stop(settings, tmp_path) == (0, "")
-    assert stop({**settings, "work_jira_folder": ""}, tmp_path / "work_jira") == (0, "")
+    assert stop({**settings, "work_repos_folder": ""}, tmp_path / "work_repos") == (0, "")
 
 
 def test_stop_during_setup_does_nothing(tmp_path):
@@ -87,7 +87,7 @@ def test_stop_syncs_a_stale_card_without_claude(tmp_path):
     card = notes.new_project(projects, "DEMO-42")
     age(card / "note.md", 60)
     assert stop(settings, work) == (0, "")
-    assert fields_of(card)["next"].startswith("M3") and fields_of(card)["source"] == "work_jira"
+    assert fields_of(card)["next"].startswith("M3") and fields_of(card)["source"] == "work_repos"
 
 
 def test_stop_leaves_an_up_to_date_card_alone(tmp_path):
@@ -141,13 +141,13 @@ def test_hooks_with_a_bad_projects_folder_stop_with_a_plain_message(tmp_path, va
     assert not (work / "DEMO-42").exists() and not (work / "_archive").exists()
 
 
-def test_stop_in_the_whole_work_jira_folder_syncs_cards_but_never_asks(tmp_path):
+def test_stop_in_the_whole_work_repos_folder_syncs_cards_but_never_asks(tmp_path):
     settings, projects = setup(tmp_path)
     synced = work_project(tmp_path, "DEMO-1")
     work_project(tmp_path, "DEMO-2")                       # old project, no card: no nagging
     card = notes.new_project(projects, "DEMO-1")
     age(card / "note.md", 60)
-    assert stop(settings, tmp_path / "work_jira") == (0, "")
+    assert stop(settings, tmp_path / "work_repos") == (0, "")
     assert fields_of(card)["next"].startswith("M3")
     assert notes.find_project(projects, "DEMO-2") is None
 
@@ -174,7 +174,7 @@ def test_session_start_adds_cards_for_folders_without_one(tmp_path):
     work_project(tmp_path, "DEMO-1")
     work_project(tmp_path, "boss_rpa", log=None, files=["note.md"])
     context, for_user = start(settings, tmp_path)
-    assert for_user == "Dashboard: added cards for boss_rpa, DEMO-1 (folders in work_jira)."   # A-Z, capitals don't count
+    assert for_user == "Dashboard: added cards for boss_rpa, DEMO-1 (folders in work_repos)."   # A-Z, capitals don't count
     assert notes.find_project(projects, "DEMO-1") and notes.find_project(projects, "boss_rpa")
     assert start(settings, tmp_path) == ("", "")                     # next time: nothing new to say
 
@@ -186,8 +186,8 @@ def test_session_start_can_archive_and_add_in_one_go(tmp_path):
     os.rename(gone, tmp_path / "prod")
     work_project(tmp_path, "DEMO-3")
     _, for_user = start(settings, tmp_path)
-    assert for_user == ("Dashboard: moved DEMO-2 to the Completed tab (folder no longer in work_jira). "
-                        "Added cards for DEMO-3 (folders in work_jira).")
+    assert for_user == ("Dashboard: moved DEMO-2 to the Completed tab (folder no longer in work_repos). "
+                        "Added cards for DEMO-3 (folders in work_repos).")
 
 
 def test_session_start_in_a_new_folder_starts_with_clear_ticket(tmp_path):
@@ -215,7 +215,7 @@ def test_session_start_outside_a_ticket_folder_says_nothing(tmp_path):
     work = work_project(tmp_path)
     pn.create(projects, work, "", "", NOW)
     assert start(settings, tmp_path) == ("", "")
-    assert start(settings, tmp_path / "work_jira") == ("", "")
+    assert start(settings, tmp_path / "work_repos") == ("", "")
 
 
 # ---------- main: reading hook input, printing, exit codes ----------
@@ -265,7 +265,7 @@ def test_main_session_start_tells_you_about_new_cards(tmp_path, capsys):
     stdin = io.StringIO(json.dumps({"cwd": str(tmp_path), "source": "startup"}))
     assert hooks.main(["session-start"], stdin, write_ini(tmp_path, settings), NOW) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out == {"systemMessage": "Dashboard: added cards for DEMO-1 (folders in work_jira)."}
+    assert out == {"systemMessage": "Dashboard: added cards for DEMO-1 (folders in work_repos)."}
 
 
 def test_main_prints_nothing_when_there_is_nothing_to_say(tmp_path, capsys):
@@ -294,7 +294,7 @@ REQS = """## Milestones
 
 
 def ticket(tmp_path, reqs=REQS, log=LOG, git=True):
-    """A set-up work_jira ticket with requirements.md (M1 ticked, M2 next) and a card. git=False: no .git folder."""
+    """A set-up work_repos ticket with requirements.md (M1 ticked, M2 next) and a card. git=False: no .git folder."""
     settings, projects = setup(tmp_path)
     work = work_project(tmp_path, log=log)
     if git:

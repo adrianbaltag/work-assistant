@@ -11,12 +11,13 @@
 #   Mac:     /Users/YOUR-NAME/Desktop/projects
 projects_folder=
 
-# Folder that holds your work_jira project folders (one per ticket or work project).
-# Used by "+ New project" (box "Work project") and by the work_jira hooks (README: Sync with work_jira).
+# Folder that holds your work_repos project folders (one per ticket or work project).
+# Used by "+ New project" (box "Work project") and by the work_repos hooks (README: Sync with work_repos).
 # Empty = the box is greyed and the hooks do nothing. It looks like:
-#   Windows: C:\Users\YOUR-NAME\Desktop\work_jira
-#   Mac:     /Users/YOUR-NAME/Desktop/work_jira
-work_jira_folder=
+#   Windows: C:\Users\YOUR-NAME\Desktop\work_repos
+#   Mac:     /Users/YOUR-NAME/Desktop/work_repos
+# The old name work_jira_folder= still works (read when work_repos_folder= is missing).
+work_repos_folder=
 
 # Base URL of your Jira, used by "Open in Jira" (it adds /browse/TICKET-ID).
 jira_url=https://jira.example.com

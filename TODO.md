@@ -28,7 +28,7 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
 - **Unverified Slack button labels in README.** "Generate Token and Scopes" and "Request to Install"
   were written from memory: check them the next time an app is made (office).
 
-## work_jira sync
+## work_repos sync
 
 - **Archive message not seen in VS Code.** Office test 2026-10-23: the SessionStart hook archived
   TEST-1 correctly, but "Dashboard: moved ... to the Archive page" never showed in the VS Code
@@ -65,8 +65,8 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
   the tiles and the pills all match the exact lowercase words the card writes. Not reachable when
   notes are changed from the card (found in review 2026-10-31). Fix if needed: lowercase status
   and priority when notes.py reads a note.
-- **Folder errors are not logged.** The plain messages for a projects folder or work_jira folder
-  that can't be opened (`api_projects`, `work_jira_problem` in app.py) show on the page but leave
+- **Folder errors are not logged.** The plain messages for a projects folder or work_repos folder
+  that can't be opened (`api_projects`, `work_repos_problem` in app.py) show on the page but leave
   no log line. Same for Ask Claude's "can't open / can't read" work folder files (`project_context` in
   claude_chat.py) and an unreadable ticket.md (`ticket_goal` in project_note.py). The project has no
   logging yet: add them in the logging lesson (decided 2026-11-06).

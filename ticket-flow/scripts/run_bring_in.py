@@ -1,7 +1,7 @@
 """Starter for the bring-in-repo skill. Claude runs it with one folder: run_bring_in.py "<whole path>"
 
 The move itself is not in this plugin. It is bring_in.py in the Work Assistant folder, next to settings.ini
-(which says where work_jira is). This script only finds that folder, the same way run_hook.py does, and
+(which says where work_repos is). This script only finds that folder, the same way run_hook.py does, and
 hands the path over to the app's own Python (.venv). What bring_in.py says goes straight to Claude.
 
 Returns 0 when the folder moved. Anything else: 1, the reason on stderr, nothing moved.

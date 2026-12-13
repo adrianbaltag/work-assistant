@@ -29,23 +29,23 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `notes.py`: note.md parsing and file ops, pure Python, no Flask.
 - `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a ticket folder there,
   Restore (`app.py`) moves it back: only a folder Complete moved; an old "Marked done" card comes back card-only.
-- `bring_in.py`: moves a folder from outside work_jira into it, whole (one rename, never a copy); the plugin's
+- `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy); the plugin's
   `scripts/run_bring_in.py` starts it for the bring-in-repo skill. Pure Python, no Flask.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
 - `claude_chat.py`: Ask Claude; `plain_error` = the one place for Claude error wording.
 - `slack_inbox.py`: Slack rules (what glows, rows, catch-up, read check), no threads; `plain_error` for Slack.
 - `slack_live.py`: Slack background part (Socket Mode / backup polling, rate gate).
-- `project_note.py`: keeps a dashboard card in step with its `work_jira` folder (tracking_log.md, milestones).
-- `second_brain.py`: the second brain (`<work_jira>/_2nd_brain`): starter folder, index check, secret shapes. Pure Python.
+- `project_note.py`: keeps a dashboard card in step with its `work_repos` folder (tracking_log.md, milestones).
+- `second_brain.py`: the second brain (`<work_repos>/_2nd_brain`): starter folder, index check, secret shapes. Pure Python.
 - `dashboard_inbox.py`: Note / Blocker / Unblock message files for Claude (`<work folder>/.claude/dashboard-inbox/`).
   The app only adds them, the hooks only mark them. Pure Python, no Flask.
-- `work_jira_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
+- `work_repos_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
   dashboard messages handed to Claude). No Flask.
 - `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents, strict reviewer, `hooks/hooks.json`). Every
-  hook runs `scripts/door.py`: one Python, the ticket half (`work_jira_hooks.py`) + the gates half (`scripts/gates/`). Bump `version` in
+  hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`). Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
-- `work_jira_rules.md`: the block people paste into `work_jira\CLAUDE.md`. A change to the gate, or to what
-  Claude needs in every work_jira session, also goes here. Both READMEs get every ticket-flow change.
+- `work_repos_rules.md`: the block people paste into `work_repos\CLAUDE.md`. A change to the gate, or to what
+  Claude needs in every work_repos session, also goes here. Both READMEs get every ticket-flow change.
   <!-- 2026-12-05: rules only a skill uses stay in the skill; the block is read in every session. -->
 - `check_setup.py`: setup checks; `SLACK_SCOPES` must match `slack-app-manifest.json` (a test enforces it).
 - `static/*.js`, `templates/index.html`: the page. The user doesn't write JS: keep it plain and commented.

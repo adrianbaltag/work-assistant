@@ -1,5 +1,5 @@
 """S4: one settings check (app.validate_settings) shared by the app start-up and check_setup.py,
-and a lowercase work_jira folder (abc-123) gets its Jira button.
+and a lowercase work_repos folder (abc-123) gets its Jira button.
 
 All folders are fake (tmp_path) and all IDs are made up.
 """
@@ -88,9 +88,9 @@ def test_validate_with_an_unreadable_line_returns_one_bad_finding(tmp_path):
     assert settings is None and "line 1" in bad_texts(findings)[0]
 
 
-def test_a_missing_work_jira_folder_is_bad_for_check_setup_but_does_not_stop_the_app(tmp_path):
+def test_a_missing_work_repos_folder_is_bad_for_check_setup_but_does_not_stop_the_app(tmp_path):
     (tmp_path / "p").mkdir()
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'p'}\nwork_jira_folder={tmp_path / 'nope'}\n")
+    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'p'}\nwork_repos_folder={tmp_path / 'nope'}\n")
     _, _, findings = app_module.validate_settings(ini)
     assert bad_texts(findings) and bad_texts(findings, only_stops=True) == []
 
@@ -135,9 +135,9 @@ def test_start_with_no_settings_file(tmp_path, monkeypatch):
         app_module.create_app()
 
 
-def test_start_with_a_missing_work_jira_folder_still_starts(tmp_path, monkeypatch):
+def test_start_with_a_missing_work_repos_folder_still_starts(tmp_path, monkeypatch):
     (tmp_path / "p").mkdir()
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'p'}\nwork_jira_folder={tmp_path / 'nope'}\n"
+    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'p'}\nwork_repos_folder={tmp_path / 'nope'}\n"
                               "slack_mode=backup\n")
     monkeypatch.setattr(app_module, "load_settings", lambda *a: notes.load_settings(ini))
     monkeypatch.setattr(app_module.slack_live, "start", lambda settings, inbox: None)
@@ -173,7 +173,7 @@ def test_check_setup_keeps_the_ok_skip_and_warn_lines(tmp_path):
 # ---------- lowercase ticket folders ----------
 
 def work_folder(tmp_path, name):
-    folder = tmp_path / "work_jira" / name
+    folder = tmp_path / "work_repos" / name
     folder.mkdir(parents=True)
     return folder
 
@@ -190,28 +190,28 @@ def projects(tmp_path):
 
 def test_import_of_a_lowercase_ticket_folder_fills_jira_in_capitals(tmp_path, projects):
     work_folder(tmp_path, "abc-123")
-    assert pn.import_missing(projects, tmp_path / "work_jira", NOW) == ["abc-123"]
+    assert pn.import_missing(projects, tmp_path / "work_repos", NOW) == ["abc-123"]
     assert card_fields(tmp_path, "abc-123")["jira"] == "ABC-123"
-    assert [f.name for f in (tmp_path / "work_jira").iterdir()] == ["abc-123"]     # nothing renamed
+    assert [f.name for f in (tmp_path / "work_repos").iterdir()] == ["abc-123"]     # nothing renamed
     assert [f.name for f in projects.iterdir()] == ["abc-123"]
 
 
 def test_import_of_a_mixed_case_ticket_folder_fills_jira_in_capitals(tmp_path, projects):
     work_folder(tmp_path, "Net5g-42")
-    pn.import_missing(projects, tmp_path / "work_jira", NOW)
+    pn.import_missing(projects, tmp_path / "work_repos", NOW)
     assert card_fields(tmp_path, "Net5g-42")["jira"] == "NET5G-42"
 
 
 def test_import_of_a_capital_ticket_folder_still_fills_jira(tmp_path, projects):
     work_folder(tmp_path, "ABC-123")
-    pn.import_missing(projects, tmp_path / "work_jira", NOW)
+    pn.import_missing(projects, tmp_path / "work_repos", NOW)
     assert card_fields(tmp_path, "ABC-123")["jira"] == "ABC-123"
 
 
 @pytest.mark.parametrize("name", ["my_idea", "abc123", "abc-", "123-abc"])
 def test_import_of_a_folder_that_is_not_a_ticket_leaves_jira_empty(tmp_path, projects, name):
     work_folder(tmp_path, name)
-    pn.import_missing(projects, tmp_path / "work_jira", NOW)
+    pn.import_missing(projects, tmp_path / "work_repos", NOW)
     assert card_fields(tmp_path, name)["jira"] == ""
 
 

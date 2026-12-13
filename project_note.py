@@ -1,17 +1,17 @@
-"""Keep dashboard cards in step with project folders in work_jira. Pure Python, no Flask.
+"""Keep dashboard cards in step with project folders in work_repos. Pure Python, no Flask.
 
-Work Claude runs it (when a hook asks), and the hooks in work_jira_hooks.py call it:
+Work Claude runs it (when a hook asks), and the hooks in work_repos_hooks.py call it:
 
     python project_note.py create ABC-123 --title "Alarm update" --goal "One or two lines"
     python project_note.py sync   ABC-123
 
-Each work_jira project folder has a tracking_log.md with three sections:
+Each work_repos project folder has a tracking_log.md with three sections:
     ## Now working on   -> status (PENDING ... = pending + blocked_by); working_on: when there is no checklist
     ## Next up          -> next: when the checklist has no milestone after the current one
     ## Last update      -> "date · Claude · text" history line(s) from the newest-dated line(s)
                            (not Claude's copy of a dashboard message: the card has the user's own line)
 An empty ## Goal on the card is filled once from ticket.md's description.
-Paths come from settings.ini: projects_folder= and work_jira_folder=.
+Paths come from settings.ini: projects_folder= and work_repos_folder=.
 """
 import argparse
 import os
@@ -29,11 +29,14 @@ TICKET = "ticket.md"                 # made by the app's + New project: the Jira
 DESCRIPTION_HEADING = "## Description (pasted from Jira)"
 GOAL_HEADING = "## Goal"
 GOAL_CHARS = 300                     # an empty Goal gets at most this much of the description
-SOURCE = "work_jira"        # source: work_jira = this card follows a work_jira folder (and may be auto-archived)
+SOURCE = notes.WORK_SOURCE   # source: work_repos = this card follows a work_repos folder (and may be auto-archived)
 WHO = "Claude"
 STAMP_FIELD = "sync_stamp"  # card field: mtime_ns-size of tracking_log.md and requirements.md at the last sync
-MOVED_TO_PROD = "Folder left work_jira (moved to prod): archived automatically"
-BACK_FROM_PROD = "Folder back in work_jira: restored automatically"
+MOVED_TO_PROD = "Folder left work_repos (moved to prod): archived automatically"
+BACK_FROM_PROD = "Folder back in work_repos: restored automatically"
+# The same two lines as written before the rename (work_jira): read as the new ones, never written.
+OLD_EVENTS = {"Folder left work_jira (moved to prod): archived automatically": MOVED_TO_PROD,
+              "Folder back in work_jira: restored automatically": BACK_FROM_PROD}
 RESTORED_BY_HAND = "Restored from archive"          # the app's Restore button (notes.restore_project)
 COMPLETED_CLOSED = "Completed: ticket closed"       # ✓ Complete on a card whose ticket has ## Closed
 MARKED_DONE = "Marked done and archived"            # the old "Mark done & archive" button (before the Completed tab)
@@ -211,29 +214,29 @@ def requirements_text(work_folder):
     return file.read_text(encoding="utf-8-sig", errors="replace") if file.is_file() else ""
 
 
-# ---------- which folder is a work_jira project ----------
+# ---------- which folder is a work_repos project ----------
 
 def same_folder(a, b):
     return os.path.normcase(str(a)) == os.path.normcase(str(b))     # Windows: case does not matter
 
 
 def is_project_folder(path):
-    """A work_jira project folder: a folder whose name doesn't start with _ (e.g. _templates) or . (e.g. .claude)."""
+    """A work_repos project folder: a folder whose name doesn't start with _ (e.g. _templates) or . (e.g. .claude)."""
     path = Path(path)
     return not path.name.startswith(("_", ".")) and path.is_dir()
 
 
-def work_project(work_jira_folder, cwd):
-    """The project folder (right under work_jira) that cwd is in, or None.
+def work_project(work_repos_folder, cwd):
+    """The project folder (right under work_repos) that cwd is in, or None.
 
     Claude may have cd'd deeper (e.g. into tests\\), so we walk up. _templates and hidden folders are not projects.
     """
-    if not str(work_jira_folder).strip():
+    if not str(work_repos_folder).strip():
         return None
-    work_jira = Path(work_jira_folder).resolve()
+    work_repos = Path(work_repos_folder).resolve()
     here = Path(cwd).resolve()
     for folder in [here, *here.parents]:
-        if same_folder(folder.parent, work_jira) and folder != folder.parent:
+        if same_folder(folder.parent, work_repos) and folder != folder.parent:
             return folder if is_project_folder(folder) else None
     return None
 
@@ -269,7 +272,11 @@ def sync(projects_folder, work_folder, now):
             day = date or now.strftime("%Y-%m-%d")                 # an entry without a date is today's
             text = grown_entry(text, day, said, in_log) or notes.add_history(text, said, day, who=WHO)
     if text != before:                          # nothing new = no write (the card's "days ago" stays true)
+        path_only = text == notes.set_fields(before, {"source": SOURCE, "folder": str(work_folder)})
+        times = note.stat()
         notes.safe_write(note, text)
+        if path_only:       # only the folder moved (work_jira renamed by hand): no news, so keep "days ago" true
+            os.utime(note, ns=(times.st_atime_ns, times.st_mtime_ns))
     return card
 
 
@@ -352,27 +359,29 @@ def work_stamp(work_folder):
 
 
 def needs_sync(card, work_folder):
-    """True when tracking_log.md or requirements.md is not as it was at the card's last sync (see work_stamp).
+    """True when tracking_log.md or requirements.md is not as it was at the card's last sync (see work_stamp),
+    or when the card's folder: line names another place (work_jira renamed to work_repos by hand, for example).
 
     A card that was never synced has no stamp: it needs one sync.
     """
     if not (Path(work_folder) / TRACKING_LOG).is_file():
         return False
-    text = (Path(card) / notes.NOTE_FILE).read_text(encoding="utf-8-sig")
-    return notes.parse_note(text)[0].get(STAMP_FIELD, "") != work_stamp(work_folder)
+    fields = notes.parse_note((Path(card) / notes.NOTE_FILE).read_text(encoding="utf-8-sig"))[0]
+    return (fields.get(STAMP_FIELD, "") != work_stamp(work_folder)
+            or not same_folder(Path(notes.linked_folder(fields)).resolve(), Path(work_folder).resolve()))
 
 
-def sync_all(projects_folder, work_jira_folder, now):
-    """Sync every card whose work_jira folder changed since the card's last sync. Returns the IDs synced.
+def sync_all(projects_folder, work_repos_folder, now):
+    """Sync every card whose work_repos folder changed since the card's last sync. Returns the IDs synced.
 
     Never raises for one folder: a bad log, a missing card, a file in use or an error nobody thought of
     is skipped (tried again next time) and written to the terminal once.
     Cheap when nothing changed: it compares stamps and reads a work folder's files only when they differ.
     """
-    if not str(work_jira_folder).strip():
+    if not str(work_repos_folder).strip():
         return []
     try:
-        folders = sorted((f for f in Path(work_jira_folder).iterdir() if is_project_folder(f)), key=notes.by_name)
+        folders = sorted((f for f in Path(work_repos_folder).iterdir() if is_project_folder(f)), key=notes.by_name)
     except OSError:
         return []
     synced = []
@@ -392,7 +401,7 @@ def sync_all(projects_folder, work_jira_folder, now):
 # ---------- create: a new card (or bring an archived one back) ----------
 
 def create(projects_folder, work_folder, title, goal, now):
-    """Make sure the work_jira project has a filled dashboard card. Returns (card folder, what happened).
+    """Make sure the work_repos project has a filled dashboard card. Returns (card folder, what happened).
 
     what = "exists"   (it had one: just synced)
            "restored" (its card was on the Completed tab, e.g. the folder came back from prod)
@@ -441,7 +450,7 @@ def fill_jira(card, name):
 
 
 def link_card(card, work_folder):
-    """Mark the card as following this work_jira folder (source: + folder:), and fill an empty Goal."""
+    """Mark the card as following this work_repos folder (source: + folder:), and fill an empty Goal."""
     note = Path(card) / notes.NOTE_FILE
     text = notes.set_fields(note.read_text(encoding="utf-8-sig"), {"source": SOURCE, "folder": str(work_folder)})
     notes.safe_write(note, fill_goal(text, ticket_goal(work_folder)))
@@ -475,16 +484,16 @@ def fill_goal(text, goal):
     return "".join(lines)
 
 
-def start_work_folder(work_jira_folder, name, description, created_by):
-    """The app's + New project with "Work project" ticked: make work_jira\\<name>\\ and its ticket.md.
+def start_work_folder(work_repos_folder, name, description, created_by):
+    """The app's + New project with "Work project" ticked: make work_repos\\<name>\\ and its ticket.md.
 
     Returns (folder, made). An existing folder is never touched (made = False).
-    No description and no "created by" = an empty folder. Raises FileNotFoundError if work_jira is missing.
+    No description and no "created by" = an empty folder. Raises FileNotFoundError if work_repos is missing.
     """
-    work_jira = Path(work_jira_folder)
-    if not work_jira.is_dir():
-        raise FileNotFoundError(2, "folder not found", str(work_jira))
-    folder = work_jira / name
+    work_repos = Path(work_repos_folder)
+    if not work_repos.is_dir():
+        raise FileNotFoundError(2, "folder not found", str(work_repos))
+    folder = work_repos / name
     if folder.exists():
         return folder, False
     folder.mkdir()
@@ -506,8 +515,13 @@ def last_event(note_file):
 
 def newest_event(history):
     """last_event, for History lines already read (newest first)."""
-    return next((h["text"] if h["text"] in CARD_EVENTS else "" for h in history
-                 if h["text"] in CARD_EVENTS or h["who"] == WHO), "")
+    return next((event_text(h) if event_text(h) in CARD_EVENTS else "" for h in history
+                 if event_text(h) in CARD_EVENTS or h["who"] == WHO), "")
+
+
+def event_text(line):
+    """A History line's text, with a line from before the rename read as today's line (see OLD_EVENTS)."""
+    return OLD_EVENTS.get(line["text"], line["text"])
 
 
 # ---------- the Completed tab: the cards in _archive ----------
@@ -559,7 +573,7 @@ def completed_row(folder):
                 "ended": ENDED[notes.COMPLETED], "finished": day(updated)}
     history = notes.read_history(text)
     event = newest_event(history)
-    when = next((h["date"] for h in history if h["text"] == event), "") if event in ENDED else ""
+    when = next((h["date"] for h in history if event_text(h) == event), "") if event in ENDED else ""
     return {**base, **notes.parse_note(text)[0], "id": folder.name, "updated": updated,
             "ended": ENDED.get(event, ENDED[notes.COMPLETED]), "finished": when or day(updated)}
 
@@ -577,20 +591,20 @@ def newest_archived(projects_folder, name):
     return max(found, key=lambda f: (f / notes.NOTE_FILE).stat().st_mtime_ns, default=None)
 
 
-# ---------- archive check: folders that left work_jira ----------
+# ---------- archive check: folders that left work_repos ----------
 
-def archive_gone(projects_folder, work_jira_folder, now):
-    """Archive every work_jira card whose folder is no longer in work_jira (moved to prod). Returns their IDs.
+def archive_gone(projects_folder, work_repos_folder, now):
+    """Archive every work_repos card whose folder is no longer in work_repos (moved to prod). Returns their IDs.
 
-    Does nothing when work_jira is missing, unreadable or has no project folders: better no archive than a wrong one.
-    Cards without source: work_jira (personal ideas, + New project unticked) are never touched,
+    Does nothing when work_repos is missing, unreadable or has no project folders: better no archive than a wrong one.
+    Cards without source: work_repos (personal ideas, + New project unticked) are never touched,
     nor a card you brought back yourself with Restore (until it is archived again).
     Reads only each note.md, not every file in every project: this runs at every session start.
     """
-    if not str(work_jira_folder).strip():
+    if not str(work_repos_folder).strip():
         return []
     try:
-        here = {f.name.casefold() for f in Path(work_jira_folder).iterdir() if is_project_folder(f)}
+        here = {f.name.casefold() for f in Path(work_repos_folder).iterdir() if is_project_folder(f)}
     except OSError:
         return []
     if not here:
@@ -601,7 +615,7 @@ def archive_gone(projects_folder, work_jira_folder, now):
         if card.name == notes.ARCHIVE_FOLDER or card.name.startswith(".") or card.name.casefold() in here:
             continue
         try:
-            if not note.is_file() or notes.parse_note(note.read_text(encoding="utf-8-sig"))[0].get("source") != SOURCE:
+            if not note.is_file() or notes.parse_note(note.read_text(encoding="utf-8-sig"))[0].get("source") not in notes.WORK_SOURCES:
                 continue
             if last_event(note) == RESTORED_BY_HAND:
                 continue
@@ -615,20 +629,20 @@ def archive_gone(projects_folder, work_jira_folder, now):
     return archived
 
 
-# ---------- import: a card for every work_jira folder ----------
+# ---------- import: a card for every work_repos folder ----------
 
-def import_missing(projects_folder, work_jira_folder, now):
-    """Make a card for every work_jira project folder that has none. Returns their IDs, A-Z.
+def import_missing(projects_folder, work_repos_folder, now):
+    """Make a card for every work_repos project folder that has none. Returns their IDs, A-Z.
 
-    Rule: every folder in work_jira has a card, on the Dashboard or on the Completed tab.
+    Rule: every folder in work_repos has a card, on the Dashboard or on the Completed tab.
     A card you archived yourself stays archived; one archived because the folder left (prod) comes back.
     No tracking_log.md yet = a bare card (title = folder name), filled in once Claude works in the folder.
     A card that can't be made (a stray file has the name, a file is open) is skipped: tried again next session.
     """
-    if not str(work_jira_folder).strip():
+    if not str(work_repos_folder).strip():
         return []
     try:
-        folders = sorted((f for f in Path(work_jira_folder).iterdir() if is_project_folder(f)), key=notes.by_name)
+        folders = sorted((f for f in Path(work_repos_folder).iterdir() if is_project_folder(f)), key=notes.by_name)
     except OSError:
         return []
     added = []
@@ -656,9 +670,9 @@ def import_missing(projects_folder, work_jira_folder, now):
 
 def main(argv, settings_path=notes.SETTINGS_FILE, now=None):
     """Run "create" or "sync" for one project folder name. Returns 0 (ok) or 1 (error, message on stderr)."""
-    parser = argparse.ArgumentParser(prog="project_note.py", description="Keep a dashboard card in step with work_jira.")
+    parser = argparse.ArgumentParser(prog="project_note.py", description="Keep a dashboard card in step with work_repos.")
     parser.add_argument("action", choices=["create", "sync"])
-    parser.add_argument("name", help="the project folder name in work_jira, e.g. ABC-123")
+    parser.add_argument("name", help="the project folder name in work_repos, e.g. ABC-123")
     parser.add_argument("--title", default="", help="create: short project name for the card")
     parser.add_argument("--goal", default="", help="create: one or two lines for the card's Goal")
     args = parser.parse_args(argv)
@@ -669,15 +683,15 @@ def main(argv, settings_path=notes.SETTINGS_FILE, now=None):
     except SystemExit as err:
         return fail(str(err))
     projects_folder = settings.get("projects_folder", "").strip()
-    work_jira = settings.get("work_jira_folder", "").strip()
-    if not work_jira:
-        return fail("settings.ini has no work_jira_folder=. Add it: the folder that holds your project folders.")
+    work_repos = settings.get("work_repos_folder", "").strip()
+    if not work_repos:
+        return fail("settings.ini has no work_repos_folder=. Add it: the folder that holds your project folders.")
     if not projects_folder or not Path(projects_folder).is_dir():
         return fail(f"settings.ini projects_folder= is {'empty' if not projects_folder else 'not a folder: ' + projects_folder}. "
                     "Set it to your dashboard projects folder, then try again.")
-    work = Path(work_jira) / args.name
+    work = Path(work_repos) / args.name
     if not notes.plain_name(args.name) or not work.is_dir():
-        return fail(f"No folder {args.name} in {work_jira}. Use the project folder's exact name.")
+        return fail(f"No folder {args.name} in {work_repos}. Use the project folder's exact name.")
     if not is_project_folder(work):
         return fail(f"{args.name} is not a project folder (names starting with _ or . are skipped). "
                     "Use a project folder's name.")

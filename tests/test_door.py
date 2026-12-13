@@ -1,6 +1,6 @@
 """The one door (ticket-flow/scripts/door.py): one Python start per hook event runs both halves.
 
-The ticket half is work_jira_hooks.py, the gates half is ticket-flow/scripts/gates/. Most tests here pass fake
+The ticket half is work_repos_hooks.py, the gates half is ticket-flow/scripts/gates/. Most tests here pass fake
 halves in, so they check only the door: the off switch, a crash in one half, and how two answers become one.
 """
 import importlib.util

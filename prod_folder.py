@@ -1,4 +1,4 @@
-"""The PROD_SCRIPTS folder: where ✓ Complete moves a finished ticket folder out of work_jira (Restore moves it back).
+"""The PROD_SCRIPTS folder: where ✓ Complete moves a finished ticket folder out of work_repos (Restore moves it back).
 
 No setting holds its place. A small hidden file in it (TAG) marks it, and find() looks for that file in
 Documents, Desktop and the user folder, a few levels deep. Moving the folder somewhere else moves the tag
@@ -37,9 +37,9 @@ def inside(path, folder):
 def check_choice(typed, home, forbidden=(), extra_roots=()):
     """Is this a good place for PROD_SCRIPTS? Returns (resolved folder, "") or (None, why not, in plain words).
 
-    It must be a whole path inside the user folder, or on work_jira's own drive when that is another drive
+    It must be a whole path inside the user folder, or on work_repos's own drive when that is another drive
     (extra_roots, see work_drive). That keeps Z: and other drives out. Not one of those roots itself, not
-    inside work_jira or the projects folder, no double spaces (note.md lines keep only single ones).
+    inside work_repos or the projects folder, no double spaces (note.md lines keep only single ones).
     It does not have to exist yet.
     """
     text = str(typed).strip()
@@ -63,31 +63,31 @@ def check_choice(typed, home, forbidden=(), extra_roots=()):
     return folder, ""
 
 
-def work_drive(home, work_jira, path=Path):
-    """(drive root, folder holding work_jira) when work_jira is on another drive than the user folder, else
+def work_drive(home, work_repos, path=Path):
+    """(drive root, folder holding work_repos) when work_repos is on another drive than the user folder, else
     (None, None). Then PROD_SCRIPTS may be on that drive too: a move between drives always fails.
     path: the path type (tests pass PureWindowsPath to try Windows drives on a Mac).
     """
-    if not str(work_jira).strip():
+    if not str(work_repos).strip():
         return None, None
-    work, home = path(work_jira), path(home)
+    work, home = path(work_repos), path(home)
     if not work.drive or work.drive.casefold() == home.drive.casefold():
         return None, None
     return path(work.anchor), work.parent
 
 
 def suggestion(home, near=None):
-    """What the one-time box starts with: Documents\\PROD_SCRIPTS in the user folder, or next to work_jira
-    when work_jira is on another drive (near)."""
+    """What the one-time box starts with: Documents\\PROD_SCRIPTS in the user folder, or next to work_repos
+    when work_repos is on another drive (near)."""
     return str(Path(near) / DEFAULT.name if near else Path(home) / DEFAULT)
 
 
 def find(home, forbidden=(), near=None, extra_roots=()):
     """The folder that holds TAG, or None. Searches Documents, Desktop, the rest of the user folder, then near
-    (the folder holding work_jira, when that is on another drive).
+    (the folder holding work_repos, when that is on another drive).
 
     Skips hidden folders, AppData and the like, links, and any folder it can't read. A tagged folder that
-    check_choice would refuse (inside work_jira, say) does not count. Stops after MAX_FOLDERS folders.
+    check_choice would refuse (inside work_repos, say) does not count. Stops after MAX_FOLDERS folders.
     """
     home = Path(home)
     left = MAX_FOLDERS

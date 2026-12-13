@@ -12,8 +12,8 @@ description: Writes the A-to-Z plain-English story of a finished project (every 
 Months later, nobody remembers what a finished project does in each case. This page tells it:
 one page per project, as a short story in plain words, from the code itself.
 
-Run in a work_jira session: that is where the second brain is (the session-start message gives
-its path). Started anywhere else and no `_2nd_brain` found: say "open Claude in your work_jira
+Run in a work_repos session: that is where the second brain is (the session-start message gives
+its path). Started anywhere else and no `_2nd_brain` found: say "open Claude in your work_repos
 folder and ask again", and stop.
 
 ## What it makes
@@ -58,7 +58,7 @@ How to write it:
 ## Steps
 
 1. **Find the code.** A ticket: the ticket folder, or the code path its notes give. Code that
-   lives outside work_jira: ask the user for the path once. By hand: the path the user gave.
+   lives outside work_repos: ask the user for the path once. By hand: the path the user gave.
 2. **Read the code** from the entry point, then everything it calls. Follow every early stop,
    error, branch and special case, in the order the code meets them. Never from the README
    alone: a README says what was meant, the code says what happens. Done when you can say what

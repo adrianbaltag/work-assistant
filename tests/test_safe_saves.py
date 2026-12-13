@@ -110,7 +110,7 @@ def test_new_project_with_a_broken_character_in_the_title_still_works(tmp_path):
 def test_project_note_writers_use_the_safe_save(tmp_path, monkeypatch):
     projects = tmp_path / "projects"
     card = make_project(projects, "DEMO-42")
-    work = tmp_path / "work_jira" / "DEMO-42"
+    work = tmp_path / "work_repos" / "DEMO-42"
     work.mkdir(parents=True)
     (work / "tracking_log.md").write_text("## Now working on\nM1\n\n## Next up\nM2\n\n## Last update\n", encoding="utf-8")
     monkeypatch.setattr(notes.os, "replace", locked)
@@ -120,7 +120,7 @@ def test_project_note_writers_use_the_safe_save(tmp_path, monkeypatch):
         pn.link_card(card, work)
     assert (card / "note.md").read_text(encoding="utf-8") == NOTE
     with pytest.raises(PermissionError):         # create: a new card gets its Goal written
-        pn.create(projects, tmp_path / "work_jira" / "DEMO-43", "T", "a goal", NOW)
+        pn.create(projects, tmp_path / "work_repos" / "DEMO-43", "T", "a goal", NOW)
 
 
 def test_fill_jira_uses_the_safe_save(tmp_path, monkeypatch):
@@ -183,7 +183,7 @@ def test_opening_a_bad_note_gives_a_plain_error_not_a_crash(tmp_path):
 def test_archive_gone_skips_a_card_whose_note_is_not_utf8(tmp_path):
     projects = tmp_path / "projects"
     make_project(projects, "BAD-1", CP1252_NOTE)
-    work = tmp_path / "work_jira"
+    work = tmp_path / "work_repos"
     (work / "OTHER-1").mkdir(parents=True)
     assert pn.archive_gone(projects, work, NOW) == []
 
@@ -191,7 +191,7 @@ def test_archive_gone_skips_a_card_whose_note_is_not_utf8(tmp_path):
 def test_import_missing_skips_a_folder_whose_archived_card_is_not_utf8(tmp_path):
     projects = tmp_path / "projects"
     make_project(projects / "_archive", "BAD-1", CP1252_NOTE)
-    work = tmp_path / "work_jira"
+    work = tmp_path / "work_repos"
     (work / "BAD-1").mkdir(parents=True)
     assert pn.import_missing(projects, work, NOW) == []
 

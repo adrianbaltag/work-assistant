@@ -63,9 +63,9 @@ def write_settings(tmp_path, body):
 
 def test_good_settings(tmp_path):
     (tmp_path / "projects").mkdir()
-    (tmp_path / "work_jira").mkdir()
+    (tmp_path / "work_repos").mkdir()
     path = write_settings(tmp_path, f"projects_folder={tmp_path / 'projects'}\njira_url=https://jira.example.com\n"
-                                    f"work_jira_folder={tmp_path / 'work_jira'}\n")
+                                    f"work_repos_folder={tmp_path / 'work_repos'}\n")
     lines, settings, _ = check_setup.check_settings(path)
     assert set(marks(lines)) == {OK} and settings["jira_url"] == "https://jira.example.com"
 
@@ -98,29 +98,29 @@ def test_jira_url_that_is_not_a_web_address_is_a_warning(tmp_path):
 
 
 
-def test_work_jira_folder_blank_is_skipped_not_a_problem(tmp_path):
+def test_work_repos_folder_blank_is_skipped_not_a_problem(tmp_path):
     (tmp_path / "p").mkdir()
     lines, _, _ = check_setup.check_settings(write_settings(tmp_path, f"projects_folder={tmp_path / 'p'}\n"
-                                                                   "work_jira_folder=\n"))
+                                                                   "work_repos_folder=\n"))
     assert marks(lines) == [OK, OK, SKIP] and "optional" in text(lines)
 
 
-def test_work_jira_folder_that_does_not_exist(tmp_path):
+def test_work_repos_folder_that_does_not_exist(tmp_path):
     (tmp_path / "p").mkdir()
     lines, _, _ = check_setup.check_settings(write_settings(tmp_path, f"projects_folder={tmp_path / 'p'}\n"
-                                                                   f"work_jira_folder={tmp_path / 'nope'}\n"))
-    assert BAD in marks(lines) and "work_jira_folder=" in text(lines) and "does not exist" in text(lines)
+                                                                   f"work_repos_folder={tmp_path / 'nope'}\n"))
+    assert BAD in marks(lines) and "work_repos_folder=" in text(lines) and "does not exist" in text(lines)
 
 
-def test_work_jira_folder_counts_project_folders_only(tmp_path):
+def test_work_repos_folder_counts_project_folders_only(tmp_path):
     (tmp_path / "p").mkdir()
-    work = tmp_path / "work_jira"
+    work = tmp_path / "work_repos"
     for name in ["DEMO-1", "DEMO-2", "_templates", ".claude"]:
         (work / name).mkdir(parents=True)
     (work / "CLAUDE.md").write_text("rules", encoding="utf-8")
     lines, _, _ = check_setup.check_settings(write_settings(tmp_path, f"projects_folder={tmp_path / 'p'}\n"
-                                                                   f"work_jira_folder={work}\n"))
-    assert set(marks(lines)) == {OK} and f"work_jira_folder: {work} (2 project folders)" in text(lines)
+                                                                   f"work_repos_folder={work}\n"))
+    assert set(marks(lines)) == {OK} and f"work_repos_folder: {work} (2 project folders)" in text(lines)
 
 # ----- Claude -----
 
@@ -454,7 +454,7 @@ def test_gateway_address_without_https():
 def test_folder_that_does_not_exist_gets_the_path_hint(tmp_path, monkeypatch):
     import notes
     monkeypatch.setattr(notes, "path_hint", lambda folder: f" HINT({folder})")
-    path = write_settings(tmp_path, "projects_folder=nope1\nwork_jira_folder=nope2\n")
+    path = write_settings(tmp_path, "projects_folder=nope1\nwork_repos_folder=nope2\n")
     lines, _, _ = check_setup.check_settings(path)
     assert "HINT(nope1)" in text(lines) and "HINT(nope2)" in text(lines)
 
@@ -482,12 +482,12 @@ def app_folder(tmp_path, version="0.1.0"):
     (here / "ticket-flow" / ".claude-plugin").mkdir(parents=True)
     (here / "ticket-flow" / ".claude-plugin" / "plugin.json").write_text(
         json.dumps({"name": "ticket-flow", "version": version}), encoding="utf-8")
-    (here / "work_jira_hooks.py").write_text("# the hooks\n", encoding="utf-8")
+    (here / "work_repos_hooks.py").write_text("# the hooks\n", encoding="utf-8")
     return here
 
 
 def pasted(*events):
-    """Old hooks as the README used to have you paste them: each one runs work_jira_hooks.py itself."""
+    """Old hooks as the README used to have you paste them: each one runs work_jira_hooks.py (its name before 0.2.14) itself."""
     return {event: [{"hooks": [{"type": "command", "command": "C:/Users/demo/work-assistant/.venv/Scripts/python.exe",
                                 "args": ["C:/Users/demo/work-assistant/work_jira_hooks.py", event.lower()]}]}]
             for event in events}

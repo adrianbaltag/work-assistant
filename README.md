@@ -53,7 +53,7 @@ working_on: test the new alarm filter
 next: ask the vendor for the new firmware
 blocked_by: waiting on lab access
 jira: NET5G-42
-folder: C:\work_jira\NET5G-42
+folder: C:\work_repos\NET5G-42
 tags: alarms, ran
 ---
 
@@ -74,7 +74,7 @@ Stop the false alarms on the north sites.
 | `next` | Your next step, after that. |
 | `blocked_by` | What you're waiting for, if anything. |
 | `jira` | The Jira ticket ID, like `NET5G-42`. Used by the **Open in Jira** button. |
-| `folder` | Where the project's code or scripts live, for example your `work_jira` folder. Information only: the app never opens or changes it. |
+| `folder` | Where the project's code or scripts live, for example your `work_repos` folder. Information only: the app never opens or changes it. |
 | `tags` | Any words that help you find it. |
 
 ### How it fits with Jira
@@ -86,10 +86,10 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   An ID like `my_idea` or `phase-2` is fine too; its `jira:` field just starts empty.
 - On each card, **Open in Jira** opens that ticket in your browser, using `jira_url=` from
   `settings.ini` (see Part 1, Step 3).
-- Your code stays where it is (for example in `work_jira`). Write its path in the `folder:` field
+- Your code stays where it is (for example in `work_repos`). Write its path in the `folder:` field
   so you can find it from the card.
-- If you set `work_jira_folder=`, cards can follow your work folders by themselves.
-  See [Sync with work_jira](#sync-with-work_jira-optional).
+- If you set `work_repos_folder=`, cards can follow your work folders by themselves.
+  See [Sync with work_repos](#sync-with-work_repos-optional).
 
 ### The dashboard
 
@@ -101,11 +101,11 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   folder, a ticket folder with no `requirements.md` yet, or a ticket started before ticket-flow
   always shows **✓ Complete**: you decide.
   Every click asks "Move to Completed?" first. The card leaves the dashboard, and a ticket's work
-  folder moves from `work_jira` to your folder for completed projects (both move, or neither does).
+  folder moves from `work_repos` to your folder for completed projects (both move, or neither does).
   The line under the title counts the closed tickets waiting: "N ready to complete".
 - **Folder for completed projects:** the first time, the pop-up asks where it is (it starts with
-  `Documents\PROD_SCRIPTS\` and makes it if it is missing). It must be inside your user folder (or on work_jira's drive, if
-  work_jira is on another drive). The app
+  `Documents\PROD_SCRIPTS\` and makes it if it is missing). It must be inside your user folder (or on work_repos's drive, if
+  work_repos is on another drive). The app
   puts a small hidden file in it (`.work-assistant-completed`) and finds it by that file from then on,
   so you can move the folder later. Delete that file to be asked again. A name already taken there
   gets the date added. If a program has a file open in the folder (VS Code, Claude Code, Excel), nothing
@@ -113,7 +113,7 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   A ticket you dropped: tell Claude "this ticket is done" so it closes it, at any stage.
 - **Completed tab:** name, finished date and how it ended (Ticket closed, Completed, Moved to prod).
   The search box works there. **Restore** puts a card back on the dashboard and its folder back in
-  `work_jira` under its own name. It never overwrites a folder already there. If the folder is gone,
+  `work_repos` under its own name. It never overwrites a folder already there. If the folder is gone,
   only the card comes back (and a note says so). If the ticket is still closed, a note above the
   list says how to reopen it; it stays until you close it with its X.
 - **Order:** critical projects first, then the ones untouched the longest.
@@ -148,7 +148,7 @@ the old tab saves nothing: the page says so and shows the fresh list.
 ### Ask Claude
 
 Claude reads the project's files (note.md, sessions, raw) and answers your question. For a work project
-it also reads `ticket.md`, `requirements.md` and `tracking_log.md` from its work_jira folder. In a project card
+it also reads `ticket.md`, `requirements.md` and `tracking_log.md` from its work_repos folder. In a project card
 it can also **suggest** changes (fields, a History line, a session note). You see them first;
 nothing is saved until you click **Approve**. The **Ask Claude** page asks about all your open
 projects at once (answers only, no changes).
@@ -217,9 +217,9 @@ Notepad opens. Each line explains itself. The two you must change:
   ticket ID from the card's **Jira** field. So a card whose Jira field says `ABC-123` opens
   `https://jira.yourcompany.com/browse/ABC-123`. Leave `jira_url=` empty and the button stays off.
 
-Optional: `work_jira_folder=` is the folder that holds your work project folders, for example
-`C:\Users\YOUR-NAME\Desktop\work_jira`. Leave it empty if you don't use one. See
-[Sync with work_jira](#sync-with-work_jira-optional).
+Optional: `work_repos_folder=` is the folder that holds your work project folders, for example
+`C:\Users\YOUR-NAME\Desktop\work_repos`. Leave it empty if you don't use one. See
+[Sync with work_repos](#sync-with-work_repos-optional).
 
 Save and close Notepad. `settings.ini` is yours alone: it is never uploaded anywhere.
 The app reads it only when it starts, so after any later change, restart the app.
@@ -343,7 +343,7 @@ $env:SLACK_APP_TOKEN = Read-Host "Paste SLACK_APP_TOKEN (xapp-...)"
 .venv\Scripts\python check_setup.py
 ```
 
-Every line should say `[ OK ]` (or `[SKIP]` for Slack or `work_jira_folder=` if you don't use them). A `[FAIL]` line says what
+Every line should say `[ OK ]` (or `[SKIP]` for Slack or `work_repos_folder=` if you don't use them). A `[FAIL]` line says what
 to fix. Fix it and run the check again. It never prints your tokens, so it's safe to show a colleague.
 
 **4. Start the app:**
@@ -357,20 +357,20 @@ app. To stop the app, click the PowerShell window and press **Ctrl+C**.
 
 ---
 
-## Sync with work_jira (optional)
+## Sync with work_repos (optional)
 
-For people who keep one folder per ticket in a `work_jira` folder and work on it with Claude Code.
+For people who keep one folder per ticket in a `work_repos` folder and work on it with Claude Code.
 With this set up, the dashboard follows that work by itself:
 
 | When | What happens | Tokens? |
 |---|---|---|
-| You click **+ New project** with the box **Work project** ticked | The app makes the card and `work_jira\<ID>\`, with your Jira description and "Created by" in `ticket.md`. If that folder already exists, the app leaves it as it was and tells you for 5 seconds that the description was not saved. | none |
+| You click **+ New project** with the box **Work project** ticked | The app makes the card and `work_repos\<ID>\`, with your Jira description and "Created by" in `ticket.md`. If that folder already exists, the app leaves it as it was and tells you for 5 seconds that the description was not saved. | none |
 | You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `ticket.md`, makes the starter files (`CLAUDE.md`, `tracking_log.md`, `.gitignore`) and folders, and gets the ticket clear with you. | Claude's normal work |
 | You start Claude in a set-up project that is not PENDING | A hook reads `requirements.md` and names the next step: **clear-ticket** (no creator's yes yet), **plan-milestones** (yes, but no approved plan), **build-milestone** (an open milestone; or all ticked: close the ticket). A ticket from before the plugin (no `Status` line): Claude asks you everything once, in one message: did the creator confirm it, was there a "but", who is the creator, and do you approve the milestones? | a few |
 | Claude is about to write a file inside a project folder | A hook (the gate) checks where the ticket stands, and stops code that comes too early. See [The gate](#the-gate-no-code-before-the-yes) below. | none, unless a write is stopped |
 | You start Claude in a set-up project (it has `tracking_log.md`) that is not PENDING and has no `.git` folder | Before anything else, a hook tells Claude to offer you local git (see "Local git in each ticket folder" below). Yes = Claude writes the `.gitignore` if there is none and makes the first commit. No = it asks again next session. | a few |
 | You start Claude in an open ticket whose `.gitignore` is from before the folder layout | A hook adds the missing lines (`meetings/`, `drafts/`, `data/`, `old/`), once. On `main` or `master` Claude commits `.gitignore` by name; on another branch it only tells you. | a few |
-| A folder in `work_jira` has no card (an older folder, or one you made by hand) | The next time Claude Code starts, a hook makes a card, named after the folder. If the folder has a `tracking_log.md`, the card is filled from it at once; if not, it fills in once Claude works in that folder. Type a better name on the card any time: the sync never changes it. | none |
+| A folder in `work_repos` has no card (an older folder, or one you made by hand) | The next time Claude Code starts, a hook makes a card, named after the folder. If the folder has a `tracking_log.md`, the card is filled from it at once; if not, it fills in once Claude works in that folder. Type a better name on the card any time: the sync never changes it. | none |
 | The folder has a `tracking_log.md` but still no card (rare: the start-up hook could not make it) | After Claude's reply, a hook asks Claude to run one `project_note.py create` command. | a few |
 | Claude updates `tracking_log.md` | After Claude's reply, a hook copies it to the card. The same copy also runs when Claude Code starts and every 30 seconds while the dashboard is open, so a session you ended with Esc, or a line you typed in the log by hand, still reaches the card. What is copied: *Next up* → `next:`, *Last update* → a History line, *Now working on* starting with `PENDING (who, date): reason` → status pending + `blocked_by:`. If `requirements.md` has milestones, they win: first unticked → `working_on:` (e.g. `M8 of 12 · hourly job runs`), the one after it → `next:` (e.g. `M9 · email the report`; short name = text before "· Done when"; a line with a `<placeholder>` is template text and not counted, unless the `<...>` sits inside a `code` quote). Last milestone or all done: `next:` from *Next up*. No milestones: `working_on:` = *Now working on* (when PENDING, only the text after the reason). The dashboard re-reads the cards every 30 seconds, fits the window width, and cuts long text with "…" (hover for all). | none |
 | You send any message to Claude, in any folder | A hook reminds Claude: when you must do something, give you ONE step, then wait for your result. | ~25 per message |
@@ -378,21 +378,21 @@ With this set up, the dashboard follows that work by itself:
 | Claude ticked a milestone but did not update `tracking_log.md` | After Claude's reply, a hook asks Claude once to add today's *Last update* line and move the next milestone up. | a few |
 | You send a **Note**, a **Blocker** or an **Unblock** from a project's card | A hook hands it to Claude when a session starts in that project, or with your next message in a running session. Claude writes it into `tracking_log.md`. See [Messages from the dashboard to Claude](#messages-from-the-dashboard-to-claude) below. | ~200 once per message |
 | You close the session | Nothing runs (no hook since 0.2.9). The session's small notepad file in the project's `.claude` folder (it remembers which milestones were ticked when the session started) stays, so `claude --resume` of the same session still knows them. Notepads older than 2 days are deleted at a later start. | none |
-| You move a finished folder out of `work_jira` (for example to your prod folder) | The next time Claude Code starts, a hook moves the card to the Completed tab (how it ended: Moved to prod). **Restore** brings it back. | none |
+| You move a finished folder out of `work_repos` (for example to your prod folder) | The next time Claude Code starts, a hook moves the card to the Completed tab (how it ended: Moved to prod). **Restore** brings it back. | none |
 
-Only cards made this way (they have `source: work_jira`) are ever moved to Completed by the hook. Your other
+Only cards made this way (they have `source: work_repos`, or `source: work_jira` on older cards) are ever moved to Completed by the hook. Your other
 cards and ideas are never touched. Nothing ever changes `priority`.
 
-- A card the hook moved comes back by itself when its folder comes back to `work_jira`.
+- A card the hook moved comes back by itself when its folder comes back to `work_repos`.
 - A card you completed yourself (**✓ Complete**) stays on the Completed tab, even if its folder is still there.
 - A card you bring back with **Restore** stays, even if its folder is gone. Once Claude works in that
   folder again, the normal rules apply again.
-- Every folder in `work_jira` has a card, on the Dashboard or on the Completed tab. A card you delete by
+- Every folder in `work_repos` has a card, on the Dashboard or on the Completed tab. A card you delete by
   hand comes back at the next start while its folder is still there: complete it instead, or move the folder out.
 
-> **Open the project folder, not the whole `work_jira`.** In VS Code: File → Open Folder →
-> `work_jira\ABC-123`. The hooks know the project from the folder you opened. If you open all of
-> `work_jira`, the hooks only keep existing cards up to date and never ask Claude for anything.
+> **Open the project folder, not the whole `work_repos`.** In VS Code: File → Open Folder →
+> `work_repos\ABC-123`. The hooks know the project from the folder you opened. If you open all of
+> `work_repos`, the hooks only keep existing cards up to date and never ask Claude for anything.
 
 ### The gate: no code before the yes
 
@@ -440,11 +440,11 @@ Good to know:
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its
   own folder. Claude can read the old folder's code from there.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
-  `work_jira\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
+  `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or
-  folder is, who owns what, how to call a service) is saved right away in `work_jira\_2nd_brain\`,
+  folder is, who owns what, how to call a service) is saved right away in `work_repos\_2nd_brain\`,
   one page per thing, every fact dated, listed in `index.md`. Claude says `Saved: ...` in one line.
-  The hook makes the folder at your first session in work_jira and gives Claude its index at every
+  The hook makes the folder at your first session in work_repos and gives Claude its index at every
   session start, so Claude looks there before asking you. It is yours alone (the `_` keeps it off
   the dashboard). Ask for a new category ("add a category for queues") or a tidy any time.
   Passwords and tokens never go in: a hook stops them, and Claude saves the steps instead.
@@ -453,29 +453,29 @@ Good to know:
   pages; code files stay where they are and get a page saying what they do and where they are. The
   old folder is never changed or deleted: delete it yourself later, if you want. Claude then lists
   what still names the old folder (rules files, skills, permission lines) and asks before changing any.
-- **Bring in a project from outside work_jira.** Say "bring in `<folder path>`", with the whole path
-  of the folder. The folder moves into `work_jira` as it is, in one move: every file, committed or
+- **Bring in a project from outside work_repos.** Say "bring in `<folder path>`", with the whole path
+  of the folder. The folder moves into `work_repos` as it is, in one move: every file, committed or
   not, and Claude says the new place. Nothing in it is read or changed. It stops, with nothing
-  moved, when a folder of that name is already in `work_jira`, when its card is on the Completed tab
+  moved, when a folder of that name is already in `work_repos`, when its card is on the Completed tab
   (click **Restore** there first), when the folder is on another drive, when a file in it is open in
   another program, or when Claude itself was opened in that folder. Then open Claude in the moved folder:
   from there it is a project like any other (a dashboard card, the missing starter files).
-  Claude first asks if the project already has a folder in `work_jira` under another name (a ticket
+  Claude first asks if the project already has a folder in `work_repos` under another name (a ticket
   folder with only its notes, say). If it has, nothing is moved: join the two by hand, with the steps in
-  `ticket-flow/README.md` under "The project already has a folder in work_jira".
+  `ticket-flow/README.md` under "The project already has a folder in work_repos".
 - **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
   what the code does, A to Z: one short story in simple words, every branch and special case in the
-  order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `work_jira\_2nd_brain\completed_projects\`,
+  order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `work_repos\_2nd_brain\completed_projects\`,
   one page per project, listed in `index.md`. Two fresh helpers check it before it is saved: one
   compares each sentence with the code, one reads only the summary and answers questions from it.
   A ticket closed before this came in gets a reminder at each visit until its page is there (none
   while the summary is being written). For an
-  old project with no ticket, open Claude in work_jira and say "summarise the old repo at `<path>`".
+  old project with no ticket, open Claude in work_repos and say "summarise the old repo at `<path>`".
   A reopened ticket that closes again gets its page rewritten. If a summary of the same name is already
   there in any other case, Claude asks you: same project (rewrite it) or a new name?
 - **Notes on a new library.** When a plan uses a library new to the ticket, Claude asks before a
   background agent reads its official docs (extra tokens). The short note lands in
-  your second brain, `work_jira\_2nd_brain\libraries\<name>.md`. Library notes in the older
+  your second brain, `work_repos\_2nd_brain\libraries\<name>.md`. Library notes in the older
   shared folder (from plugin 0.2.3)? Claude offers to move them there.
 - **Flow feedback.** At the close Claude writes `drafts\flow-feedback.md`: 2 or 3 lines on what
   slowed you in the flow. Pass it to the colleague who looks after ticket-flow, if you like.
@@ -486,7 +486,7 @@ Good to know:
   stopped. Claude is told never to do that to get round a stop, and never to offer you a
   "write it anyway". The code review reads the git changes, so it still shows up there.
 - **Code kept outside the project folder is not checked.** The gate looks at files inside
-  `work_jira\<project>\` only.
+  `work_repos\<project>\` only.
 - **The gate is a guard rail, not a lock.** It reads the creator's yes and your plan approval from
   `requirements.md`, and Claude can write that file. The skills forbid writing a yes nobody gave,
   and the file shows who said it and when, but no code checks that it is true. If a `Status` or
@@ -538,7 +538,7 @@ Good to know:
   with your next messages.
 - **"seen by Claude" means handed over.** A hook gave the message to Claude. It does not yet mean
   that Claude wrote it down.
-- **Claude gets it in that project's folder only.** A session started in the whole `work_jira`
+- **Claude gets it in that project's folder only.** A session started in the whole `work_repos`
   folder, or in another project, does not get the message: it waits.
 - **Git never sees these files.** The `dashboard-inbox` folder hides itself from git, also in an
   older project folder that does not ignore `.claude\`.
@@ -547,7 +547,7 @@ Good to know:
 ### Set it up (once)
 
 **1. Add the folder to `settings.ini`** (Part 1, Step 3), then run `.venv\Scripts\python check_setup.py`.
-The `work_jira_folder:` line should say `[ OK ]`.
+The `work_repos_folder:` line should say `[ OK ]`.
 
 **2. Check that `python` starts Python.** The plugin's hooks start with the plain command `python`:
 
@@ -585,7 +585,7 @@ you if they are still there (a `[WARN] Old hooks:` line). To remove them:
 code $HOME\.claude\settings.json
 ```
 
-Under `"hooks"`, delete every entry that names `work_jira_hooks.py`. Keep the `"permissions"` part.
+Under `"hooks"`, delete every entry that names `work_repos_hooks.py` (or its old name, `work_jira_hooks.py`). Keep the `"permissions"` part.
 Save. VS Code underlines a JSON mistake in red: fix it before you go on.
 
 **6. Let Claude run `project_note.py` without asking.** Find your exact path first. In PowerShell:
@@ -630,26 +630,26 @@ either. If Claude still asks, it typed the command a little differently: answer 
 }
 ```
 
-**7. Move your old allow rules (if you have any).** If `work_jira\.claude\settings.local.json` has a
+**7. Move your old allow rules (if you have any).** If `work_repos\.claude\settings.local.json` has a
 `"permissions"` → `"allow"` list, copy those lines into the `"allow"` list from step 6. When you open
-one project folder, Claude Code no longer reads the settings inside `work_jira\.claude`.
+one project folder, Claude Code no longer reads the settings inside `work_repos\.claude`.
 
-**8. Add these lines to `work_jira\CLAUDE.md`:**
+**8. Add these lines to `work_repos\CLAUDE.md`:**
 
 ```markdown
 ## Dashboard sync
-- Started inside a project folder (work_jira\<name>) = that is the project. Don't ask which one.
+- Started inside a project folder (work_repos\<name>) = that is the project. Don't ask which one.
 - Project paused: start "## Now working on" with PENDING (who, date): reason
 - Never edit the dashboard note.md by hand. The hooks keep it in sync.
   If a hook asks, run the project_note.py command it gives you.
 ```
 
-Then add the rules for milestones and dashboard messages: copy the block from `work_jira_rules.md`
-(in the work-assistant folder) into `work_jira\CLAUDE.md`, in place of the older "Milestones" block
+Then add the rules for milestones and dashboard messages: copy the block from `work_repos_rules.md`
+(in the work-assistant folder) into `work_repos\CLAUDE.md`, in place of the older "Milestones" block
 if there is one. Pasted it before the "Dashboard messages" part was added? Paste the new block over it.
 
-**9. Trust the folder once.** Open `work_jira` in VS Code and start Claude. When Claude Code asks
-whether you trust this folder, say yes. Hooks only run in trusted folders, and trusting `work_jira`
+**9. Trust the folder once.** Open `work_repos` in VS Code and start Claude. When Claude Code asks
+whether you trust this folder, say yes. Hooks only run in trusted folders, and trusting `work_repos`
 covers the project folders inside it.
 
 **10. Check it.** Close Claude and start it again (hooks are read when a session starts). In the
@@ -663,7 +663,7 @@ What the hooks do, and when:
   `Stop` runs after every Claude reply. `SessionEnd`, `SubagentStart` and `SubagentStop` are for the
   project checks only. They send nothing over the network.
 - Each hook starts one script in the plugin (`door.py`), in one Python. It runs the ticket hooks
-  (`work_jira_hooks.py` in the app folder) and the project checks (`ticket-flow/scripts/gates/`, only
+  (`work_repos_hooks.py` in the app folder) and the project checks (`ticket-flow/scripts/gates/`, only
   in a folder with `.claude/gates.json`). The hooks need only Python's standard library, not `.venv`.
 - **To turn every ticket-flow hook off** for a while: create an empty file named `ticket-flow-OFF`
   in your `.claude` folder (`New-Item $HOME\.claude\ticket-flow-OFF`). Delete it to turn them back on.
@@ -709,9 +709,9 @@ by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
-| `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in `work_jira\_2nd_brain\` and finds them later. |
-| `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `work_jira\_2nd_brain\completed_projects\`. Also by hand on an old repo. |
-| `bring-in-repo` (skill) | Moves a project folder from outside `work_jira` into it, whole: every file, committed or not. Nothing else. |
+| `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in `work_repos\_2nd_brain\` and finds them later. |
+| `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `work_repos\_2nd_brain\completed_projects\`. Also by hand on an old repo. |
+| `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole: every file, committed or not. Nothing else. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. A newer guard asks for it before such an edit. Works in any project. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
@@ -783,11 +783,11 @@ Run `.venv\Scripts\python check_setup.py` first. The most common answers:
 | `missing permissions` | Your Slack app was made by hand and missed some. Easiest fix: make a new app from the manifest (Step 5). |
 | `the instant connection did not open` | The work network may block it. Put `slack_mode=backup` in `settings.ini`: the app then checks Slack every 30 seconds instead. |
 | Slack button says "reconnecting…" for minutes | Same as above: `slack_mode=backup`. |
-| A card doesn't follow its work_jira folder | Check you opened the project folder itself in VS Code (not all of `work_jira`), the folder is trusted, and `/hooks` shows the ticket-flow hooks. Then run `.venv\Scripts\python project_note.py sync <ID>` to see the error in plain English. |
+| A card doesn't follow its work_repos folder | Check you opened the project folder itself in VS Code (not all of `work_repos`), the folder is trusted, and `/hooks` shows the ticket-flow hooks. Then run `.venv\Scripts\python project_note.py sync <ID>` to see the error in plain English. |
 | A message starting `Not written:` in the Claude panel | The gate stopped a write: it is too early for that file. The message names the next step. See [The gate](#the-gate-no-code-before-the-yes). Ticked a box by mistake: untick it. |
 | `ticket-flow cannot find the Work Assistant folder` when Claude starts | Run `.venv\Scripts\python check_setup.py` in the app folder. It saves where the folder is. |
 | `[WARN] Old hooks:` in the check | The hooks you once pasted into `settings.json` are still there, next to the plugin. Take them out: "Set it up (once)", step 5. |
-| A message starting `work_jira hook` in the Claude panel | The hook hit a problem; Claude carries on. The message says what. Often `settings.ini` was moved or a note.md is open in another program. |
+| A message starting `work_repos hook` in the Claude panel | The hook hit a problem; Claude carries on. The message says what. Often `settings.ini` was moved or a note.md is open in another program. |
 | `Address already in use` or `WinError 10048` | The app is already running in another PowerShell window. Use that one, or close it first. |
 
 ## Get the newest version
@@ -806,6 +806,28 @@ If you use the ticket-flow plugin, bring it up to date too, then start Claude ag
 claude plugin update ticket-flow@work-assistant
 ```
 
+### Upgrading from work_jira (ticket-flow 0.2.14)
+
+The work folder is now called `work_repos`. Old names still work:
+
+- Your old `work_jira_folder=` line in `settings.ini` still works.
+- Old dashboard cards (`source: work_jira`) still work.
+
+To use the new name:
+
+1. Close all Claude Code sessions and the app first.
+2. Rename the folder (optional), in PowerShell:
+
+   ```powershell
+   Rename-Item $HOME\Desktop\work_jira work_repos
+   ```
+
+3. In `settings.ini`, change the line to `work_repos_folder=`, with the new path if you renamed.
+4. Start the app again.
+5. Paste the new block from `work_repos_rules.md` into your work folder's `CLAUDE.md`
+   ([Set it up](#set-it-up-once), step 8).
+6. Renamed the folder? Trust it once again (step 9): hooks only run in trusted folders.
+
 ---
 
 ## On a work Mac
@@ -820,7 +842,7 @@ Same steps as Windows, with these differences:
 - Use `cp` instead of `copy`, and `open -e settings.ini` instead of `notepad settings.ini`.
 - In `settings.ini`, paths are Mac paths: they start with `/Users/` and use forward slashes, no `C:`.
   For example `projects_folder=/Users/YOUR-NAME/Desktop/projects`. Run `whoami` to see YOUR-NAME.
-- Sync with work_jira: in [Set it up](#set-it-up-once), use the Mac allow line. The plugin's hooks
+- Sync with work_repos: in [Set it up](#set-it-up-once), use the Mac allow line. The plugin's hooks
   start with the plain command `python`. Check with `python --version`. If the Mac answers
   "command not found", the hooks cannot start there yet (not tried on a work Mac so far).
   Without the hooks the dashboard makes the card and folder, but the card never fills in.

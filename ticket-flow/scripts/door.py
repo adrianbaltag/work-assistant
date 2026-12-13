@@ -1,7 +1,7 @@
 """The one door: Claude Code runs this on every ticket-flow hook event, and Git before a commit (`door.py pre-commit`).
 
 One Python start per event. It reads Claude Code's JSON once, then runs two halves in this same Python:
-  1. the ticket half: work_jira_hooks.py in the Work Assistant folder (found by run_hook.find_home);
+  1. the ticket half: work_repos_hooks.py in the Work Assistant folder (found by run_hook.find_home);
   2. the gates half: the project checks in gates/ next to this file.
 Each half runs inside its own try. A crash is logged (~/.claude/state/ticket-flow-errors.log), refuses nothing,
 and the other half still runs.
@@ -69,7 +69,7 @@ def note_crash(claude, what):
 # ---------- the two halves ----------
 
 def ticket_half(event, plugin_root, claude):
-    """Run work_jira_hooks.py for this event. Returns its exit code (0, or 1 for a problem it reports)."""
+    """Run work_repos_hooks.py for this event. Returns its exit code (0, or 1 for a problem it reports)."""
     word = ticket_word(event)
     home = run_hook.find_home(plugin_root, claude)
     if home is None:
@@ -80,8 +80,8 @@ def ticket_half(event, plugin_root, claude):
         return 0
     if str(home) not in sys.path:
         sys.path.insert(0, str(home))
-    import work_jira_hooks
-    return work_jira_hooks.main([word], event=event)
+    import work_repos_hooks
+    return work_repos_hooks.main([word], event=event)
 
 
 def gates_on_path():

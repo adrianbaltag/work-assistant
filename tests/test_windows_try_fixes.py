@@ -11,13 +11,13 @@ All folders are fake (tmp_path), all IDs and names are made up, nothing touches 
 """
 import pytest
 
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from test_project_note import work_project
 from test_ticket_flow import one_line, section, skill_text, table_row
 from test_ticket_gate import (ALL_TICKED, CLOSED, CONFIRMED, DRAFT, OLD, OLD_NO_MILESTONES, PLANNED, WAITING,
                               ticket, write)
 from test_two_way_hooks import rule_block
-from test_work_jira_hooks import begin, setup
+from test_work_repos_hooks import begin, setup
 
 CREATOR = "Did the creator confirm what this ticket is about?"
 BUT = 'Did they add any "but" or extra wish?'

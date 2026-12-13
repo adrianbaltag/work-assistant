@@ -23,7 +23,7 @@ import project_note
 import slack_inbox
 import slack_live
 import todos
-import work_jira_hooks
+import work_repos_hooks
 
 SETTINGS_FILE = notes.SETTINGS_FILE
 load_settings = notes.load_settings     # lives in notes.py so helper scripts can read settings without Flask
@@ -61,7 +61,7 @@ FOLDER_AWAY = ("Can't see the work folder of {} right now (moved, or the VPN is 
                "then try Complete again.")
 TICKET_UNREADABLE = ("Can't read requirements.md of {}. Is it open in another program? Close it, "
                      "then try Complete again.")
-# G3: ✓ Complete moves a ticket folder from work_jira to PROD_SCRIPTS, Restore moves it back. Nothing half done.
+# G3: ✓ Complete moves a ticket folder from work_repos to PROD_SCRIPTS, Restore moves it back. Nothing half done.
 NEED_FOLDER = "Choose the folder for completed projects first."
 FOLDER_LOCKED = ("Could not move the folder {}: a program has a file open in it (VS Code, Claude Code, Excel ...). "
                  "Close that program, then try again. Nothing moved.")
@@ -70,17 +70,17 @@ OTHER_DRIVE = ("Could not move the folder {}: your folder for completed projects
                "drive as {}. Nothing moved.")
 CANT_MAKE = ("Could not make the folder {} or its small hidden file ({}). Type another folder in the box, or check "
              "that you may save files there. Nothing moved.")
-NOT_IN_WORK_JIRA = ("The folder of {} is at {}, not in your work_jira folder ({}), so nothing moved. Move the folder "
-                    "into work_jira (or fix work_jira_folder= in settings.ini and restart the app), then click "
+NOT_IN_WORK_REPOS = ("The folder of {} is at {}, not in your work_repos folder ({}), so nothing moved. Move the folder "
+                    "into work_repos (or fix work_repos_folder= in settings.ini and restart the app), then click "
                     "✓ Complete again.")
 ODD_PROD_FOLDER = ("The card says its folder is at {}, which is not a place the app moves folders from (your user "
-                   "folder, or work_jira's drive). Nothing moved. Fix or empty the prod_folder: line in the card's "
+                   "folder, or work_repos's drive). Nothing moved. Fix or empty the prod_folder: line in the card's "
                    "note.md (in projects\\_archive), then click Restore again.")
 STUCK = ("Could not finish the move of {}: its folder is now at {} and could not be put back. Close any program "
          "using it and move it back yourself, then try again.")
 RESTORE_CLASH = ("{1} already has a folder named {0}. Restore never overwrites it: rename or move that folder, "
                  "then click Restore again. Nothing moved.")
-NO_WORK_JIRA = ("Can't put the folder back from {}: the app can't find your work_jira folder (work_jira_folder= "
+NO_WORK_REPOS = ("Can't put the folder back from {}: the app can't find your work_repos folder (work_repos_folder= "
                 "in settings.ini, or the drive is away). Fix that, restart the app, then click Restore again. "
                 "Nothing moved.")
 FOLDER_MISSING = "The card is back, but its folder was not at {} (moved or deleted?), so only the card came back."
@@ -115,7 +115,7 @@ class Finding(NamedTuple):
     level: str
     text: str
     stops_app: bool = True      # for a "bad" one: the app refuses to start. Not for a folder that is away
-                                # (projects_folder: the page says so; work_jira_folder: its box just greys)
+                                # (projects_folder: the page says so; work_repos_folder: its box just greys)
 
 
 def validate_settings(path=None):
@@ -149,7 +149,7 @@ def validate_settings(path=None):
                                  stops_app=False))
         else:
             found.append(Finding("ok", f"projects_folder: {folder} ({count} projects)"))
-    found.append(check_work_jira_folder(settings.get("work_jira_folder", "").strip()))
+    found.append(check_work_repos_folder(settings.get("work_repos_folder", "").strip()))
     try:
         read_text_limit(settings.get("text_limit", ""))
     except SystemExit as err:
@@ -163,20 +163,20 @@ def validate_settings(path=None):
     return settings, slack, found
 
 
-def check_work_jira_folder(folder):
-    """One Finding for work_jira_folder=. Blank is fine: sync with work_jira is optional."""
+def check_work_repos_folder(folder):
+    """One Finding for work_repos_folder=. Blank is fine: sync with work_repos is optional."""
     if not folder:
-        return Finding("skip", "work_jira_folder= not set: sync with work_jira and the Work project box are off (optional).")
+        return Finding("skip", "work_repos_folder= not set: sync with work_repos and the Work project box are off (optional).")
     if not Path(folder).is_dir():
-        return Finding("bad", f"work_jira_folder= {folder} does not exist. Fix the path in settings.ini, "
-                              "or leave it blank to turn sync with work_jira off." + notes.path_hint(folder),
+        return Finding("bad", f"work_repos_folder= {folder} does not exist. Fix the path in settings.ini, "
+                              "or leave it blank to turn sync with work_repos off." + notes.path_hint(folder),
                        stops_app=False)
     try:
         count = sum(1 for f in Path(folder).iterdir() if project_note.is_project_folder(f))
     except OSError as err:
-        return Finding("bad", f"work_jira_folder= {folder} can't be read ({err.strerror or err}). "
+        return Finding("bad", f"work_repos_folder= {folder} can't be read ({err.strerror or err}). "
                               "Check the path and that you may open it.", stops_app=False)
-    return Finding("ok", f"work_jira_folder: {folder} ({count} project folders)")
+    return Finding("ok", f"work_repos_folder: {folder} ({count} project folders)")
 
 
 def read_text_limit(value):
@@ -232,9 +232,9 @@ def ready_to_complete(project):
         notes.log_once(f"Complete check of {work}", f"can't read requirements.md ({err.strerror or err})")
         return "unreadable"
     notes.log_once(f"Complete check of {work}", None)
-    if work_jira_hooks.is_closed(text):
+    if work_repos_hooks.is_closed(text):
         return "closed"
-    return {"new": "no_requirements", "old": "old_ticket"}.get(work_jira_hooks.state_of_text(text), "")
+    return {"new": "no_requirements", "old": "old_ticket"}.get(work_repos_hooks.state_of_text(text), "")
 
 
 def move_problem(err):
@@ -244,12 +244,12 @@ def move_problem(err):
     return FILE_PROBLEM.format("the project folder", err.strerror or err)
 
 
-def folder_problem(err, name, work_jira):
-    """Plain words for a ticket folder that could not move between work_jira and PROD_SCRIPTS."""
+def folder_problem(err, name, work_repos):
+    """Plain words for a ticket folder that could not move between work_repos and PROD_SCRIPTS."""
     if isinstance(err, PermissionError):
         return FOLDER_LOCKED.format(name)
     if prod_folder.other_drive(err):
-        return OTHER_DRIVE.format(name, work_jira)
+        return OTHER_DRIVE.format(name, work_repos)
     return FILE_PROBLEM.format(f"the folder {name}", err.strerror or err)
 
 
@@ -262,13 +262,13 @@ def open_in_file_manager(path):
 
 
 def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client, model="", text_limit="",
-               slack=None, work_jira_folder="", home=None):
+               slack=None, work_repos_folder="", home=None):
     """Build the Flask app. No folder given = a real run: read it (and jira_url, model, text_limit,
     the slack_ lines) from settings.ini, and start the Slack part.
 
     claude = a function that returns the Claude client; tests pass one that returns a fake.
     slack = the running Slack part (slack_live.Live); tests pass a fake, or none = "not connected".
-    work_jira_folder = where + New project also makes a folder when "Work project" is ticked ("" = box greyed).
+    work_repos_folder = where + New project also makes a folder when "Work project" is ticked ("" = box greyed).
     home = the user folder, where PROD_SCRIPTS is searched for and must be (tests pass a fake one).
     """
     slack_settings = None
@@ -282,12 +282,12 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         jira_url = settings.get("jira_url", "")
         model = settings.get("model", "")
         text_limit = settings.get("text_limit", "")
-        work_jira_folder = settings.get("work_jira_folder", "")
+        work_repos_folder = settings.get("work_repos_folder", "")
     model = model.strip() or claude_chat.DEFAULT_MODEL
-    work_jira_folder = work_jira_folder.strip()
+    work_repos_folder = work_repos_folder.strip()
     user_home = Path(home) if home else Path.home()     # (a route below is called home)
-    # work_jira on another drive (D:): PROD_SCRIPTS may be on that drive too, as a move between drives fails
-    work_root, work_near = prod_folder.work_drive(user_home, work_jira_folder)
+    # work_repos on another drive (D:): PROD_SCRIPTS may be on that drive too, as a move between drives fails
+    work_root, work_near = prod_folder.work_drive(user_home, work_repos_folder)
     prod_roots = [work_root] if work_root else []
     text_limit = read_text_limit(text_limit)
     jira_url = read_jira_url(jira_url)
@@ -343,26 +343,26 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
             raise PageSentOdd()
         return data
 
-    def work_jira_problem():
-        """Why the Work project box is off, or "" when work_jira_folder= is set and the folder is there."""
-        if not work_jira_folder:
-            return "Add work_jira_folder= to settings.ini, then restart the app."
-        if not Path(work_jira_folder).is_dir():
-            return (f"Can't find the folder {work_jira_folder}. Fix work_jira_folder= in settings.ini, "
-                    "then restart the app." + notes.path_hint(work_jira_folder))
+    def work_repos_problem():
+        """Why the Work project box is off, or "" when work_repos_folder= is set and the folder is there."""
+        if not work_repos_folder:
+            return "Add work_repos_folder= to settings.ini, then restart the app."
+        if not Path(work_repos_folder).is_dir():
+            return (f"Can't find the folder {work_repos_folder}. Fix work_repos_folder= in settings.ini, "
+                    "then restart the app." + notes.path_hint(work_repos_folder))
         return ""
 
     @app.get("/")
     def home():
-        problem = work_jira_problem()
-        return render_template("index.html", work_jira=not problem, work_jira_problem=problem,
+        problem = work_repos_problem()
+        return render_template("index.html", work_repos=not problem, work_repos_problem=problem,
                                todo_empty=todos.EMPTY, todo_max=todos.MAX_LENGTH,
                                idea_max=ideas.MAX_LENGTH)
 
     @app.get("/api/projects")
     def api_projects():
         now = datetime.now()
-        project_note.sync_all(projects_folder, work_jira_folder, now)     # cards behind their work folder catch up
+        project_note.sync_all(projects_folder, work_repos_folder, now)     # cards behind their work folder catch up
         try:
             projects = notes.list_projects(projects_folder)
         except OSError as err:
@@ -386,7 +386,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         """+ New project. JSON {id, title, status, work, description, created_by}.
 
         The ID is cleaned ("my idea" -> "my_idea"; work "abc-123" -> "ABC-123") and becomes the folder.
-        work = true: also make work_jira\\<ID>\\ with a ticket.md, and mark the card as following it.
+        work = true: also make work_repos\\<ID>\\ with a ticket.md, and mark the card as following it.
         """
         data = request.get_json(silent=True)
         data = data if isinstance(data, dict) else {}
@@ -397,10 +397,10 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         if status not in notes.NEW_STATUSES:
             return jsonify(error=f"Unknown status: {status}."), 400
         work = data.get("work") is True
-        key = project_note.ticket_key(project_id)      # the same rule as the import of a work_jira folder
+        key = project_note.ticket_key(project_id)      # the same rule as the import of a work_repos folder
         if work and key:
             project_id = key                    # work "abc-123" = Jira key ABC-123 (card, folders, jira:)
-        problem = work_jira_problem() if work else ""
+        problem = work_repos_problem() if work else ""
         if problem:
             return jsonify(error=f"Work project is off. {problem} For a personal idea, untick Work project."), 400
         idea = None
@@ -432,16 +432,16 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
             said += idea_goal(folder, goal)
         if work:
             try:
-                folder, made = project_note.start_work_folder(work_jira_folder, project_id,
+                folder, made = project_note.start_work_folder(work_repos_folder, project_id,
                                                            str(data.get("description") or ""),
                                                            str(data.get("created_by") or ""))
                 project_note.link_card(Path(projects_folder) / project_id, folder)
             except OSError as err:
-                return jsonify(error=f"The card {project_id} was made, but not its work_jira folder "
-                                     f"({err.strerror or err}). Is {work_jira_folder} reachable? "
+                return jsonify(error=f"The card {project_id} was made, but not its work_repos folder "
+                                     f"({err.strerror or err}). Is {work_repos_folder} reachable? "
                                      "Make the folder there by hand."), 400
             if not made:
-                said.append(f"work_jira\\{project_id}\\ already existed: kept as it was, "
+                said.append(f"work_repos\\{project_id}\\ already existed: kept as it was, "
                             "so Created by and the description were not saved.")
         if idea:
             said += idea_remove(which)      # only now: a failure above (e.g. the work folder) keeps the idea
@@ -853,7 +853,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     def not_here():
         """Folders PROD_SCRIPTS must never be in."""
-        return [f for f in (work_jira_folder, str(projects_folder)) if f]
+        return [f for f in (work_repos_folder, str(projects_folder)) if f]
 
     @app.get("/api/prod-folder")
     def api_prod_folder():
@@ -864,7 +864,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
     @app.post("/api/projects/<project_id>/complete")
     def api_complete(project_id):
         """✓ Complete: move the card to _archive (the Completed tab). A ticket card also moves its work folder
-        from work_jira to PROD_SCRIPTS first; both move or neither does. JSON {"prod_folder": path} = the
+        from work_repos to PROD_SCRIPTS first; both move or neither does. JSON {"prod_folder": path} = the
         one-time box's answer; without it the tagged folder is used.
         """
         folder = folder_or_404(project_id)
@@ -898,9 +898,9 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     def move_ticket_out(project_id, work, now):
         """Move a ticket folder into PROD_SCRIPTS. Returns where it went, or an error answer (nothing moved)."""
-        if not work_jira_folder or not project_note.same_folder(work.parent, Path(work_jira_folder)):
-            app.logger.warning("Complete of %s refused: its folder %s is not in work_jira", project_id, work)
-            return jsonify(error=NOT_IN_WORK_JIRA.format(project_id, work, work_jira_folder or "not set")), 400
+        if not work_repos_folder or not project_note.same_folder(work.parent, Path(work_repos_folder)):
+            app.logger.warning("Complete of %s refused: its folder %s is not in work_repos", project_id, work)
+            return jsonify(error=NOT_IN_WORK_REPOS.format(project_id, work, work_repos_folder or "not set")), 400
         data = request.get_json(silent=True)
         typed = data.get("prod_folder") if isinstance(data, dict) else None
         if typed is None:
@@ -926,7 +926,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
             return prod_folder.move_out(work, prod, now)
         except OSError as err:
             app.logger.error("Complete of %s failed: could not move %s to %s", project_id, work, prod, exc_info=err)
-            return jsonify(error=folder_problem(err, work.name, work_jira_folder)), 400
+            return jsonify(error=folder_problem(err, work.name, work_repos_folder)), 400
 
     def move_back(project_id, moved, to):
         """Undo a ticket folder move after its card could not move. Returns an error answer if that fails too."""
@@ -939,7 +939,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/completed/<project_id>/restore")
     def api_restore_project(project_id):
-        """Restore: the ticket folder (if Complete moved one) goes back to work_jira under its own name, then the
+        """Restore: the ticket folder (if Complete moved one) goes back to work_repos under its own name, then the
         card comes back. Answers {id, warning?, still_closed?}: still_closed = its ticket has ## Closed.
         """
         archived = notes.find_archived(projects_folder, project_id)
@@ -971,20 +971,20 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
                 app.logger.warning("Restore of %s refused: its prod_folder %s is outside the allowed places",
                                    project_id, moved)
                 return jsonify(error=ODD_PROD_FOLDER.format(moved)), 400
-            elif not work_jira_folder or not Path(work_jira_folder).is_dir():
-                app.logger.warning("Restore of %s refused: work_jira folder not found", project_id)
-                return jsonify(error=NO_WORK_JIRA.format(moved)), 400
-            elif os.path.lexists(Path(work_jira_folder) / name):
-                app.logger.warning("Restore of %s refused: %s already in work_jira", project_id, name)
-                return jsonify(error=RESTORE_CLASH.format(name, work_jira_folder)), 400
+            elif not work_repos_folder or not Path(work_repos_folder).is_dir():
+                app.logger.warning("Restore of %s refused: work_repos folder not found", project_id)
+                return jsonify(error=NO_WORK_REPOS.format(moved)), 400
+            elif os.path.lexists(Path(work_repos_folder) / name):
+                app.logger.warning("Restore of %s refused: %s already in work_repos", project_id, name)
+                return jsonify(error=RESTORE_CLASH.format(name, work_repos_folder)), 400
             else:
-                back = Path(work_jira_folder) / name
+                back = Path(work_repos_folder) / name
                 try:
                     os.rename(moved, back)
                 except OSError as err:
                     app.logger.error("Restore of %s failed: could not move %s back", project_id, moved, exc_info=err)
-                    return jsonify(error=folder_problem(err, name, work_jira_folder)), 400
-                if str(back) != notes.linked_folder(card_fields):     # work_jira moved since: point the card there
+                    return jsonify(error=folder_problem(err, name, work_repos_folder)), 400
+                if str(back) != notes.linked_folder(card_fields):     # work_repos moved since: point the card there
                     extra["folder"] = str(back)                        # (not always: note lines keep single spaces)
         try:
             new_id = notes.restore_project(projects_folder, archived, datetime.now(),

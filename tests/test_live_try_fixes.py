@@ -15,12 +15,12 @@ import pytest
 import dashboard_inbox as inbox
 import notes
 import project_note as pn
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from test_project_note import history_of, projects, work_project
 from test_review_fixes import claude_lines, log_text, write_log
 from test_ticket_flow import between, section, skill_text, table_row, whole_skill
 from test_two_way_hooks import BLOCKER, NOTE, TODAY, ask, rule_block, send, write_in_log
-from test_work_jira_hooks import NOW, begin, ticket
+from test_work_repos_hooks import NOW, begin, ticket
 
 DAY = "2026-10-22"
 REPO = Path(__file__).parent.parent

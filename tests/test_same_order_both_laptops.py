@@ -21,24 +21,24 @@ def test_project_folders_are_listed_a_to_z_ignoring_capitals(tmp_path):
 def test_new_cards_are_named_a_to_z_ignoring_capitals(tmp_path):
     for name in ("Zeta-1", "boss_rpa", "DEMO-1"):
         work_project(tmp_path, name)
-    added = pn.import_missing(projects(tmp_path), tmp_path / "work_jira", NOW)
+    added = pn.import_missing(projects(tmp_path), tmp_path / "work_repos", NOW)
     assert added == ["boss_rpa", "DEMO-1", "Zeta-1"]
 
 
 def test_synced_cards_are_named_a_to_z_ignoring_capitals(tmp_path):
     for name in ("Zeta-1", "boss_rpa", "DEMO-1"):
         stale_card(tmp_path, name)
-    synced = pn.sync_all(projects(tmp_path), tmp_path / "work_jira", NOW)
+    synced = pn.sync_all(projects(tmp_path), tmp_path / "work_repos", NOW)
     assert synced == ["boss_rpa", "DEMO-1", "Zeta-1"]
 
 
 def test_archived_cards_are_named_a_to_z_ignoring_capitals(tmp_path):
-    work_project(tmp_path, "KEEP-1")                              # work_jira is not empty, so the check runs
+    work_project(tmp_path, "KEEP-1")                              # work_repos is not empty, so the check runs
     for name in ("Zeta-1", "boss_rpa", "DEMO-1"):
         gone = work_project(tmp_path, name)
         pn.create(projects(tmp_path), gone, "", "", NOW)
         os.rename(gone, tmp_path / ("prod_" + name))              # moved to prod
-    archived = pn.archive_gone(projects(tmp_path), tmp_path / "work_jira", NOW)
+    archived = pn.archive_gone(projects(tmp_path), tmp_path / "work_repos", NOW)
     assert archived == ["boss_rpa", "DEMO-1", "Zeta-1"]
 
 

@@ -9,10 +9,10 @@ import pytest
 
 import notes
 import project_note as pn
-import work_jira_hooks as hooks
+import work_repos_hooks as hooks
 from app import create_app
 from test_project_note import LOG, REQUIREMENTS, fields_of, history_of, projects, work_project
-from test_work_jira_hooks import REQS, SESSION, begin, setup, stop, tick
+from test_work_repos_hooks import REQS, SESSION, begin, setup, stop, tick
 
 NOW = datetime(2026, 10, 23, 9, 30)
 
@@ -161,8 +161,8 @@ def test_session_start_goes_on_when_one_folder_has_a_bad_log(tmp_path):
 
 @pytest.fixture
 def work_client(tmp_path):
-    (tmp_path / "work_jira").mkdir(exist_ok=True)
-    app = create_app(projects(tmp_path), work_jira_folder=str(tmp_path / "work_jira"))
+    (tmp_path / "work_repos").mkdir(exist_ok=True)
+    app = create_app(projects(tmp_path), work_repos_folder=str(tmp_path / "work_repos"))
     app.config.update(TESTING=True)
     return app.test_client()
 
@@ -176,8 +176,8 @@ def test_the_dashboard_list_syncs_a_card_that_is_behind(tmp_path, work_client):
 def test_the_dashboard_list_still_answers_when_one_card_cannot_sync(tmp_path, work_client):
     work_project(tmp_path, "DEMO-1", log="no headings\n")
     notes.new_project(projects(tmp_path), "DEMO-1")
-    (tmp_path / "work_jira" / "DEMO-3").mkdir()
-    (tmp_path / "work_jira" / "DEMO-3" / "tracking_log.md").write_bytes(b"## Now working on\n\xe9\n")
+    (tmp_path / "work_repos" / "DEMO-3").mkdir()
+    (tmp_path / "work_repos" / "DEMO-3" / "tracking_log.md").write_bytes(b"## Now working on\n\xe9\n")
     notes.new_project(projects(tmp_path), "DEMO-3")
     stale_card(tmp_path, "DEMO-2")
     response = work_client.get("/api/projects")
@@ -185,10 +185,10 @@ def test_the_dashboard_list_still_answers_when_one_card_cannot_sync(tmp_path, wo
     assert {r["id"]: r["working_on"][:2] for r in response.json["projects"]}["DEMO-2"] == "M7"
 
 
-def test_the_dashboard_list_answers_without_a_work_jira_folder(tmp_path):
+def test_the_dashboard_list_answers_without_a_work_repos_folder(tmp_path):
     notes.new_project(projects(tmp_path), "DEMO-1")
     for folder in ("", str(tmp_path / "nowhere")):
-        app = create_app(projects(tmp_path), work_jira_folder=folder)
+        app = create_app(projects(tmp_path), work_repos_folder=folder)
         app.config.update(TESTING=True)
         assert app.test_client().get("/api/projects").status_code == 200
 
@@ -350,7 +350,7 @@ def test_a_work_card_counts_the_work_folders_files_too(tmp_path):
     work = work_project(tmp_path, "DEMO-1")
     old = (NOW - timedelta(days=20)).timestamp()
     recent = (NOW - timedelta(days=1)).timestamp()
-    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_jira"), ("folder", work)])
+    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_repos"), ("folder", work)])
     os.utime(work / "tracking_log.md", (recent, recent))
     project = notes.read_project(card)
     assert notes.dashboard([project], NOW)[0]["days_ago"] == 1
@@ -368,7 +368,7 @@ def test_a_card_that_is_not_a_work_card_ignores_its_folder_field(tmp_path):
 
 def test_a_missing_work_folder_is_ignored(tmp_path):
     old = (NOW - timedelta(days=20)).timestamp()
-    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_jira"), ("folder", tmp_path / "nope")])
+    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_repos"), ("folder", tmp_path / "nope")])
     assert notes.dashboard([notes.read_project(card)], NOW)[0]["days_ago"] == 20
 
 
@@ -379,7 +379,7 @@ def test_the_work_folders_hidden_files_do_not_count(tmp_path):
     old = (NOW - timedelta(days=20)).timestamp()
     for f in (work / "tracking_log.md", work / ".claude" / "milestone-x.json"):
         os.utime(f, (old if f.name == "tracking_log.md" else NOW.timestamp(),) * 2)
-    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_jira"), ("folder", work)])
+    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_repos"), ("folder", work)])
     assert notes.dashboard([notes.read_project(card)], NOW)[0]["days_ago"] == 20
 
 
@@ -398,7 +398,7 @@ def test_one_bad_folder_does_not_stop_the_sync_loop(tmp_path, monkeypatch):
         return real(card_folder, work_folder)
 
     monkeypatch.setattr(pn, "needs_sync", flaky)
-    hooks.sync_all(str(projects(tmp_path)), str(tmp_path / "work_jira"), NOW)
+    hooks.sync_all(str(projects(tmp_path)), str(tmp_path / "work_repos"), NOW)
     assert fields_of(card)["working_on"].startswith("M7")
 
 

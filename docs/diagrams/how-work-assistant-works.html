@@ -107,7 +107,7 @@ footer{color:var(--text-muted);font-size:var(--fs-small)}
 <main>
   <header>
     <h1>How Work Assistant works</h1>
-    <p class="sub">Left: the dashboard page in your browser. Right: Claude Code working in one ticket folder in work_jira. The arrows between them are how the two stay in step.</p>
+    <p class="sub">Left: the dashboard page in your browser. Right: Claude Code working in one ticket folder in work_repos. The arrows between them are how the two stay in step.</p>
   </header>
   <section class="card">
     <svg viewBox="0 -44 960 854" role="img" aria-label="How Work Assistant works" aria-describedby="d">
@@ -168,23 +168,23 @@ footer{color:var(--text-muted);font-size:var(--fs-small)}
     <h2>Where in the code</h2>
     <ul>
       <li>Project cards: <code>app.py api_projects</code>, <code>notes.py list_projects</code> (one note.md per card in the projects folder)</li>
-      <li>copied to card: <code>project_note.py sync_all</code>, run on every dashboard refresh, at session start (<code>work_jira_hooks.py session_start</code>) and after each Claude reply (<code>work_jira_hooks.py stop</code> → <code>card_check</code>)</li>
+      <li>copied to card: <code>project_note.py sync_all</code>, run on every dashboard refresh, at session start (<code>work_repos_hooks.py session_start</code>) and after each Claude reply (<code>work_repos_hooks.py stop</code> → <code>card_check</code>)</li>
       <li>Send Note or Blocker: <code>app.py api_message</code> → <code>dashboard_inbox.py add</code></li>
-      <li>Message for Claude: a file in <code>&lt;ticket folder&gt;/.claude/dashboard-inbox/</code>; handed over by <code>work_jira_hooks.py dashboard_messages</code> (at session start and with your next prompt)</li>
+      <li>Message for Claude: a file in <code>&lt;ticket folder&gt;/.claude/dashboard-inbox/</code>; handed over by <code>work_repos_hooks.py dashboard_messages</code> (at session start and with your next prompt)</li>
       <li>✓ Complete: <code>app.py api_complete</code>, <code>ready_to_complete</code>, <code>move_ticket_out</code> → <code>prod_folder.py move_out</code></li>
-      <li>Claude session starts: <code>work_jira_hooks.py session_start</code> (also adds missing <code>.gitignore</code> lines: <code>ignore_lines</code>)</li>
+      <li>Claude session starts: <code>work_repos_hooks.py session_start</code> (also adds missing <code>.gitignore</code> lines: <code>ignore_lines</code>)</li>
       <li>Clear the ticket, Plan milestones, Build one milestone: the skills in <code>ticket-flow/skills/</code> (clear-ticket, plan-milestones, build-milestone)</li>
-      <li>Gate: <code>work_jira_hooks.py gate</code>, run before every file write (<code>ticket-flow/hooks/hooks.json</code>, PreToolUse)</li>
-      <li>Tick checks: <code>work_jira_hooks.py after_edit</code> and <code>milestone_check</code></li>
+      <li>Gate: <code>work_repos_hooks.py gate</code>, run before every file write (<code>ticket-flow/hooks/hooks.json</code>, PreToolUse)</li>
+      <li>Tick checks: <code>work_repos_hooks.py after_edit</code> and <code>milestone_check</code></li>
       <li>Ticket notes: <code>requirements.md</code> and <code>tracking_log.md</code>, read by <code>project_note.py read_tracking_log</code>, <code>read_milestones</code></li>
     </ul>
   </section>
   <section class="card notes">
     <h2>Not shown</h2>
     <ul>
-      <li>+ New project with Work project ticked also makes the work_jira folder and links the card to it (<code>project_note.start_work_folder</code>, <code>link_card</code>).</li>
-      <li>At session start, a work_jira folder with no card gets one (<code>import_missing</code>), and a card whose folder has left work_jira moves to the Completed tab (<code>archive_gone</code>).</li>
-      <li>✓ Complete says no when the ticket is not closed, its folder is missing or can't be read, or it is not in work_jira. With no PROD_SCRIPTS folder yet, it asks you for one once.</li>
+      <li>+ New project with Work project ticked also makes the work_repos folder and links the card to it (<code>project_note.start_work_folder</code>, <code>link_card</code>).</li>
+      <li>At session start, a work_repos folder with no card gets one (<code>import_missing</code>), and a card whose folder has left work_repos moves to the Completed tab (<code>archive_gone</code>).</li>
+      <li>✓ Complete says no when the ticket is not closed, its folder is missing or can't be read, or it is not in work_repos. With no PROD_SCRIPTS folder yet, it asks you for one once.</li>
       <li>The gate also stops writes before the creator's yes (notes only), before your plan approval (only PLAN.md), right after a tick (notes only until a new session) and in a closed ticket (notes only).</li>
       <li>After each tick: a new session for the next milestone, back up through the gate.</li>
       <li>A closed ticket can be reopened (<code>reopen: &lt;what broke&gt;</code>), which adds a new milestone. A completed card can be restored from the Completed tab.</li>

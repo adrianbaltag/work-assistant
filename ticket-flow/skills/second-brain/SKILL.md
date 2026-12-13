@@ -1,6 +1,6 @@
 ---
 name: second-brain
-description: Saves and finds the user's own lasting facts in their second brain (the _2nd_brain folder in work_jira). Use when the user gives a fact that will outlive the ticket (where a server, folder or file is, who owns what, how to call a service, a laptop setup step), when they ask what is known about something, when they ask for a new category, when they ask to bring in an old notes folder, or when they ask to tidy the brain.
+description: Saves and finds the user's own lasting facts in their second brain (the _2nd_brain folder in work_repos). Use when the user gives a fact that will outlive the ticket (where a server, folder or file is, who owns what, how to call a service, a laptop setup step), when they ask what is known about something, when they ask for a new category, when they ask to bring in an old notes folder, or when they ask to tidy the brain.
 ---
 
 <!-- "Remember" half adapted from mattpocock/skills (skills/in-progress/chief-of-staff), MIT, © 2026 Matt Pocock.
@@ -10,7 +10,7 @@ description: Saves and finds the user's own lasting facts in their second brain 
 
 A fact the user gives in one ticket is often needed in the next one. Kept only in the chat, it is
 gone after this session. The second brain keeps it: one folder per person, `_2nd_brain` in the
-work_jira folder. The session-start message gives its full path and its `index.md`.
+work_repos folder. The session-start message gives its full path and its `index.md`.
 
 ```
 _2nd_brain/
