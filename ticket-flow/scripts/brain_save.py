@@ -198,6 +198,11 @@ def joined(lines):
 
 # ---------- the 4 actions: each returns (what was saved, the page for usage.log) ----------
 
+def same_quotes(text):
+    """The skill writes a quote inside a fact as ', older lines hold ": both find the same old line."""
+    return text.replace('"', "'")
+
+
 def full_path(text):
     """The code path as a full path: the hook checks that file later, from any folder (milestone 7b)."""
     return str(Path(text).expanduser().resolve())
@@ -220,9 +225,9 @@ def add(args, sb, brain, now):
                       "as UTF-8, then try again.") from None
     when = sb.stamp(now)
     if args.replaces is not None:
-        old = one_line(args.replaces, "the old line")
+        old = same_quotes(one_line(args.replaces, "the old line"))
         found = [number for number, line in enumerate(lines)
-                 if line.startswith("- ") and line.rstrip() in (old, f"- {old}")]
+                 if line.startswith("- ") and same_quotes(line.rstrip()) in (old, f"- {old}")]
         if len(found) != 1:
             log.warning("Brain save refused: %d lines in %s match the old line %r", len(found), page, old)
             raise Refusal(f"Nothing was saved: {'no line' if not found else 'more than one line'} in "

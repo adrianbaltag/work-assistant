@@ -83,6 +83,12 @@ gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops
 token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
 `index.md` and the folders match. A word the whole team uses goes in `GLOSSARY.md`, not here.
 
+From 0.2.19 the skill (and `IMPORT.md`) saves only with `brain_save.py`, and has two more asks:
+"save what we learned" (the session's new facts as one list, saved after your yes) and "learn my
+tools from `<folder>`" (one `utils/` page per script, each fact saved with `--from-code`, listed
+first, saved after your yes). A tidy never moves a line: the fact is added where it belongs and the
+old line is marked replaced.
+
 Have an old notes folder? Say "bring in my old notes folder `<path>`". Claude reads every file,
 shows one list (each note and the page it goes to, or "not understood") and writes nothing before
 your yes. Notes move into pages; a code file stays where it is and gets a page that says what it

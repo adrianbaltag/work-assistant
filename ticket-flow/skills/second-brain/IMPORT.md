@@ -1,8 +1,8 @@
 # Bringing in an old notes folder
 
 The user names a folder of older notes (an old notes repo, a docs folder) to bring into the
-second brain. Every rule in `SKILL.md` still holds: no secret, dated lines, files only by the
-Write and Edit tools, one index line per page.
+second brain. Every rule in `SKILL.md` still holds: no secret, every save through `brain_save.py`
+(its section "The script" says how), one page per thing.
 
 **Never delete or change the old folder.** Only read it. The user deletes it later, if they want.
 
@@ -27,12 +27,16 @@ Write and Edit tools, one index line per page.
 
    The user asks for changes: show the changed lines and wait for the yes again.
 3. **Write. Notes move, code stays.**
-   - A note: its lasting facts go into the pages, by steps 3 to 5 of Save in `SKILL.md`. The date
-     on each line is the date in the note, or else the file's last-changed date, plus where it
-     came from: `- 2025-03-02 (old notes, servers.md): "the config files are in folder X".`
-   - A code file is not moved or copied. It gets a page under `utils/`: what it does, where the
-     file is (its full path), how it is run.
-4. **The index.** Fix every problem the hook reports after the writes.
+   - A note: its lasting facts go into the pages, by steps 3 and 4 of Save in `SKILL.md`. The
+     script stamps today; the fact itself starts with the date in the note (else the file's
+     last-changed date) and where it came from:
+     `... add servers/report-server "2025-03-02 (old notes, servers.md): 'the config files are in folder X'"`
+   - A code file is not moved or copied. It gets a page under `utils/`, as step 3 of Learn my
+     tools in `SKILL.md` says: what it does, where the file is, how it is run. The old folder may
+     be deleted later, so first ask the user where the real code lives (a repo, a shared folder).
+     Each fact then gets `--from-code <that full path>`. It lives nowhere else: save the facts
+     without `--from-code`.
+4. **The index.** Fix every problem the script lists after a save, with the script.
 5. **Files that still point at the old folder.** Search for the old folder's path (both `\` and
    `/`). Search only these, in the `.claude` folder in the user's home folder and in the work
    folder (its `CLAUDE.md` and its `.claude` folder): the rules files (`CLAUDE.md`, `rules`), the

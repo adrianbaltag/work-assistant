@@ -459,6 +459,10 @@ Good to know:
   The hook makes the folder at your first session and gives Claude its index at every session start,
   in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
   gets a warning at every start. Ask for a new category ("add a category for queues") or a tidy any time.
+  From ticket-flow 0.2.19 you can also say "save what we learned" (Claude lists the session's new facts
+  and saves them after your yes) or "learn my tools from `<folder>`" (one page per script in `utils`,
+  listed first, saved after your yes; the folder is only read). A tidy never moves or deletes a line:
+  the fact is saved again where it belongs and the old line is marked replaced.
   Passwords and tokens never go in: a hook stops them, and Claude saves the steps instead.
 - **Bring in an old notes folder.** Say "bring in my old notes folder `<path>`". Claude reads every
   file, shows one list (note -> page, or "not understood") and waits for your yes. Notes move into

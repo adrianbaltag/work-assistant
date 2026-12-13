@@ -1,6 +1,6 @@
 ---
 name: second-brain
-description: Saves and finds the user's own lasting facts in their second brain (the folder brain_folder= in settings.ini names). Use when the user gives a fact that will outlive the ticket (where a server, folder or file is, who owns what, how to call a service, a laptop setup step), when they ask what is known about something, when they ask for a new category, when they ask to bring in an old notes folder, or when they ask to tidy the brain.
+description: Saves and finds the user's own lasting facts in their second brain (the folder brain_folder= in settings.ini names). Use when the user gives a fact that will outlive the ticket (where a server, folder or file is, who owns what, how to call a service, a laptop setup step), when they ask what is known about something, when they say "save what we learned", when they say "learn my tools from <folder>", when they ask for a new category, when they ask to bring in an old notes folder, or when they ask to tidy the brain.
 ---
 
 <!-- "Remember" half adapted from mattpocock/skills (skills/in-progress/chief-of-staff), MIT, © 2026 Matt Pocock.
@@ -14,25 +14,54 @@ gone after this session. The second brain keeps it: one folder per person, in it
 
 ```
 _2nd_brain/
-  index.md
+  index.md     every page, one line each, under its folder's heading and Holds: line
+  usage.log    one line per page handed to Claude or saved (the script and the hooks write it)
   apis/  servers/  paths/  people/  libraries/  utils/
   projects/  completed_projects/  retro_issues/  ui_references/
 ```
 
-Pages in `completed_projects/` come from the `ticket-flow:project-summary` skill.
+Each folder's `Holds:` line in `index.md` says what goes in it. `utils/` holds the user's own tools
+(one page each) and the setup logs page. Pages in `completed_projects/` come from the
+`ticket-flow:project-summary` skill.
 
 ## Rules for the whole skill
 
 - **Never a secret.** No password, token, key or login value in a page. Save the steps: where the
-  login comes from, which environment variable holds it. A hook stops a write that holds a
-  secret-shaped value; then write it again without the value.
-- **Files: only `${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py` writes them**, and a new category
-  too (the top of `brain_save.py` lists its actions). Read brain files with the Read tool. A hook
-  guards both.
-- **History, not the present.** Every fact has a date. A fact that changed gets a new dated line,
-  and the old line stays, marked `(replaced <date>)` at its end. Nothing is ever deleted.
-- **One thing per page.** A server, a service, a person, a library: each its own page.
-- Plain, short lines. Keep it short: say each thing once, the reason in a few words.
+  login comes from, which environment variable holds it. The script refuses a secret-shaped value;
+  then save it again without the value.
+- **Files: only `${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py` writes them**: pages, index lines
+  and new categories. Read brain files with the Read tool. A hook refuses any other write, and any
+  shell command that names the brain folder.
+- **History, not the present.** The script stamps every fact. A fact that changed gets a new line,
+  and the old line stays, marked `(replaced <stamp>)`. A line or page is never deleted or moved.
+- **One thing per page.** A server, a service, a person, a library, a tool: each its own page.
+- Plain, short lines. Say each thing once, the reason in a few words.
+
+## The script
+
+Run it with each text in double quotes (a quote inside a fact: write it as `'`):
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py" <action> ...
+```
+
+Windows: `python "${CLAUDE_SKILL_DIR}\..\..\scripts\brain_save.py" <action> ...`. If
+`${CLAUDE_SKILL_DIR}` is not filled in with a real folder, use the "Base directory for this skill"
+that Claude Code shows when the skill loads. The 4 actions:
+
+- `add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"]`: one fact at the
+  end of the page. `--from-code`: the fact was read from that file; give its full path. When the
+  file changes, a hook asks you to read it again and fix the fact. `--replaces`: copy the old line
+  whole, as the page has it, with each `"` in it written as `'`; it gets `(replaced <stamp>)`.
+- `new-page <category>/<page> "<title>" "<index line>" [--names "a|b"]`: an empty page and its
+  `index.md` line. The title and names are words the user will type: a page named in a message
+  is handed to Claude.
+- `new-category <name> "<holds>"`: the folder, its heading and its `Holds:` line.
+- `add-name <category>/<page> "<name>"`: one more name on a page's index line.
+
+It answers in one line. `Saved: ...` = done. `Nothing was saved: ...` = nothing written; do what
+the sentence says and run it again. After a save it may list index problems: fix each one with
+the script, now.
 
 ## Save
 
@@ -44,26 +73,42 @@ When the user gives a lasting fact, save it in the same turn. Saved for later, i
    report name): it goes into the team's word list, not a brain page. Read
    `${CLAUDE_SKILL_DIR}/../clear-ticket/WORD-LIST.md` and follow it. That path does not open: the
    file is `clear-ticket/WORD-LIST.md` one folder up from this skill's base directory.
-3. **Find the pages.** Read `index.md`. Update every page the fact touches, not only a new page
-   (a server moved: the server's page and the path's page).
-4. **Write the lines.** Copy the important words as they were said, with who said them and when:
+3. **Find the pages.** Read `index.md`. Save to every page the fact touches, not only a new page
+   (a server moved: the server's page and the path's page). No page yet: `new-page` first.
+4. **Write the fact.** Copy the important words as they were said, with who said them, then `add`:
 
-   ```markdown
-   # Report server
-   - 2026-12-06, from a colleague's chat message (ticket DEMO-12): "the config files are in folder X".
-   - 2026-12-20: moved to folder Y. (replaces the line of 2026-12-06)
+   ```bash
+   ... add servers/report-server "from a colleague's chat message (ticket DEMO-12): 'the config files are in folder X'"
+   ... add servers/report-server "moved to folder Y" --replaces "- 12/06/2026 10:15 EST: from a colleague's chat message (ticket DEMO-12): 'the config files are in folder X'"
    ```
 
-   On the old line, add `(replaced 2026-12-20)` at its end.
-5. **The index.** A new page gets one line under its category heading, in exactly this shape:
+5. **Tell the user** in one line: `Saved: <what>, in <page>`.
 
-   ```markdown
-   - [Report server](servers/report-server.md): what is on it, folder by folder.
-   ```
+## Save what we learned
 
-   A hook checks `index.md` after each edit in the folder. A problem it reports between the page
-   and its index line goes away with the second write; any other problem: fix it now.
-6. **Tell the user** in one line: `Saved: <what>, in <page>`.
+The user says "save what we learned":
+
+1. Go through this session: every lasting fact that came up (a path, a server, how a tool runs, a
+   setup step that worked, a gotcha). Leave out what is already in the brain and what is for this
+   ticket only.
+2. Show ONE list, one line per fact, with its page (`new page` or `adds a line`), then wait for the
+   user's yes. A change: show the changed lines and wait again.
+3. Save each fact by steps 3 and 4 of Save. A fact read from a file: `--from-code <full path>`.
+4. Tell the user in one line: `Saved: <n> facts, in <pages>`.
+
+## Learn my tools
+
+The user says "learn my tools from <folder>": one page per tool in `utils/`.
+
+1. Read every script in the folder, subfolders too (`.py`, `.ps1`, `.sh`, `.bat`, `.sql` and the
+   like). Other files go on the list as "not a tool". More than 30 scripts: say how many and ask
+   whether to go in parts. The folder is only read, never changed.
+2. Show ONE list, one line per file: `sync_files.py -> utils/sync-files.md (new page)`, or `(adds
+   a line)` when its page is there. Then wait for the user's yes.
+3. For each tool: `new-page utils/<tool>` with the file name as a name, then one `add` per fact,
+   each with `--from-code <full path of the file>`: what it does, how it is run (the command), what
+   it needs (settings, environment variable names, never their values), what it writes and where.
+4. Tell the user in one line: `Saved: <n> tool pages from <folder>`.
 
 ## Look up
 
@@ -71,18 +116,17 @@ Before you ask the user something, and when they ask what is known about a thing
 
 1. The index from the session-start message (cut short: read `index.md`). Open only the pages
    whose line matches.
-2. Answer with the fact, its date and its page. Two facts that clash: give both, with dates,
+2. Answer with the fact, its stamp and its page. Two facts that clash: give both, with stamps,
    and ask which one is right.
 3. Nothing there: say so. Never fill the gap from memory.
 
 ## New category
 
-The user asks for one ("add a category for queues"): make the folder (lowercase, `_` between
-words) and, in `index.md`, its heading and a `Holds:` line, in the same turn:
+The user asks for one ("add a category for queues"): in the same turn, `new-category` with a
+lowercase name (`_` between words) and one `Holds:` line:
 
-```markdown
-## queues
-Holds: message queues: names, what reads them, who owns them.
+```bash
+... new-category queues "message queues: names, what reads them, who owns them."
 ```
 
 ## Old notes folder
@@ -92,5 +136,9 @@ Bringing in an old notes folder: read `IMPORT.md`, next to this file.
 ## Tidy
 
 Only when the user asks. Read `index.md` and every page. Show ONE list: facts that clash, facts
-that look stale (a newer fact elsewhere says otherwise), pages in the wrong category. Wait for the
-user's yes, then mark the old lines `(replaced <date>)` and move lines between pages. Never delete.
+that look stale (a newer fact elsewhere says otherwise), facts or pages in the wrong category.
+Wait for the user's yes. Tidy never moves a line: `add` the fact again where it belongs (its words,
+plus `(first saved <stamp> in <old page>)`; a new page with `new-page` first), then mark the old
+line with `add <old page> "now in <new page>" --replaces "<old line>"`. An old line that says
+`read from the code (<path>)`: give the new one `--from-code <path>` too, so it stays checked. A
+clash: `add` the right fact with `--replaces` on the wrong one.

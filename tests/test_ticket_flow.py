@@ -1834,6 +1834,67 @@ def test_the_import_searches_only_the_rules_skills_and_settings_not_transcripts(
     assert "Never search the session transcripts" in step_5
 
 
+# ---------- plugin 0.2.19: the second-brain skill, new text (setup rethink M8) ----------
+
+def brain_section(heading):
+    """One `## ` section of the second-brain skill, up to the next one."""
+    text = skill_text("second-brain") + "\n## "
+    return one_line(between(text, f"\n## {heading}\n", "\n## "))
+
+
+def test_the_brain_skill_gives_every_brain_save_action_exactly_as_the_script_takes_it():
+    """Each usage line at the top of brain_save.py, word for word, so the skill can't drift from the script."""
+    script = (PLUGIN / "scripts" / "brain_save.py").read_text(encoding="utf-8")
+    usage = [line.split("brain_save.py ", 1)[1] for line in script.splitlines() if line.startswith("    brain_save.py ")]
+    assert len(usage) == 4
+    text = skill_text("second-brain")
+    for line in usage:
+        assert line in text, line
+    assert "python3 \"${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py\"" in text
+    assert "python \"${CLAUDE_SKILL_DIR}\\..\\..\\scripts\\brain_save.py\"" in text      # Windows
+
+
+def test_save_what_we_learned_lists_the_new_facts_first_and_saves_after_a_yes():
+    meta, _ = front_matter(skill_text("second-brain"))
+    assert '"save what we learned"' in meta["description"]
+    part = brain_section("Save what we learned")
+    assert "ONE list" in part and "wait for the user's yes" in part.casefold()
+    assert "--from-code" in part
+
+
+def test_learn_my_tools_makes_one_utils_page_per_tool_after_a_yes():
+    meta, _ = front_matter(skill_text("second-brain"))
+    assert '"learn my tools from <folder>"' in meta["description"]
+    part = brain_section("Learn my tools")
+    assert "one page per tool" in part and "utils/" in part and "--from-code" in part
+    assert "ONE list" in part and "wait for the user's yes" in part.casefold()
+
+
+def test_tidy_adds_a_new_line_and_marks_the_old_one_replaced():
+    part = brain_section("Tidy")
+    assert "--replaces" in part and "never moves a line" in part
+    assert "move lines between pages" not in part
+
+
+def test_tidy_keeps_a_code_fact_tied_to_its_file():
+    """M8 review: a copy without --from-code is no longer checked when its file changes."""
+    part = brain_section("Tidy")
+    assert "read from the code (<path>)" in part and "--from-code <path>" in part
+
+
+def test_the_import_ties_code_facts_to_where_the_code_really_lives():
+    """M8 review, the user's "B": the old folder may be deleted, so ask where the real code lives."""
+    step_3 = one_line(between(side_file("second-brain", "IMPORT.md"), "\n3. ", "\n4. "))
+    assert "where the real code lives" in step_3 and "--from-code <that full path>" in step_3
+    assert "without `--from-code`" in step_3
+
+
+def test_the_import_saves_through_the_script_too():
+    text = one_line(side_file("second-brain", "IMPORT.md"))
+    assert "brain_save.py" in text and "--from-code" in text
+    assert "Write and Edit" not in text
+
+
 # ---------- plugin 0.2.6: the project summary (plan 2026-12-06) ----------
 # A-to-Z story of a finished project in <brain>/completed_projects/<name>.md, checked by two fresh agents.
 # The Stop hook's reminder: tests/test_project_summary.py.
@@ -1842,9 +1903,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_18():                              # 0.2.18: brain guards + code-fact note (M7b)
+def test_the_plugin_version_is_0_2_19():                              # 0.2.19: second-brain skill, new text (M8)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.18"
+    assert meta["version"] == "0.2.19"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

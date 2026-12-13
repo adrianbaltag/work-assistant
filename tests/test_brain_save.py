@@ -195,6 +195,33 @@ def test_add_replaces_without_the_dash(home, capsys):
     assert page_lines(home)[1] == f"- {STAMP}: old fact. (replaced {LATER_STAMP})"
 
 
+def old_skill_line(home, line):
+    """A line the old skill wrote with the Write tool: double quotes and all."""
+    page = brain_of(home) / "servers" / "report-server.md"
+    page.write_text(page.read_text(encoding="utf-8") + line + "\n", encoding="utf-8")
+
+
+def test_add_replaces_finds_a_double_quoted_line_given_with_single_quotes(home, capsys):
+    """M8 review: the skill writes a quote inside a fact as ', but older lines hold "."""
+    make_page(home, capsys)
+    old = '- 2026-12-06, from a chat message (ticket DEMO-12): "the config files are in folder X".'
+    old_skill_line(home, old)
+    given = old.replace('"', "'")
+    assert run(home, "add", "servers/report-server", "moved to folder Y.", "--replaces", given, now=LATER) == 0
+    assert page_lines(home)[1] == f"{old} (replaced {LATER_STAMP})"          # the page keeps its own quotes
+
+
+def test_add_replaces_two_lines_that_differ_only_in_quotes_is_refused(home, capsys):
+    make_page(home, capsys)
+    old_skill_line(home, '- 2026-12-06: "folder X".')
+    old_skill_line(home, "- 2026-12-06: 'folder X'.")
+    capsys.readouterr()
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "add", "servers/report-server", "new.", "--replaces", "- 2026-12-06: 'folder X'."))
+    assert "more than one line" in message
+    assert snapshot(brain_of(home)) == before
+
+
 def test_add_replaces_a_line_not_there_is_refused(home, capsys):
     make_page(home, capsys)
     run(home, "add", "servers/report-server", "old fact.")
