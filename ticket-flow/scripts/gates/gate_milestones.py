@@ -165,16 +165,31 @@ def why_no_milestones(root):
     return None
 
 
+def apply_change(text, change):
+    """One Edit change applied to the text. None if its old text isn't there."""
+    old, new = change.get("old_string"), change.get("new_string")
+    if not isinstance(old, str) or not isinstance(new, str) or old not in text:
+        return None
+    return text.replace(old, new) if change.get("replace_all") else text.replace(old, new, 1)
+
+
 def text_after(root, event):
-    """The text requirements.md would hold after this Write or Edit. None if the Edit's old text isn't there."""
+    """The text requirements.md would hold after this Write, Edit or MultiEdit. None if a change can't be applied.
+
+    A MultiEdit holds a list of Edit changes, applied in turn, each to the text the one before left.
+    """
     tool_input = event.get("tool_input") or {}
     if event.get("tool_name") == "Write":
         return tool_input.get("content")
-    old, new = tool_input.get("old_string"), tool_input.get("new_string")
-    text = read_text(root, REQUIREMENTS) or ""
-    if not isinstance(old, str) or not isinstance(new, str) or old not in text:
+    changes = tool_input.get("edits") if event.get("tool_name") == "MultiEdit" else [tool_input]
+    if not isinstance(changes, list) or not changes:
         return None
-    return text.replace(old, new) if tool_input.get("replace_all") else text.replace(old, new, 1)
+    text = read_text(root, REQUIREMENTS) or ""
+    for change in changes:
+        text = apply_change(text, change) if isinstance(change, dict) else None
+        if text is None:
+            return None
+    return text
 
 
 def before_edit(root, config, session_id, path, event):

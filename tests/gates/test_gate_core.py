@@ -1,7 +1,10 @@
 """Tests for the shared parts: finding the project, config, log, session notes, Git helpers."""
 
 import json
+import os
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from gate_helpers import commit_all, git, write
@@ -382,3 +385,16 @@ def test_git_that_cannot_run_or_hangs_is_logged_and_returns_none(repo, monkeypat
 
     assert gate_core.git_output(repo, "status") is None
     assert "git status failed" in read_log(repo)
+
+
+@pytest.mark.parametrize("module, name", [("gate_core", "SKILL_FOLDER"), ("gate_core", "ERROR_LOG"),
+                                          ("gates", "ERROR_LOG")])
+def test_shared_files_follow_claude_config_dir(tmp_path, module, name):
+    """The off switch follows CLAUDE_CONFIG_DIR, so the skill marks and error logs must too."""
+    gates_folder = Path(gate_core.__file__).parent
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(tmp_path / "other")}
+    code = f"import {module}; print({module}.{name})"
+    done = subprocess.run([sys.executable, "-c", code], cwd=gates_folder, env=env,
+                          capture_output=True, text=True, check=True)
+
+    assert Path(done.stdout.strip()).parent.parent == tmp_path / "other"

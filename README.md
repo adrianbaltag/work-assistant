@@ -661,7 +661,7 @@ What the hooks do, and when:
 - `SessionStart` runs when a Claude session starts. `UserPromptSubmit` runs when you send a message.
   `PreToolUse` (the gate) runs before Claude edits or writes a file, and `PostToolUse` right after.
   `Stop` runs after every Claude reply. `SessionEnd`, `SubagentStart` and `SubagentStop` are for the
-  project checks only. They send nothing over the network.
+  project checks only (the last two only for the reviewer, `code-reviewer` or `ticket-flow:code-reviewer`). They send nothing over the network.
 - Each hook starts one script in the plugin (`door.py`), in one Python. It runs the ticket hooks
   (`work_repos_hooks.py` in the app folder) and the project checks (`ticket-flow/scripts/gates/`, only
   in a folder with `.claude/gates.json`). The hooks need only Python's standard library, not `.venv`.

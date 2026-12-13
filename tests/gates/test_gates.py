@@ -36,7 +36,7 @@ def edit_event(name, repo, path, tool="Edit", session="s1"):
 
 # ---------- what each event does ----------
 
-@pytest.mark.parametrize("tool", ["Edit", "Write"])
+@pytest.mark.parametrize("tool", ["Edit", "Write", "MultiEdit"])
 def test_edit_before_runs_the_before_checks(repo, tool):
     fire(edit_event("PreToolUse", repo, "app.py", tool))
 
@@ -287,8 +287,16 @@ def test_block_mode_refuses_with_the_reason_and_the_fix_on_stderr_only(repo, cap
     assert out.out == ""
     assert "no-milestones: app.py: requirements.md holds no milestone yet" in out.err
     assert "Add a milestone to requirements.md" in out.err
-    assert "tell Adrian" in out.err
+    assert "tell the user" in out.err
     assert "BLOCKED no-milestones app.py" in log_of(repo)
+
+
+def test_refusal_texts_name_no_person():
+    """Colleagues read these texts too, and the repo is public."""
+    text = gate_run.refusal_message([(rule, "x") for rule in [*gate_run.FIXES, "unknown-rule"]])
+
+    assert "Adrian" not in text
+    assert "Ask the user." in text
 
 
 def test_watch_mode_never_refuses(repo, capsys):

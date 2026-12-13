@@ -549,6 +549,15 @@ def test_pass_from_the_reviewer_stop_is_saved_against_this_code(repo):
     assert "NOTED reviewer-result PASS" in log_of(repo)
 
 
+def test_the_plugin_reviewer_by_its_full_name_counts_too(repo):
+    """Inside a ticket folder Claude starts the reviewer as ticket-flow:code-reviewer."""
+    fire(reviewer_event(repo, "SubagentStart", agent_type="ticket-flow:code-reviewer"))
+    fire(reviewer_event(repo, "SubagentStop", agent_type="ticket-flow:code-reviewer",
+                        last_assistant_message="Fine.\n\nVERDICT: PASS"))
+
+    assert gate_core.read_proof(repo, "review") == {"code": code_of(repo), "verdict": "PASS"}
+
+
 def test_fix_from_the_reviewer_stop_is_saved_too(repo):
     fire(reviewer_event(repo, "SubagentStart"))
     fire(reviewer_event(repo, "SubagentStop", last_assistant_message="a.py:1 — BUG — no\n\nVERDICT: FIX"))

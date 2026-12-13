@@ -411,6 +411,17 @@ def test_a_changed_ticked_milestone_would_block(planned, change, what):
     assert f"WOULD-BLOCK list-change M1 {what}, it was ticked" in log_of(planned)
 
 
+def test_a_multiedit_on_requirements_is_judged_before_it_lands(planned):
+    """A MultiEdit sends its changes as a list; each one is applied in turn, as Claude Code does."""
+    edits = [{"old_string": "read the file", "new_string": "read two files"},
+             {"old_string": "- [ ] M2", "new_string": "- [x] M2"}]
+    fire({**edit_event(planned, "requirements.md"), "tool_name": "MultiEdit",
+          "tool_input": {"file_path": str(planned / "requirements.md"), "edits": edits}})
+
+    assert "WOULD-BLOCK list-change M1 reworded, it was ticked" in log_of(planned)
+    assert "checked only after the edit" not in log_of(planned)
+
+
 def test_a_tick_alone_is_not_a_list_change(planned):
     tick_m2(planned)
 

@@ -94,7 +94,7 @@ def test_the_gate_runs_before_every_tool_that_writes_a_file():
 def test_the_reviewer_events_are_only_for_the_code_reviewer():
     for event in ("SubagentStart", "SubagentStop"):
         (group,) = hook_entries()[event]
-        assert group["matcher"] == "code-reviewer"
+        assert set(group["matcher"].split("|")) == {"code-reviewer", "ticket-flow:code-reviewer"}
 
 
 @pytest.mark.parametrize("event", ["Stop", "PreToolUse", "PostToolUse"])

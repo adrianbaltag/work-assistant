@@ -13,7 +13,7 @@ import gate_edit
 import gate_milestones
 import gate_proof
 
-EDIT_TOOLS = ("Edit", "Write")
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
 HANDBACK = "SubagentHandback"
 FIXES = {
     "test-first": "Write or change a test file for this first (test_globs in .claude/gates.json say which files count).",
@@ -22,11 +22,11 @@ FIXES = {
     "one-milestone": "One milestone per session: write a progress note and stop. The next one is for a new session.",
     "git": "Make a branch for the open milestone first: git switch -c feat/<milestone>.",
     "list-change": "Ticked milestones never change. Leave the line as it was.",
-    "tick-proof": "Make the named tests pass, or for a user check ask Adrian to type: tested ok.",
+    "tick-proof": "Make the named tests pass, or for a user check ask the user to type: tested ok.",
     "writing-for-agents": "Run the writing-for-agents skill, then make this edit again.",
     "unfinished-session": "Write one line under '## Now working on' in tracking_log.md about where this stands.",
     "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
-                    "test, and Adrian's tested ok for screen work.",
+                    "test, and the user's tested ok for screen work.",
 }
 
 
@@ -93,8 +93,8 @@ def refusal_message(refusals):
     lines = ["The project checks refused this (.claude/gates.json):"]
     for rule, detail in refusals:
         lines.append(f"- {rule}: {detail}")
-        lines.append(f"  Fix: {FIXES.get(rule, 'Ask Adrian.')}")
-    lines.append("If a check is wrong, stop and tell Adrian. Don't work around it.")
+        lines.append(f"  Fix: {FIXES.get(rule, 'Ask the user.')}")
+    lines.append("If a check is wrong, stop and tell the user. Don't work around it.")
     return "\n".join(dict.fromkeys(lines)) + "\n"
 
 

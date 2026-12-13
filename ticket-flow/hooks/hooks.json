@@ -27,12 +27,12 @@
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "SubagentStart": [
-      { "matcher": "code-reviewer",
+      { "matcher": "code-reviewer|ticket-flow:code-reviewer",
         "hooks": [ { "type": "command", "timeout": 30,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "SubagentStop": [
-      { "matcher": "code-reviewer",
+      { "matcher": "code-reviewer|ticket-flow:code-reviewer",
         "hooks": [ { "type": "command", "timeout": 30,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ]

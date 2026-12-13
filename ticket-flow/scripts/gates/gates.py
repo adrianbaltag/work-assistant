@@ -10,11 +10,14 @@ The check files load inside half() and commit(), so a broken one can't get past 
 
 import json
 import logging
+import os
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-ERROR_LOG = Path.home() / ".claude" / "state" / "gates-errors.log"
+# The same rule as run_hook.claude_folder, written out: this file must load even when no other file does.
+CLAUDE_FOLDER = Path(os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or Path.home() / ".claude")
+ERROR_LOG = CLAUDE_FOLDER / "state" / "gates-errors.log"
 CRASH_LOG_BYTES = 1_000_000
 REFUSED = 2  # Claude Code reads exit 2 as "refused" and shows stderr to Claude. Git stops on any exit but 0.
 

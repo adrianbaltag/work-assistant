@@ -11,18 +11,22 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from setup_logging import setup_logging
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run_hook.py, the door's folder finder
+from run_hook import claude_folder  # noqa: E402
+
 GATES_FILE = Path(".claude") / "gates.json"
 STATE_FOLDER = Path(".claude") / "state"
 LOG_NAME = "gates.log"
 WAITING_NAME = "typed-waiting.json"
-ERROR_LOG = Path.home() / ".claude" / "state" / "gates-errors.log"
-SKILL_FOLDER = Path.home() / ".claude" / "state" / "gates-skills"
+ERROR_LOG = claude_folder(os.environ) / "state" / "gates-errors.log"
+SKILL_FOLDER = claude_folder(os.environ) / "state" / "gates-skills"
 GIT_TIMEOUT = 10
 DEFAULTS = {
     "test_command": "",

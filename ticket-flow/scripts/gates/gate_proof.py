@@ -21,7 +21,7 @@ TEST_TIMEOUT = 300
 COMMIT_TEST_TIMEOUT = 60  # Claude's Bash call gives up after 2 minutes, which would stop the commit.
 WAIT_SECONDS = 60 * 60  # A typed word whose message isn't in the transcript after this is dropped.
 FINISHED = ("green", "red")
-REVIEWER = "code-reviewer"
+REVIEWERS = ("code-reviewer", "ticket-flow:code-reviewer")  # the plugin's own, by its full name
 REVIEW_DIFF = "reviewer.diff"
 MAX_DIFF_FILE_BYTES = 1_000_000
 CACHE_FILES = ("__pycache__/*", "*/__pycache__/*", "*.pyc")  # Running the tests rewrites these.
@@ -155,7 +155,7 @@ def report_repeats(root, session_id):
 # ---------- reviewer ----------
 
 def is_reviewer(event):
-    return event.get("agent_type") == REVIEWER
+    return event.get("agent_type") in REVIEWERS
 
 
 def why_left_out(root, config, path):

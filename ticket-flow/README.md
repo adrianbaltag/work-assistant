@@ -215,12 +215,15 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    The first newer guard (0.2.13): an edit to a `SKILL.md`, a `CLAUDE.md`, or an `.md` in a
    `skills`, `rules` or `agents` folder waits until the `writing-for-agents` skill has run in that
    session. Once per session is enough.
+   Since 0.2.15 the checks also see `MultiEdit`, and the reviewer by either name (`code-reviewer`
+   or `ticket-flow:code-reviewer`). Their texts say "the user", never a name.
 
 A crash in one half is logged in `~/.claude/state/ticket-flow-errors.log`, refuses nothing, and the
 other half still runs. Two answers become one: a refusal from either half is one "deny" with both reasons.
 
-**Off switch:** while a file named `ticket-flow-OFF` sits in your Claude Code folder (`~/.claude`),
-the door does nothing at all. Delete the file to turn the hooks back on.
+**Off switch:** while a file named `ticket-flow-OFF` sits in your Claude Code folder (`~/.claude`,
+or the folder `CLAUDE_CONFIG_DIR` names), the door does nothing at all. The checks keep their skill
+marks and error log in that same folder (since 0.2.15). Delete the file to turn the hooks back on.
 
 The door finds the app folder in two places (`scripts/run_hook.py`):
 
