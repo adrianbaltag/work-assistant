@@ -4,13 +4,14 @@
     brain_save.py new-page <category>/<page> "<title>" "<index line>" [--names "a|b"]
     brain_save.py new-category <name> "<holds>"
     brain_save.py add-name <category>/<page> "<name>"
+    brain_save.py remove <category>/<page> "<line>"
 
 The brain folder comes only from brain_folder= in the Work Assistant folder's settings.ini. That folder is found
 the way the hooks find it (run_hook.find_home), and its second_brain.py does the stamp, the secret check, the
 usage log and the index check.
 
 Each action: refuses any text shaped like a secret, never deletes a line (an old fact is marked
-`(replaced <stamp>)` and stays), keeps index.md in step, adds a `saved` line to usage.log, then shows what the
+`(replaced <stamp>)`, a taken-back one `(removed <stamp>)`, and stays), keeps index.md in step, adds a `saved` line to usage.log, then shows what the
 index check finds. A refusal = one sentence on stderr, exit 1, nothing written. Success = one line on stdout, exit 0.
 """
 import argparse
@@ -31,7 +32,6 @@ LOG_NAME = "brain-save.log"            # in Claude Code's folder, state/ (next t
 LOG_BYTES = 1_000_000
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")      # a category or page name: letters, digits, - and _
 TITLE_MARKS = "[]()|"                  # these would break the index line's shape
-REPLACED = re.compile(r"\(replaced [^)]*\)\s*$")
 UNEXPECTED = ("Nothing was saved: something went wrong while saving ({why}); check you can open the second brain "
               "folder and its files, then try again.")
 NOT_FOUND = ("Nothing was saved: ticket-flow cannot find the Work Assistant folder; run check_setup.py in that "
@@ -48,7 +48,7 @@ class Parser(argparse.ArgumentParser):
     def error(self, message):
         log.warning("Brain save refused: the command was not understood (%s)", message)   # argv has no secret: checked first
         raise Refusal(f"Nothing was saved: the command was not understood ({message}); use one of add, new-page, "
-                      "new-category or add-name, as the top of brain_save.py shows.")
+                      "new-category, add-name or remove, as the top of brain_save.py shows.")
 
 
 def parser():
@@ -71,6 +71,9 @@ def parser():
     add_name = actions.add_parser("add-name", add_help=False)
     add_name.add_argument("page")
     add_name.add_argument("name")
+    remove = actions.add_parser("remove", add_help=False)
+    remove.add_argument("page")
+    remove.add_argument("line")
     return top
 
 
@@ -196,7 +199,7 @@ def joined(lines):
     return "\n".join(lines) + "\n"
 
 
-# ---------- the 4 actions: each returns (what was saved, the page for usage.log) ----------
+# ---------- the 5 actions: each returns (what was saved, the page for usage.log) ----------
 
 def same_quotes(text):
     """The skill writes a quote inside a fact as ', older lines hold ": both find the same old line."""
@@ -208,44 +211,72 @@ def full_path(text):
     return str(Path(text).expanduser().resolve())
 
 
-def add(args, sb, brain, now):
-    category, name = page_name(args.page)
-    no_secret(sb, args.fact, args.from_code, args.replaces)
-    fact = one_line(args.fact, "the fact")
-    page = brain / category / f"{name}.md"
+def page_text(category, name, page, what):
+    """The page's lines. Refusal when it is missing or cannot be read."""
     if not page.is_file():
         log.warning("Brain save refused: page %s is missing", page)
         raise Refusal(f"Nothing was saved: {category}/{name}.md is not there; make it first with new-page, then "
-                      "add the fact.")
+                      f"{what}.")
     try:
-        lines = page.read_bytes().decode("utf-8").splitlines()
+        return page.read_bytes().decode("utf-8").splitlines()
     except (OSError, UnicodeDecodeError) as err:
         log.warning("Brain save refused: %s not read: %s", page, err)
         raise Refusal(f"Nothing was saved: {page.name} could not be read; close it in other programs, or save it "
                       "as UTF-8, then try again.") from None
-    when = sb.stamp(now)
-    if args.replaces is not None:
-        old = same_quotes(one_line(args.replaces, "the old line"))
-        found = [number for number, line in enumerate(lines)
-                 if line.startswith("- ") and same_quotes(line.rstrip()) in (old, f"- {old}")]
-        if len(found) != 1:
-            log.warning("Brain save refused: %d lines in %s match the old line %r", len(found), page, old)
-            raise Refusal(f"Nothing was saved: {'no line' if not found else 'more than one line'} in "
-                          f"{category}/{name}.md is the old line given; copy the old line whole, exactly as the "
-                          "page has it.")
-        if REPLACED.search(lines[found[0]]):
-            log.warning("Brain save refused: the old line in %s is already replaced", page)
-            raise Refusal(f"Nothing was saved: that line in {category}/{name}.md is already marked replaced; give "
-                          "the newer line that replaced it.")
-        lines[found[0]] = f"{lines[found[0]].rstrip()} (replaced {when})"
-    source = f", read from the code ({full_path(one_line(args.from_code, 'the code path'))})" if args.from_code else ""
-    lines.append(f"- {when}{source}: {fact}")
+
+
+def old_line(sb, lines, given, category, name, page):
+    """The number of the one live line the old line given names (quotes " and ' match). Refusal otherwise."""
+    old = same_quotes(one_line(given, "the old line"))
+    found = [number for number, line in enumerate(lines)
+             if line.startswith("- ") and same_quotes(line.rstrip()) in (old, f"- {old}")]
+    if len(found) != 1:
+        log.warning("Brain save refused: %d lines in %s match the old line %r", len(found), page, old)
+        raise Refusal(f"Nothing was saved: {'no line' if not found else 'more than one line'} in "
+                      f"{category}/{name}.md is the old line given; copy the old line whole, exactly as the "
+                      "page has it.")
+    marked = sb.MARKED.search(lines[found[0]])
+    if marked:
+        log.warning("Brain save refused: the old line in %s is already %s", page, marked.group(1))
+        raise Refusal(f"Nothing was saved: that line in {category}/{name}.md is already marked {marked.group(1)}; "
+                      "give a line that is not marked.")
+    return found[0]
+
+
+def save_lines(page, lines):
     can_write(page)
     try:
         write_whole(page, joined(lines))
     except OSError as err:
         raise write_failed(page, err) from None
+
+
+def add(args, sb, brain, now):
+    category, name = page_name(args.page)
+    no_secret(sb, args.fact, args.from_code, args.replaces)
+    fact = one_line(args.fact, "the fact")
+    page = brain / category / f"{name}.md"
+    lines = page_text(category, name, page, "add the fact")
+    when = sb.stamp(now)
+    if args.replaces is not None:
+        number = old_line(sb, lines, args.replaces, category, name, page)
+        lines[number] = f"{lines[number].rstrip()} (replaced {when})"
+    source = f", read from the code ({full_path(one_line(args.from_code, 'the code path'))})" if args.from_code else ""
+    lines.append(f"- {when}{source}: {fact}")
+    save_lines(page, lines)
     return f"one fact, in {category}/{name}.md", f"{category}/{name}.md"
+
+
+def remove(args, sb, brain, now):
+    """Mark one line `(removed <stamp>)`: it stays (history), and the session start no longer hands it."""
+    category, name = page_name(args.page)
+    no_secret(sb, args.line)
+    page = brain / category / f"{name}.md"
+    lines = page_text(category, name, page, "add facts to it")
+    number = old_line(sb, lines, args.line, category, name, page)
+    lines[number] = f"{lines[number].rstrip()} (removed {sb.stamp(now)})"
+    save_lines(page, lines)
+    return f"one line marked removed, in {category}/{name}.md", f"{category}/{name}.md"
 
 
 def new_page(args, sb, brain, now):
@@ -350,7 +381,7 @@ def add_name(args, sb, brain, now):
     return f"the name {new}, in {sb.INDEX} for {found['link']}", found["link"]
 
 
-ACTIONS = {"add": add, "new-page": new_page, "new-category": new_category, "add-name": add_name}
+ACTIONS = {"add": add, "new-page": new_page, "new-category": new_category, "add-name": add_name, "remove": remove}
 
 
 def main(argv, home=None, now=None, claude=None, plugin_root=None):
@@ -378,7 +409,7 @@ def main(argv, home=None, now=None, claude=None, plugin_root=None):
         log.warning("Brain save failed: %s: %s", type(err).__name__, err)
         sys.stderr.write(UNEXPECTED.format(why=getattr(err, "strerror", None) or err) + "\n")
         return 1
-    sb.log_use(brain, "saved", page, now)
+    sb.log_use(brain, "removed" if args.action == "remove" else "saved", page, now)
     sys.stdout.write(f"Saved: {saved}.\n")
     problems = sb.check_index(brain)
     if problems:

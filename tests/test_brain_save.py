@@ -581,3 +581,109 @@ def test_log_to_file_with_no_state_folder_still_works(tmp_path):
         for handler in [h for h in root.handlers if h not in before]:
             handler.close()
             root.removeHandler(handler)
+
+
+# ---------- remove (M9 review: a note the user takes back) ----------
+
+def test_remove_marks_the_line_and_keeps_it(home, capsys):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "the files are in folder X.")
+    run(home, "add", "servers/report-server", "it runs at night.")
+    capsys.readouterr()
+    code = run(home, "remove", "servers/report-server", f"- {STAMP}: the files are in folder X.", now=LATER)
+    out, _ = capsys.readouterr()
+    assert code == 0 and out.startswith("Saved: ")
+    assert page_lines(home) == [
+        "# Report server",
+        f"- {STAMP}: the files are in folder X. (removed {LATER_STAMP})",
+        f"- {STAMP}: it runs at night.",
+    ]
+    log = (brain_of(home) / sb.USAGE_LOG).read_text(encoding="utf-8").splitlines()
+    assert log[-1] == f"{LATER_STAMP}  removed  servers/report-server.md"
+
+
+def test_remove_finds_a_double_quoted_line_given_with_single_quotes(home, capsys):
+    make_page(home, capsys)
+    old = '- 2026-12-06: "folder X".'
+    old_skill_line(home, old)
+    assert run(home, "remove", "servers/report-server", old.replace('"', "'"), now=LATER) == 0
+    assert page_lines(home)[1] == f"{old} (removed {LATER_STAMP})"
+
+
+def test_remove_a_line_not_there_is_refused(home, capsys):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "a fact.")
+    capsys.readouterr()
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "remove", "servers/report-server", "- no such line"))
+    assert "no line" in message and "copy the old line" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_remove_two_matching_lines_is_refused(home, capsys):
+    make_page(home, capsys)
+    old_skill_line(home, '- 2026-12-06: "folder X".')
+    old_skill_line(home, "- 2026-12-06: 'folder X'.")
+    capsys.readouterr()
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "remove", "servers/report-server", "- 2026-12-06: 'folder X'."))
+    assert "more than one line" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_remove_a_line_already_removed_is_refused(home, capsys):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "a fact.")
+    run(home, "remove", "servers/report-server", f"- {STAMP}: a fact.", now=LATER)
+    capsys.readouterr()
+    before = snapshot(brain_of(home))
+    refused(capsys, run(home, "remove", "servers/report-server", f"- {STAMP}: a fact. (removed {LATER_STAMP})"))
+    refused(capsys, run(home, "add", "servers/report-server", "new.", "--replaces",
+                        f"- {STAMP}: a fact. (removed {LATER_STAMP})"))
+    assert snapshot(brain_of(home)) == before
+
+
+def test_remove_from_a_missing_page_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "remove", "servers/no-such-page", "- a line"))
+    assert "is not there" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_remove_with_the_brain_folder_missing_is_refused(home, capsys, tmp_path):
+    (home / "settings.ini").write_text(f"brain_folder={tmp_path / 'not-yet'}\n", encoding="utf-8")
+    message = refused(capsys, run(home, "remove", "servers/report-server", "- a line"))
+    assert "not there" in message
+    assert not (tmp_path / "not-yet").exists()
+
+
+@needs_locks
+def test_remove_on_a_locked_page_writes_nothing(home, capsys, unlock):
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "a fact.")
+    capsys.readouterr()
+    page = brain_of(home) / "servers" / "report-server.md"
+    lock(page)
+    unlock.append(page)
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "remove", "servers/report-server", f"- {STAMP}: a fact."))
+    assert "close" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_the_script_has_no_mark_pattern_of_its_own():
+    """One pattern: brain_save.py uses second_brain.MARKED, the one session start drops lines by."""
+    assert not hasattr(brain_save, "MARKED") and not hasattr(brain_save, "REPLACED")
+    assert not hasattr(sb, "REPLACED_END")
+
+
+@pytest.mark.parametrize("action", ["remove", "replace"])
+def test_a_fact_ending_in_plain_brackets_can_be_removed_or_replaced(home, capsys, action):
+    """M9 review round 2: "(removed in v3)" is part of the fact, not the script's mark."""
+    make_page(home, capsys)
+    run(home, "add", "servers/report-server", "the --fast flag (removed in v3)")
+    old = f"- {STAMP}: the --fast flag (removed in v3)"
+    argv = (["remove", "servers/report-server", old] if action == "remove"
+            else ["add", "servers/report-server", "new.", "--replaces", old])
+    assert run(home, *argv, now=LATER) == 0
+    assert page_lines(home)[1].startswith(f"{old} (")

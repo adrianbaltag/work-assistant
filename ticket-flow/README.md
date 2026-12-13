@@ -89,6 +89,13 @@ tools from `<folder>`" (one `utils/` page per script, each fact saved with `--fr
 first, saved after your yes). A tidy never moves a line: the fact is added where it belongs and the
 old line is marked replaced.
 
+From 0.2.20 the notes about you live on one page, `people/me.md`. Session start hands it first of
+all (ahead of a ticket's own text too), inside the hook's 10,000-character limit; a page too big for
+its share becomes one "read this page first" line. A new note goes on it only after your yes, and
+after each change Claude shows the whole page as a numbered list: to remove a note, say its number.
+`brain_save.py remove` marks that line `(removed <stamp>)`: it stays as history, and lines marked
+removed or replaced are never handed.
+
 Have an old notes folder? Say "bring in my old notes folder `<path>`". Claude reads every file,
 shows one list (each note and the page it goes to, or "not understood") and writes nothing before
 your yes. Notes move into pages; a code file stays where it is and gets a page that says what it

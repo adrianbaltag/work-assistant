@@ -17,3 +17,4 @@ def pytest_configure(config):
 def brain_off_unless_marked(request, monkeypatch):
     if request.node.get_closest_marker("real_brain") is None:
         monkeypatch.setattr(hooks, "brain_context", lambda *_args, **_kwargs: "")
+        monkeypatch.setattr(hooks, "me_context", lambda *_args, **_kwargs: "")

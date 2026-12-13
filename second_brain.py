@@ -50,9 +50,13 @@ CATEGORIES = {
 NEW_CATEGORIES = ("projects", "retro_issues", "ui_references")   # added to an old brain too (add_categories)
 EXAMPLE_PATH = r"C:\Users\YOU\Desktop\_2nd_brain"
 INDEX_BUDGET = 4000          # characters handed to Claude at session start (a hook's whole text is cut at 10,000)
+ME = "people/me.md"          # the notes about the user: handed first at session start (setup rethink M9)
+ME_BUDGET = 2500             # me.md bigger than this = one "read this page first" line (with the index: under 10,000)
 PASTE_LINES = 5              # a prompt this long is a paste: the prompt hook reminds Claude to save a lasting fact
 PASTE_CHARS = 500
 
+MARKED = re.compile(r"\((replaced|removed) \d\d/\d\d/\d{4} \d\d:\d\d E[SD]T\)\s*$")   # brain_save.py's mark + stamp:
+                                                    # the line is kept, no longer true (the one pattern, M9)
 HEADING = re.compile(r"^## +(?P<name>\S.*?)\s*$")
 HOLDS = re.compile(r"^Holds: +\S")
 PAGE_LINE = re.compile(r"^- \[(?P<title>[^\]]+)\]\((?P<link>[^)\s]+)\): +(?P<summary>\S.*?)\s*$")
@@ -218,7 +222,6 @@ def stamp(now=None):
 
 STAMP_TEXT = re.compile(r"^(\d\d)/(\d\d)/(\d{4}) (\d\d):(\d\d) (EST|EDT)$")
 CODE_FACT = re.compile(r"^- (\d\d/\d\d/\d{4} \d\d:\d\d E[SD]T), read from the code \((.+?)\): ")
-REPLACED_END = re.compile(r"\(replaced [^)]*\)\s*$")
 
 
 def parse_stamp(text):
@@ -236,14 +239,14 @@ def parse_stamp(text):
 
 def stale_code_facts(text):
     """(path, stamp, "gone" or "changed") for each fact on a page read from a file that is gone or changed after
-    the fact's stamp. A replaced line, or a short path (saved before 7b), is not checked.
+    the fact's stamp. A replaced or removed line, or a short path (saved before 7b), is not checked.
 
     The stamp has no seconds, so only a change after the stamp's minute counts.
     """
     stale = []
     for line in text.splitlines():
         found = CODE_FACT.match(line)
-        if not found or REPLACED_END.search(line):
+        if not found or MARKED.search(line):
             continue
         when, source = parse_stamp(found.group(1)), Path(found.group(2))
         if when is None or not source.is_absolute():
@@ -441,6 +444,11 @@ def index_for_claude(folder):
     parts += ["", f"The page lines are left out here (too long): read {INDEX} for the list."]
     short = "\n".join(parts) + "\n"
     return short if len(short) <= INDEX_BUDGET else short[:INDEX_BUDGET - 60] + f"\n… (cut: read {INDEX} for the list)\n"
+
+
+def live_text(text):
+    """The page without its marked lines (`(replaced <stamp>)` or `(removed <stamp>)` at the end)."""
+    return "\n".join(line for line in text.splitlines() if not MARKED.search(line))
 
 
 def page_names(index):

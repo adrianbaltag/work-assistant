@@ -1846,7 +1846,7 @@ def test_the_brain_skill_gives_every_brain_save_action_exactly_as_the_script_tak
     """Each usage line at the top of brain_save.py, word for word, so the skill can't drift from the script."""
     script = (PLUGIN / "scripts" / "brain_save.py").read_text(encoding="utf-8")
     usage = [line.split("brain_save.py ", 1)[1] for line in script.splitlines() if line.startswith("    brain_save.py ")]
-    assert len(usage) == 4
+    assert len(usage) == 5
     text = skill_text("second-brain")
     for line in usage:
         assert line in text, line
@@ -1895,6 +1895,14 @@ def test_the_import_saves_through_the_script_too():
     assert "Write and Edit" not in text
 
 
+def test_the_notes_about_the_user_change_after_a_yes_and_show_as_a_numbered_page():
+    """M9: people/me.md; the session-start part is in tests/test_brain_me.py."""
+    part = brain_section("Notes about the user")
+    assert "`people/me.md`" in part and "only after the user's yes" in part
+    assert "whole page as a numbered list" in part and "says its number" in part
+    assert "`remove`" in part and "live lines only" in part
+
+
 # ---------- plugin 0.2.6: the project summary (plan 2026-12-06) ----------
 # A-to-Z story of a finished project in <brain>/completed_projects/<name>.md, checked by two fresh agents.
 # The Stop hook's reminder: tests/test_project_summary.py.
@@ -1903,9 +1911,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_19():                              # 0.2.19: second-brain skill, new text (M8)
+def test_the_plugin_version_is_0_2_20():                              # 0.2.20: the notes about the user (M9)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.19"
+    assert meta["version"] == "0.2.20"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

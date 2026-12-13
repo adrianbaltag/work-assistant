@@ -274,6 +274,20 @@ def test_a_replaced_code_fact_gets_no_note(brain, claude, tmp_path):
     assert "is gone" not in ask(brain, "RRH?")
 
 
+def test_a_removed_code_fact_gets_no_note(brain, claude, tmp_path):
+    """M9 review round 2: a fact the user took back with remove is not checked either."""
+    code_fact(brain, tmp_path / "gone.py", extra=f" (removed {sb.stamp(NOW)})")
+
+    assert "is gone" not in ask(brain, "RRH?")
+
+
+def test_a_code_fact_ending_in_plain_brackets_is_still_checked(brain, claude, tmp_path):
+    """Only the script's own stamp marks a line: "(removed in v3)" is part of the fact."""
+    code_fact(brain, tmp_path / "gone.py", extra=" (removed in v3)")
+
+    assert "is gone" in ask(brain, "RRH?")
+
+
 def test_a_code_fact_with_a_short_path_gets_no_note(brain, claude):
     """Facts saved before 7b may hold a short path: there is no telling which folder it started from."""
     code_fact(brain, "tools/job.py")

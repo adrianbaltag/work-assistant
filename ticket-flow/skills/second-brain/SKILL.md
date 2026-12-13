@@ -33,7 +33,8 @@ Each folder's `Holds:` line in `index.md` says what goes in it. `utils/` holds t
   and new categories. Read brain files with the Read tool. A hook refuses any other write, and any
   shell command that names the brain folder.
 - **History, not the present.** The script stamps every fact. A fact that changed gets a new line,
-  and the old line stays, marked `(replaced <stamp>)`. A line or page is never deleted or moved.
+  and the old line stays, marked `(replaced <stamp>)`; a taken-back one is marked `(removed <stamp>)`.
+  A line or page is never deleted or moved.
 - **One thing per page.** A server, a service, a person, a library, a tool: each its own page.
 - Plain, short lines. Say each thing once, the reason in a few words.
 
@@ -47,7 +48,7 @@ python3 "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py" <action> ...
 
 Windows: `python "${CLAUDE_SKILL_DIR}\..\..\scripts\brain_save.py" <action> ...`. If
 `${CLAUDE_SKILL_DIR}` is not filled in with a real folder, use the "Base directory for this skill"
-that Claude Code shows when the skill loads. The 4 actions:
+that Claude Code shows when the skill loads. The 5 actions:
 
 - `add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"]`: one fact at the
   end of the page. `--from-code`: the fact was read from that file; give its full path. When the
@@ -58,6 +59,8 @@ that Claude Code shows when the skill loads. The 4 actions:
   is handed to Claude.
 - `new-category <name> "<holds>"`: the folder, its heading and its `Holds:` line.
 - `add-name <category>/<page> "<name>"`: one more name on a page's index line.
+- `remove <category>/<page> "<line>"`: marks that line `(removed <stamp>)`; it stays, as history.
+  Copy the line as for `--replaces`.
 
 It answers in one line. `Saved: ...` = done. `Nothing was saved: ...` = nothing written; do what
 the sentence says and run it again. After a save it may list index problems: fix each one with
@@ -95,6 +98,13 @@ The user says "save what we learned":
    user's yes. A change: show the changed lines and wait again.
 3. Save each fact by steps 3 and 4 of Save. A fact read from a file: `--from-code <full path>`.
 4. Tell the user in one line: `Saved: <n> facts, in <pages>`.
+
+## Notes about the user
+
+`people/me.md` holds the notes about the user (how they work, what they want from Claude). The
+session start hands it first. A new note goes on it only after the user's yes. After each change,
+show the whole page as a numbered list, live lines only (none marked replaced or removed), one note
+per number. To remove a note, the user says its number: run `remove` on that line.
 
 ## Learn my tools
 

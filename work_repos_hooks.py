@@ -220,6 +220,7 @@ NOT_LOGGED = """Not in tracking_log.md yet (the file has not changed since you g
 BRAIN_INTRO = ("Second brain: {path} holds the user's lasting facts (servers, paths, people, libraries and more). "
                "Look things up there before you ask the user, and save a lasting fact the user gives right away: "
                "both with the ticket-flow:second-brain skill. Its index.md:\n\n{index}")
+ME_INTRO = "About the user ({link} in the second brain): follow these notes.\n\n{text}"
 BRAIN_MADE = "The hook made it just now (first session with this brain_folder=): tell the user in one line."
 BRAIN_ADDED = "The hook added new folders to it just now: {names}. Tell the user in one line."
 BRAIN_GIT = "Second brain warning: {why} Tell the user in one line."
@@ -384,12 +385,14 @@ def session_start(event, settings, now):
         forget_handed(event.get("session_id"), os.environ)
 
     cwd = event.get("cwd") or os.getcwd()
+    me = me_context(settings)                        # first everywhere, so a cut hook text never loses it (M9)
     brain = brain_context(settings, work_repos)      # every folder (0.2.16), not only inside work_repos
     work = pn.work_project(work_repos, cwd)
     if work is None:
-        return brain, for_user
+        return "\n\n".join(part for part in (me, brain) if part), for_user
     start_notepad(work, event, now)
-    said = [ignore_lines(work),                      # first, so its commit comes before other work
+    said = [me,
+            ignore_lines(work),                      # first of the ticket's parts, so its commit comes before other work
             folder_context(work),                    # a dashboard message arrives even when PENDING
             dashboard_messages(work, now, start=True, on_card=card_blocker(projects, work)),
             brain]                                   # last: if the hook's text is cut, the ticket's own steps survive
@@ -424,6 +427,27 @@ def brain_context(settings, work_repos=""):
     except OSError as err:              # never lose the ticket's own words for a brain problem
         return BRAIN_FAILED.format(why=f"Couldn't read {folder} ({err.strerror or err}): check you can open it.")
     return "\n\n".join(said)
+
+
+def me_context(settings):
+    """people/me.md for session start, first of all: its live lines whole when they fit ME_BUDGET, else one line.
+    "" = no brain folder line, no page, or no live line in it: the output is as before M9."""
+    folder, _ = sb.brain_folder(settings)
+    if folder is None:
+        return ""                                    # brain_context says why
+    path = folder / sb.ME
+    try:
+        text = sb.live_text(path.read_bytes().decode("utf-8")).strip()
+    except FileNotFoundError:
+        return ""
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Second brain page %s not handed at session start: %s", path, err)
+        return PAGE_UNREADABLE.format(link=sb.ME, why=getattr(err, "strerror", None) or err)
+    if not text:
+        return ""
+    if len(text) > sb.ME_BUDGET:
+        return PAGE_TOO_BIG.format(link=sb.ME, path=quoted(path))
+    return ME_INTRO.format(link=sb.ME, text=text)
 
 
 def problem_list(problems):

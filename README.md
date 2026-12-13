@@ -463,6 +463,10 @@ Good to know:
   and saves them after your yes) or "learn my tools from `<folder>`" (one page per script in `utils`,
   listed first, saved after your yes; the folder is only read). A tidy never moves or deletes a line:
   the fact is saved again where it belongs and the old line is marked replaced.
+  From ticket-flow 0.2.20 the notes about you live on one page, `people/me.md`. Claude gets it first at
+  every session start, before anything else. A new note goes on it only after your yes, and after each
+  change Claude shows you the whole page as a numbered list: to remove a note, say its number. A removed
+  note stays in the file, marked removed, and Claude no longer gets it.
   Passwords and tokens never go in: a hook stops them, and Claude saves the steps instead.
 - **Bring in an old notes folder.** Say "bring in my old notes folder `<path>`". Claude reads every
   file, shows one list (note -> page, or "not understood") and waits for your yes. Notes move into
