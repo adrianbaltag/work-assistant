@@ -22,9 +22,14 @@ def frontmatter(text):
     match = re.match(r"---\n(.*?)\n---\n", text, re.S)
     assert match, "no frontmatter"
     fields = {}
+    key = None
     for line in match.group(1).splitlines():
+        if key and line.startswith(" "):          # the next line of a folded `description: >` value
+            fields[key] = f"{fields[key]} {line.strip()}".strip()
+            continue
         key, _, value = line.partition(":")
-        fields[key.strip()] = value.strip()
+        key = key.strip()
+        fields[key] = "" if value.strip() == ">" else value.strip()
     return fields
 
 
@@ -276,3 +281,170 @@ def test_research_is_ours_as_it_is():
     lines = his_lines(read("research"), set())
     assert len(lines) == 36
     assert fingerprint(lines) == "2f67ad58f2c1a3d52f72b49a8f0c8ea5efd8823350c7e68f1777476346cb79ff"
+
+
+# --- milestone 21: best of both, part 2 (retro, wait-what, to-questionnaire, caveman) -------------
+
+M21_MATT = ["retro", "wait-what", "to-questionnaire"]
+M21_SKILLS = M21_MATT + ["caveman"]
+
+
+@pytest.mark.parametrize("name", M21_SKILLS)
+def test_m21_frontmatter_name_is_the_folder(name):
+    assert frontmatter(read(name))["name"] == name
+
+
+@pytest.mark.parametrize("name", M21_SKILLS)
+def test_m21_description_triggers(name):
+    description = frontmatter(read(name))["description"]
+    assert 0 < len(description) <= 1024
+    assert "Use when" in description or "Use for" in description
+
+
+@pytest.mark.parametrize("name", M21_SKILLS)
+def test_m21_skill_is_short_enough(name):
+    assert len(read(name).splitlines()) <= 500
+
+
+@pytest.mark.parametrize("name", M21_MATT)
+def test_m21_credit_line_names_the_commit_read(name):
+    lines = credit_lines(read(name))
+    assert len(lines) == 1
+    assert MATT_COMMIT in lines[0]
+    assert "LICENSE-mattpocock-skills.txt" in lines[0]
+
+
+@pytest.mark.parametrize("name", M21_SKILLS)
+def test_m21_no_company_name(name):
+    for path in sorted((SKILLS / name).glob("*.md")):
+        words = set(re.findall(r"[a-z]+", path.read_text(encoding="utf-8").lower()))
+        assert COMPANY_FINGERPRINT not in {hashlib.sha256(w.encode("utf-8")).hexdigest() for w in words}, path.name
+
+
+# retro = ours + the 7-row "where a fix goes" list (SH L988-995) + Matt's two lines (SH L457) + retro_issues
+# (SH L901-916).
+
+RETRO_WHERE = [
+    "| About me | the global `CLAUDE.md` |",
+    "| One project | that project's `CLAUDE.md` |",
+    "| A lasting fact | the second brain",
+    "| A word | `GLOSSARY.md`",
+    "| Something a script can check | a test, a ruff rule or a hook |",
+    "| The plugin | Mac: built in the plugin. Work: one line in `retro_issues/`",
+    "| A line that did nothing | delete it |",
+]
+RETRO_MERGED = [
+    "session log",                       # his: read older session logs
+    "no check at all",                   # his: no checks at all is a finding
+]
+RETRO_KEPT = [
+    "Review the session, not the code.",
+    "| Finding things |",
+    "| Automatic checks |",
+    "| Review rules |",
+    "| CLAUDE.md size |",
+    "| Wasted tokens |",
+    "| Rules that did nothing |",
+    "| Missing information |",
+    "Change nothing yourself. Wait for my pick.",
+]
+RETRO_ISSUES = [
+    "`machine=work`, or no `machine=` line",
+    "new-page retro_issues/retro-NOW",
+    "\"open | <the finding>\"",
+    "Never type a time stamp yourself",
+]
+
+
+@pytest.mark.parametrize("marker", RETRO_WHERE + RETRO_MERGED + RETRO_KEPT + RETRO_ISSUES)
+def test_retro_has_the_agreed_line(marker):
+    assert marker in read("retro")
+
+
+def test_retro_where_a_fix_goes_has_seven_rows():
+    text = read("retro")
+    part = text.split("## Where a fix goes", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in part.splitlines() if line.startswith("| ") and not line.startswith("| The finding")]
+    assert len(rows) == 7
+
+
+def test_retro_glossary_row_uses_the_one_place():
+    row = next(line for line in read("retro").splitlines() if line.startswith("| A word |"))
+    assert "top of the work folder" in row
+
+
+def test_retro_runs_everywhere():
+    # One flow everywhere (GOAL L12): the old "personal Mac only" and "never in a ticket folder" lines go.
+    text = read("retro")
+    assert "Personal Mac only" not in text
+    assert "Never in a ticket folder" not in text
+    assert "personal Mac" not in frontmatter(text)["description"]
+
+
+def test_retro_saves_through_brain_save():
+    assert "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py" in read("retro")
+
+
+# wait-what = ours as it is; only the credit line changes.
+
+def test_wait_what_is_ours_as_it_is():
+    lines = his_lines(read("wait-what"), set())
+    assert len(lines) == 11
+    assert fingerprint(lines) == "a5a6d549edf27262b3bcd6db2c66bee4449232df89eef667e9c5e4b360a1eb6a"
+
+
+# to-questionnaire = ours + Matt's "done when" per step (SH L463).
+
+QUESTIONNAIRE_DONE = [
+    "Done when you know who gets it and what they know that I do not.",
+    "Done when you have the list of facts or decisions I must walk away with.",
+    "Done when the file exists and every item from step 2 has a question.",
+]
+QUESTIONNAIRE_KEPT = [
+    "**Who gets it?**",
+    "**What do I need back?**",
+    "Do not question me about the subject itself.",
+    "to-questionnaire-<short-topic>.md",
+    "Most important questions first.",
+    "No real IDs, logins or company addresses.",
+    "there `clear-ticket` writes the questions",
+]
+
+
+@pytest.mark.parametrize("marker", QUESTIONNAIRE_DONE + QUESTIONNAIRE_KEPT)
+def test_to_questionnaire_has_the_agreed_line(marker):
+    assert marker in read("to-questionnaire")
+
+
+# caveman = the author's newest skills/caveman/SKILL.md (JuliusBrussee/caveman, commit c5fea1e, Apache-2.0),
+# minus the paragraph on ultracave / megacave / the status hook (SH L488-493, L977-979).
+
+CAVEMAN = SKILLS / "caveman"
+CAVEMAN_COMMIT = "c5fea1e"
+
+
+def test_caveman_is_the_authors_text_minus_one_paragraph():
+    lines = [line for line in read("caveman").splitlines() if line.strip() and not line.startswith("<!--")]
+    assert len(lines) == 54
+    assert fingerprint(lines) == "9436eddeeba419e6c562bd1ccf9e2c0ad39e35698a817d09357d25917c805dec"
+
+
+@pytest.mark.parametrize("word", ["ultracave", "megacave", "/caveman status", "Caveman mode:"])
+def test_caveman_drops_the_mode_paragraph(word):
+    assert word not in read("caveman")
+
+
+def test_caveman_ships_licence_notice_and_changed_note():
+    assert (CAVEMAN / "LICENSE").read_text(encoding="utf-8").strip().startswith("Apache License")
+    assert "Copyright 2026 Julius Brussee" in (CAVEMAN / "NOTICE").read_text(encoding="utf-8")
+    changed = (CAVEMAN / "CHANGES.md").read_text(encoding="utf-8")
+    assert CAVEMAN_COMMIT in changed
+    assert "ultracave" in changed and "megacave" in changed
+
+
+def test_caveman_credit_line():
+    credit = [line for line in read("caveman").splitlines() if line.startswith("<!--") and "JuliusBrussee" in line]
+    assert len(credit) == 1
+    assert CAVEMAN_COMMIT in credit[0]
+    assert "Apache-2.0" in credit[0]
+    assert "CHANGES.md" in credit[0]

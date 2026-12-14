@@ -220,6 +220,12 @@ def stamp(now=None):
     return f"{moment + timedelta(hours=hours):%m/%d/%Y %H:%M} {label}"
 
 
+def file_stamp(now=None):
+    """stamp() in a shape a file name can hold on Windows (no `/` or `:`), like `12-14-2026_0912_EST`."""
+    day, clock, label = stamp(now).split(" ")
+    return f"{day.replace('/', '-')}_{clock.replace(':', '')}_{label}"
+
+
 STAMP_TEXT = re.compile(r"^(\d\d)/(\d\d)/(\d{4}) (\d\d):(\d\d) (EST|EDT)$")
 CODE_FACT = re.compile(r"^- (\d\d/\d\d/\d{4} \d\d:\d\d E[SD]T), read from the code \((.+?)\): ")
 

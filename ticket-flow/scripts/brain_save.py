@@ -2,6 +2,7 @@
 
     brain_save.py add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"]
     brain_save.py new-page <category>/<page> "<title>" "<index line>" [--names "a|b"]
+                    (a page name with the word NOW, like retro_issues/retro-NOW, gets the time stamp there)
     brain_save.py new-category <name> "<holds>"
     brain_save.py add-name <category>/<page> "<name>"
     brain_save.py remove <category>/<page> "<line>"
@@ -31,6 +32,8 @@ log = logging.getLogger("brain_save")
 LOG_NAME = "brain-save.log"            # in Claude Code's folder, state/ (next to door.py's crash log)
 LOG_BYTES = 1_000_000
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")      # a category or page name: letters, digits, - and _
+NOW_WORD = re.compile(r"(?<![A-Za-z0-9])NOW(?![A-Za-z0-9])")   # retro-NOW -> retro-12-14-2026_0912_EST
+ISSUES = "retro_issues"                # its lines read `- <stamp> | open | <the finding>` (SH L901-916)
 TITLE_MARKS = "[]()|"                  # these would break the index line's shape
 UNEXPECTED = ("Nothing was saved: something went wrong while saving ({why}); check you can open the second brain "
               "folder and its files, then try again.")
@@ -262,7 +265,7 @@ def add(args, sb, brain, now):
         number = old_line(sb, lines, args.replaces, category, name, page)
         lines[number] = f"{lines[number].rstrip()} (replaced {when})"
     source = f", read from the code ({full_path(one_line(args.from_code, 'the code path'))})" if args.from_code else ""
-    lines.append(f"- {when}{source}: {fact}")
+    lines.append(f"- {when}{source}{' |' if category == ISSUES else ':'} {fact}")
     save_lines(page, lines)
     return f"one fact, in {category}/{name}.md", f"{category}/{name}.md"
 
@@ -281,6 +284,7 @@ def remove(args, sb, brain, now):
 
 def new_page(args, sb, brain, now):
     category, name = page_name(args.page)
+    name = NOW_WORD.sub(sb.file_stamp(now), name)
     names = [part.strip() for part in args.names.split("|")] if args.names.strip() else []
     no_secret(sb, args.title, args.line, *names)
     title = no_marks(one_line(args.title, "the title"), "the title")

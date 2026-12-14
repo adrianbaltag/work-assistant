@@ -23,6 +23,10 @@ and `settings.ini` live there, not in the plugin.
 | `systematic-debugging` (skill) | Finds a bug step by step: a failing command first, ranked causes, the fix test first, stop after 3 failed fixes. |
 | `tdd` (skill) | How to write a good test, one at a time, before the code. |
 | `research` (skill) | A background helper reads a tool's official docs and saves one short note with sources. |
+| `retro` (skill) | Looks back at a session: what to change in the setup, worst first, and where each fix goes. At work, plugin findings go to the second brain's `retro_issues\`. |
+| `wait-what` (skill) | Explains the last message again, in simple words, with one example. |
+| `to-questionnaire` (skill) | Writes a question sheet for the one person who can answer what you cannot. |
+| `caveman` (skill) | Very short answers, every technical fact kept, until "normal mode". |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
@@ -308,3 +312,7 @@ no people's names or IDs in it.
 The `systematic-debugging`, `tdd` and `research` skills are ours, based on Matt Pocock's `diagnosing-bugs`, `tdd`
 and `research` (same repo, commit dc4eb4d, MIT license, `LICENSE-mattpocock-skills.txt`); `systematic-debugging`
 also keeps three steps from obra/superpowers (`LICENSE-superpowers.txt`).
+The `retro`, `wait-what` and `to-questionnaire` skills are ours, based on Matt Pocock's skills of the same names (same
+repo, commit dc4eb4d, MIT license, `LICENSE-mattpocock-skills.txt`). The `caveman` skill is Julius Brussee's
+[caveman](https://github.com/JuliusBrussee/caveman) text (commit c5fea1e), less one paragraph, Apache-2.0 license
+(`skills/caveman/LICENSE`, `NOTICE`; what we changed: `CHANGES.md`).

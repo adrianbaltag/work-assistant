@@ -1401,7 +1401,8 @@ def test_the_plugin_has_seven_skills_each_named_after_its_folder():
     assert folders == sorted(SKILLS + MOVED + ["second-brain", "project-summary", "bring-in-repo",
                                      "writing-for-agents",    # 0.2.4, 0.2.6, 0.2.10, 0.2.13
                                      "grilling", "grill-me", "domain-modeling",    # 0.2.24
-                                     "systematic-debugging", "tdd", "research"])   # 0.2.25
+                                     "systematic-debugging", "tdd", "research",    # 0.2.25
+                                     "retro", "wait-what", "to-questionnaire", "caveman"])   # 0.2.26
     for name in folders:
         meta, _ = front_matter(skill_text(name))
         assert meta["name"] == name
@@ -1950,9 +1951,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_25():                              # 0.2.25: best of both, part 1 (M20)
+def test_the_plugin_version_is_0_2_26():                              # 0.2.26: best of both, part 2 (M21)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.25"
+    assert meta["version"] == "0.2.26"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
