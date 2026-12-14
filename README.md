@@ -798,6 +798,10 @@ The three ticket skills are adapted from [obra/superpowers](https://github.com/o
 (`ticket-flow\LICENSE-mattpocock-skills.txt`). The `writing-for-agents` skill is Matt Pocock's
 `writing-for-agents` from the same repo, with a few lines of ours, MIT license
 (`ticket-flow\skills\writing-for-agents\LICENSE`).
+The `grilling`, `grill-me` and `domain-modeling` skills are Matt Pocock's, from the same repo (commit
+dc4eb4d), MIT license (`ticket-flow\LICENSE-mattpocock-skills.txt`). Ours: one line in `grilling` (save the word),
+and in `domain-modeling` the plain name "decision record" (`docs\decisions\`), where the glossary is, and
+no people's names or IDs in it.
 The `systematic-debugging`, `tdd` and `research` skills are ours, based on Matt Pocock's `diagnosing-bugs`, `tdd`
 and `research` (same repo, commit dc4eb4d, MIT license, `ticket-flow\LICENSE-mattpocock-skills.txt`);
 `systematic-debugging` also keeps three steps from obra/superpowers (`ticket-flow\LICENSE-superpowers.txt`).

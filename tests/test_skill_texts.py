@@ -448,3 +448,30 @@ def test_caveman_credit_line():
     assert CAVEMAN_COMMIT in credit[0]
     assert "Apache-2.0" in credit[0]
     assert "CHANGES.md" in credit[0]
+
+
+# --- both READMEs credit every skill built on Matt Pocock's texts (review fix 1, group 5) ------
+
+MATT_SKILLS = sorted(path.parent.name for path in SKILLS.glob("*/SKILL.md")
+                     if credit_lines(path.read_text(encoding="utf-8")))
+
+
+def credits_paragraph(readme):
+    """The README paragraph that starts 'The three ticket skills are adapted from' (the credits)."""
+    text = (ROOT / readme).read_text(encoding="utf-8")
+    found = [part for part in text.split("\n\n") if part.startswith("The three ticket skills are adapted from")]
+    assert len(found) == 1, f"{readme}: no credits paragraph"
+    return " ".join(found[0].split())
+
+
+@pytest.mark.parametrize("readme", ["README.md", "ticket-flow/README.md"])
+@pytest.mark.parametrize("skill", MATT_SKILLS)
+def test_both_readmes_credit_each_matt_skill(readme, skill):
+    """Copied text ships with its credit (CLAUDE.md, Rules); both READMEs get every plugin change."""
+    paragraph = credits_paragraph(readme)
+    assert f"`{skill}`" in paragraph
+    assert "LICENSE-mattpocock-skills.txt" in paragraph
+
+
+def test_matt_skills_found():
+    assert {"grilling", "grill-me", "domain-modeling", "retro"} <= set(MATT_SKILLS)
