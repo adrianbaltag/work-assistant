@@ -1364,7 +1364,7 @@ def test_closing_names_retro_as_the_one_way_to_give_flow_feedback():
     assert "in one line that `/retro` is the way to say what to change in this flow" in told
     assert told.rstrip().endswith("Stop.") and "?" not in told
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.49"
+    assert meta["version"] == "0.2.50"
 
 
 def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
@@ -1979,9 +1979,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_49():                              # 0.2.49: build-milestone (M29), brought back
+def test_the_plugin_version_is_0_2_50():                              # 0.2.50: the glue script (M30)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.49"
+    assert meta["version"] == "0.2.50"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

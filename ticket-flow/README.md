@@ -213,6 +213,19 @@ Claude can write `handoffs/HANDOFF.md` wherever the ticket stands.
 
 More, and the limits: the app's README.md, "Messages from the dashboard to Claude".
 
+## The glue script
+
+From 0.2.50: `scripts/glue.py` turns a ticket's `script/src` (`main.py`, its modules, `job_kit.py`) into ONE
+file, `script/standalone/<folder name>.py` (DEMO-7 -> `demo_7.py`), the file that goes to the server. Nobody
+edits it by hand: change src, then glue again. `--check` runs `script/tests` twice, on src and on the glued
+file (through `scripts/glue_shim.py`), and shows both counts. A thing it cannot glue (`import <module>`, a
+relative import, one name in two modules, a cycle, no `main.py`) is refused in one line, nothing written.
+Start it with the Python that runs the ticket's tests (the one with pytest).
+
+```powershell
+python $HOME\Desktop\work-assistant\ticket-flow\scripts\glue.py "<ticket folder>" --check
+```
+
 ## The status line
 
 From 0.2.23: `scripts/statusline.py`, Python only, so Windows runs it too (no bash, no jq).

@@ -733,6 +733,18 @@ What the hooks do, and when:
   `claude plugin marketplace remove work-assistant`. Do this before you switch the app folder to a
   git branch that has no `ticket-flow` folder.
 
+### The glue script (one file for the server)
+
+From ticket-flow 0.2.50 a ticket whose code sits in `script\src` (`main.py`, its modules, `job_kit.py`) can be
+glued into ONE file, `script\standalone\<folder name>.py`. That one file is what goes to the server. Never edit
+it by hand: change `script\src`, then glue again. `--check` also runs the project's tests twice, on `script\src`
+and on the glued file, and shows both counts (they must match). Start it with the Python that runs the
+ticket's tests (the one with pytest):
+
+```powershell
+python $HOME\Desktop\work-assistant\ticket-flow\scripts\glue.py "<ticket folder>" --check
+```
+
 ### The status line (optional)
 
 From ticket-flow 0.2.23 the plugin has a status line script: model, folder, Git branch and how full
