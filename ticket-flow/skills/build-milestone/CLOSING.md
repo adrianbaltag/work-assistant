@@ -13,11 +13,11 @@ milestones still open (a dropped ticket). Then go straight to "Close the ticket"
 - what waits for later, from the fence
 - last line: "Does this solve it? Reply yes, or tell me what is missing."
 
-In `tracking_log.md`, set `## Now working on` to
+In `handoffs/HANDOFF.md`, set `## Now working on` to
 `PENDING (creator, YYYY-MM-DD): waiting for <name> to confirm the result.`
 
 If the folder has `.git`, commit this edit by name, so the next session does not find it
-as a leftover change: `git add tracking_log.md`, then
+as a leftover change: `git add handoffs/HANDOFF.md`, then
 `git commit -m "Result sent to the creator"`. Never push. Then stop.
 
 **Part 2: the reply.** The engineer brings it, pasted or in their own words. That is their
@@ -29,7 +29,7 @@ there is no creator, so skip this question.
 |---|---|---|
 | "Yes", "Works, thanks" | A real yes | Close the ticket (below). |
 | "Yes, but can it also ..." | Version 1 is fine, and there is a new wish | Close the ticket. The wish is new work: a new ticket with its own folder, which starts there with `ticket-flow:clear-ticket`. Say so to the engineer. |
-| "It does not do X", and X is in the contract | Not done | Add a milestone for X by the rules in `ticket-flow:plan-milestones`. In `tracking_log.md`, take out the PENDING line and put the new milestone under `## Now working on`. If the folder has `.git`, commit the files you changed, by name, with `git commit -m "M<n> added"`. Build the milestone in a new session (or `/clear`). |
+| "It does not do X", and X is in the contract | Not done | Add a milestone for X by the rules in `ticket-flow:plan-milestones`. In `handoffs/HANDOFF.md`, take out the PENDING line and put the new milestone under `## Now working on`. If the folder has `.git`, commit the files you changed, by name, with `git commit -m "M<n> added"`. Build the milestone in a new session (or `/clear`). |
 | "It does not do X", and X is not in the contract | A new wish, not a fault | The same as "yes, but". Ask the creator if version 1 does what was agreed. |
 | The engineer says "the ticket is done" | The engineer closes it | Close the ticket, and write that the engineer said so. |
 
@@ -52,17 +52,17 @@ there is no creator, so skip this question.
    that something was checked or ruled out ("confirmed, no but") unless you asked it in this
    chat and the engineer answered. Then add their answer as a line of its own:
    `Asked about a "but": <the engineer's answer>`.
-2. In `tracking_log.md`: take out the PENDING line if there is one, write `Ticket closed` under
+2. In `handoffs/HANDOFF.md`: take out the PENDING line if there is one, write `Ticket closed` under
    `## Now working on` and `Nothing` under `## Next up`, and add under `## Last update`:
    `YYYY-MM-DD — ticket closed, confirmed by <name>`. When the engineer closed it, the line
    is `YYYY-MM-DD — ticket closed by <engineer>`.
 3. If the folder has `.git`: add the files you just changed, by name
-   (`git add requirements.md tracking_log.md`, and `CLAUDE.md` if `git status` shows it
+   (`git add requirements.md handoffs/HANDOFF.md`, and `CLAUDE.md` if `git status` shows it
    changed), then `git commit -m "Ticket closed"`. Never push.
 4. Write the project summary: follow `ticket-flow:project-summary`. A dropped ticket too: the
    page says what was built and why it stopped.
 5. Write `drafts/flow-feedback.md`: 2 or 3 lines on what slowed the engineer or was unclear in
-   this flow (the steps, not the code), from `tracking_log.md`, `review-notes.md` and this
+   this flow (the steps, not the code), from `handoffs/HANDOFF.md`, `review-notes.md` and this
    session. Ask the engineer nothing: you write it from what happened. Reopened and closed again:
    add a new dated block at the end, never change the old one. `drafts/` is out of git, so it is
    not committed.

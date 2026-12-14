@@ -12,7 +12,8 @@ else the newest handoff in COMPLETED_HANDOFFS/, else the old tracking_log.md:
                            (tick boxes: the open ones only, joined by "; ")
     ## Last update      -> "date · Claude · text" history line(s) from the newest-dated line(s)
                            (not Claude's copy of a dashboard message: the card has the user's own line)
-An empty ## Goal on the card is filled once from ticket.md's description.
+An empty ## Goal on the card is filled once from the pasted ticket (the last part of requirements.md;
+an older folder: ticket.md's description).
 Paths come from settings.ini: projects_folder= and work_repos_folder=.
 """
 import argparse
@@ -29,8 +30,10 @@ TRACKING_LOG = "tracking_log.md"     # the old card file: read when the folder h
 HANDOFF = "handoffs/HANDOFF.md"      # the handoff (the handoff skill writes it): the card reads it first
 COMPLETED_HANDOFFS = "COMPLETED_HANDOFFS"   # finished handoffs, named handoff-YYYYMMDD-HHMM.md (newest name = newest)
 REQUIREMENTS = "requirements.md"     # its "- [x] M1 — ..." lines are the milestones (the hooks check them)
-TICKET = "ticket.md"                 # made by the app's + New project: the Jira description the person pasted
-DESCRIPTION_HEADING = "## Description (pasted from Jira)"
+TICKET = "ticket.md"                 # older folders only: the pasted Jira description (now in requirements.md)
+TICKET_HEADING = "## The ticket, as pasted (never change)"   # the last part of requirements.md: the pasted ticket
+DESCRIPTION_HEADING = "## Description (pasted from Jira)"    # in ticket.md (and in a converted ticket part)
+CREATED_BY = re.compile(r"^[ \t]*created by:.*$", re.I | re.M)
 GOAL_HEADING = "## Goal"
 GOAL_CHARS = 300                     # an empty Goal gets at most this much of the description
 SOURCE = notes.WORK_SOURCE   # source: work_repos = this card follows a work_repos folder (and may be auto-archived)
@@ -514,12 +517,36 @@ def link_card(card, work_folder):
     notes.safe_write(note, fill_goal(text, ticket_goal(work_folder)))
 
 
+def pasted_ticket(work_folder):
+    """The pasted ticket: the part of requirements.md under TICKET_HEADING (to the end), or None when it has none."""
+    text = requirements_text(work_folder)
+    return text.partition(TICKET_HEADING)[2] if TICKET_HEADING in text else None
+
+
+def only_pasted(work_folder):
+    """True for a new folder: requirements.md holds only its "# title" line and the pasted ticket (made by
+    + New project, nothing written by Claude yet)."""
+    text = requirements_text(work_folder)
+    if TICKET_HEADING not in text:
+        return False
+    before = [line for line in text.partition(TICKET_HEADING)[0].splitlines() if line.strip()]
+    return all(line.startswith("# ") for line in before) and len(before) <= 1
+
+
 def ticket_goal(work_folder):
-    """ticket.md's pasted Jira description on one line, cut at a word after GOAL_CHARS. "" = no description."""
-    try:
-        text = (Path(work_folder) / TICKET).read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):           # no ticket.md (made by hand), or not a text file
-        return ""
+    """The pasted Jira description on one line, cut at a word after GOAL_CHARS. "" = no description.
+
+    From the pasted part of requirements.md (without its "Created by:" line; a converted ticket.md keeps its
+    description heading: then only the words after it), else from an older folder's ticket.md.
+    """
+    pasted = pasted_ticket(work_folder)
+    if pasted is not None:
+        text = pasted if DESCRIPTION_HEADING in pasted else DESCRIPTION_HEADING + CREATED_BY.sub("", pasted)
+    else:
+        try:
+            text = (Path(work_folder) / TICKET).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError):       # no ticket.md (made by hand), or not a text file
+            return ""
     words = " ".join(text.partition(DESCRIPTION_HEADING)[2].split()).lstrip("# ")    # "## x" would read as a heading
     if len(words) <= GOAL_CHARS:
         return words
@@ -543,7 +570,8 @@ def fill_goal(text, goal):
 
 
 def start_work_folder(work_repos_folder, name, description, created_by):
-    """The app's + New project with "Work project" ticked: make work_repos\\<name>\\ and its ticket.md.
+    """The app's + New project with "Work project" ticked: make work_repos\\<name>\\ and its requirements.md,
+    which holds only the pasted ticket under TICKET_HEADING (Claude writes the rest above it).
 
     Returns (folder, made). An existing folder is never touched (made = False).
     No description and no "created by" = an empty folder. Raises FileNotFoundError if work_repos is missing.
@@ -558,8 +586,8 @@ def start_work_folder(work_repos_folder, name, description, created_by):
     description = "\n".join(description.strip().splitlines())      # pasted text may have Windows line ends
     created_by = created_by.strip()
     if description or created_by:
-        (folder / TICKET).write_text(f"# {name}\n\nCreated by: {created_by}\n\n"
-                                     f"{DESCRIPTION_HEADING}\n{description}\n", encoding="utf-8")
+        (folder / REQUIREMENTS).write_text(f"# {name}\n\n{TICKET_HEADING}\nCreated by: {created_by}\n\n"
+                                           f"{description}\n", encoding="utf-8")
     return folder, True
 
 

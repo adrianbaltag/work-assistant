@@ -170,7 +170,41 @@ def test_milestones_with_no_tracking_log_would_block(repo):
 
     fire(edit_event(repo, "app.py"))
 
-    assert "WOULD-BLOCK no-milestones app.py: tracking_log.md is missing" in log_of(repo)
+    assert "WOULD-BLOCK no-milestones app.py: handoffs/HANDOFF.md is missing" in log_of(repo)
+
+
+def test_milestones_with_a_handoff_and_no_tracking_log_pass(repo):
+    """Setup rethink M12b: the handoff replaced tracking_log.md."""
+    write(repo, "requirements.md", REQUIREMENTS)
+    write(repo, "handoffs/HANDOFF.md", TRACKING)
+
+    fire(edit_event(repo, "app.py"))
+
+    assert "no-milestones" not in log_of(repo)
+
+
+def test_the_handoff_is_paperwork_too(repo):
+    fire(edit_event(repo, "handoffs/HANDOFF.md"))
+
+    assert "no-milestones" not in log_of(repo)
+
+
+def test_now_working_on_comes_from_the_handoff_first(repo):
+    write(repo, "tracking_log.md", TRACKING)
+    write(repo, "handoffs/HANDOFF.md", TRACKING.replace("started on totals.", "from the handoff."))
+
+    assert gate_milestones.now_working_on(gate_milestones.card_text(repo)) == "M2: from the handoff."
+
+
+def test_a_new_line_under_now_working_on_in_the_handoff_is_enough(planned):
+    write(planned, "handoffs/HANDOFF.md", TRACKING)
+    fire(start_event(planned))
+    edit(planned, "app.py", "VALUE = 2\n")
+    edit(planned, "handoffs/HANDOFF.md", TRACKING.replace("started on totals.", "started on totals. Sums done."))
+
+    fire(stop_event(planned))
+
+    assert "unfinished-session" not in log_of(planned)
 
 
 @pytest.mark.parametrize("path", ["requirements.md", "tracking_log.md", "README.md"])

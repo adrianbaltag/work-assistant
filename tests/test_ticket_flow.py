@@ -213,10 +213,11 @@ def test_a_milestone_that_is_built_but_not_reviewed_is_not_built_again():
 def test_the_dashboard_can_read_the_goal_from_the_ticket_file_clear_ticket_writes(tmp_path):
     text = skill_text("clear-ticket")
     layout = next(block for block in re.findall(r"```markdown\n(.*?)```", text, flags=re.S)
-                  if pn.DESCRIPTION_HEADING in block)
+                  if pn.TICKET_HEADING in block)          # M12b: the pasted ticket is the end of requirements.md
     assert "<the pasted text, unchanged>" in layout
-    (tmp_path / pn.TICKET).write_text(layout.replace("<the pasted text, unchanged>", "Report the late orders."),
-                                      encoding="utf-8")
+    (tmp_path / pn.REQUIREMENTS).write_text("# DEMO-1\n\n" + layout.replace("<the pasted text, unchanged>",
+                                                                             "Report the late orders."),
+                                            encoding="utf-8")
 
     assert pn.ticket_goal(tmp_path) == "Report the late orders."
 
@@ -1105,7 +1106,7 @@ def test_the_reviewer_checks_the_folder_layout():
 def test_tidy_renumbers_an_open_milestone_in_every_file_that_names_it():
     """Review finding 2026-12-05: build-milestone finds a milestone's steps in PLAN.md by its ID."""
     step_5 = one_line(item(tidy_text(), "5. "))
-    for file in ("`requirements.md`", "`PLAN.md`", "`tracking_log.md`", "`review-notes.md`"):
+    for file in ("`requirements.md`", "`PLAN.md`", "`handoffs/HANDOFF.md`", "`review-notes.md`"):
         assert file in step_5
 
 
@@ -1333,7 +1334,7 @@ def test_closing_writes_a_short_flow_feedback_note_before_telling_the_engineer()
     assert close.index("Write `drafts/flow-feedback.md`") < close.index("Tell the engineer the ticket is closed")
     feedback = close[close.index("Write `drafts/flow-feedback.md`"):]
     assert "2 or 3 lines" in feedback and "slowed the engineer" in feedback
-    assert "`tracking_log.md`" in feedback and "`review-notes.md`" in feedback
+    assert "`handoffs/HANDOFF.md`" in feedback and "`review-notes.md`" in feedback
     assert "Ask the engineer nothing" in feedback
     assert "the colleague who looks after ticket-flow" in feedback
     assert "new dated block at the end" in feedback                     # reopened and closed again
@@ -1911,9 +1912,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_21():                              # 0.2.21: group 2 review fixes
+def test_the_plugin_version_is_0_2_22():                              # 0.2.22: the card reads HANDOFF.md (M12)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.21"
+    assert meta["version"] == "0.2.22"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

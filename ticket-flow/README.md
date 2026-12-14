@@ -100,6 +100,11 @@ From 0.2.21 skills write summaries, library notes and screenshots themselves: th
 lets `completed_projects/`, `libraries/`, `ui_references/` and `.drafts/` through (their index lines still
 go through `brain_save.py new-page`). Marks inside quotes no longer split a command for the guard.
 
+From 0.2.22 a ticket folder keeps where the work stands in `handoffs/HANDOFF.md` (tick boxes under
+`## Next up`), and the pasted ticket at the end of `requirements.md`. The hooks and skills name these files;
+an older folder with `tracking_log.md` and `ticket.md` still works, and `tools/convert_ticket_folder.py`
+turns it into the new shape.
+
 Have an old notes folder? Say "bring in my old notes folder `<path>`". Claude reads every file,
 shows one list (each note and the page it goes to, or "not understood") and writes nothing before
 your yes. Notes move into pages; a code file stays where it is and gets a page that says what it
@@ -131,7 +136,8 @@ the folder that holds `work_repos`:
 Move-Item work_repos\ABC-123 ABC-123_notes_backup
 Move-Item "C:\path\to\old_repo" work_repos\ABC-123
 cd ABC-123_notes_backup
-Copy-Item requirements.md, tracking_log.md, ticket.md ..\work_repos\ABC-123
+Copy-Item requirements.md ..\work_repos\ABC-123
+Copy-Item handoffs ..\work_repos\ABC-123 -Recurse
 ```
 
 1. The notes folder steps aside as a backup, outside `work_repos`.
@@ -141,7 +147,7 @@ Copy-Item requirements.md, tracking_log.md, ticket.md ..\work_repos\ABC-123
 4. The card is on the Completed tab: click **Restore**.
 5. Open Claude in the joined folder. Ask it to compare the backup's `CLAUDE.md` with the one there
    and suggest lines to add.
-6. The card reads `tracking_log.md` and the milestone lines in `requirements.md`. If the repo kept
+6. The card reads `handoffs/HANDOFF.md` and the milestone lines in `requirements.md`. If the repo kept
    its own notes, those two files are behind. Ask Claude to read the script that runs today and tell
    you in ten plain lines what it does. After your yes, it brings the two files up to date.
 
@@ -170,14 +176,14 @@ The hooks hand it over; no skill is needed.
 | When | What the hooks do |
 |---|---|
 | A session starts in the ticket folder, or you send your next message | The message is handed to Claude. The card shows "seen by Claude" and the date. |
-| Claude's reply ends and `tracking_log.md` did not change since | Claude is reminded once to write the message into the log. |
-| The next session starts and the log still did not change | The message is handed over again. |
+| Claude's reply ends and the message's words are not in `handoffs/HANDOFF.md` | Claude is reminded once to write the message into the handoff. |
+| The next session starts and the words are still not there | The message is handed over again. |
 | Every session start while your blocker is on | Claude is told the blocker is still on. |
 
-Claude writes each message into `tracking_log.md` as one dated line. A note is answered with one line:
+Claude writes each message into `handoffs/HANDOFF.md` as one dated line. A note is answered with one line:
 `Got your dashboard note: <your text>. Written to the log.` A blocker makes Claude ask once: stop,
 or work on what the blocker does not touch? Only your Unblock lifts it. The gate stays as it is:
-Claude can write `tracking_log.md` wherever the ticket stands.
+Claude can write `handoffs/HANDOFF.md` wherever the ticket stands.
 
 More, and the limits: the app's README.md, "Messages from the dashboard to Claude".
 

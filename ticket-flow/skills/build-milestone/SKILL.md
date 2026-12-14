@@ -39,7 +39,7 @@ One milestone, one session: test first, code, proof, an independent review, the 
 
 ## Step 0: where are we?
 
-Read `requirements.md`, `PLAN.md` and `tracking_log.md`. Take the first row that fits.
+Read `requirements.md`, `PLAN.md` and `handoffs/HANDOFF.md`. Take the first row that fits.
 
 | What you find | Do this |
 |---|---|
@@ -48,9 +48,9 @@ Read `requirements.md`, `PLAN.md` and `tracking_log.md`. Take the first row that
 | Status is not `CONFIRMED BY CREATOR` | Stop. The next step is the `ticket-flow:clear-ticket` skill. |
 | No milestone lines, or no `Plan approved by` line | Stop. The next step is the `ticket-flow:plan-milestones` skill. |
 | A milestone was already ticked in this session | Stop. Tell the engineer to start a new session (or `/clear`) for the next one. |
-| Every milestone is ticked, and `## Now working on` in `tracking_log.md` says `waiting for <name> to confirm the result` | The result is already with the creator. Go to "Closing the ticket", Part 2, and ask the engineer for the reply. |
+| Every milestone is ticked, and `## Now working on` in `handoffs/HANDOFF.md` says `waiting for <name> to confirm the result` | The result is already with the creator. Go to "Closing the ticket", Part 2, and ask the engineer for the reply. |
 | Every milestone is ticked | Nothing was sent yet. Go to "Closing the ticket", Part 1. |
-| The first open milestone is already built: the newest line under `## Last update` in `tracking_log.md` says `M<n> built, tests pass, waiting for review`, or `review-notes.md` has a block for it | Do not build it again. Go to Step 3 and get the whole proof again: run the suite, and ask for a user check again if "Done when" has one. An earlier session's proof does not count. Then: if `review-notes.md` has a block for this milestone, the full review is done, so go to "Picked up from an earlier session" in `REPAIR-CHECK.md`, next to this file. No block: the full review never ran, so go to Step 4. The files to review: with `.git`, the changed files in the folder; without it, the files listed in `.claude/review-files.txt`. |
+| The first open milestone is already built: the newest line under `## Last update` in `handoffs/HANDOFF.md` says `M<n> built, tests pass, waiting for review`, or `review-notes.md` has a block for it | Do not build it again. Go to Step 3 and get the whole proof again: run the suite, and ask for a user check again if "Done when" has one. An earlier session's proof does not count. Then: if `review-notes.md` has a block for this milestone, the full review is done, so go to "Picked up from an earlier session" in `REPAIR-CHECK.md`, next to this file. No block: the full review never ran, so go to Step 4. The files to review: with `.git`, the changed files in the folder; without it, the files listed in `.claude/review-files.txt`. |
 | There is an open milestone | Take the FIRST open one. Tell the engineer which one it is and what its "Done when" says. |
 
 **The branch.** Whichever row you took, unless it told you to stop: if the folder has `.git`,
@@ -71,7 +71,7 @@ things before you start. In every other row, skip them.
 - **Too big?** Read the milestone's section in `PLAN.md`. Only if it truly will not fit in one
   session, stop and split it (M3a, M3b) by the rules in `ticket-flow:plan-milestones`. The
   engineer approves the split. Then build the first half.
-- **The log.** If `## Now working on` in `tracking_log.md` names another milestone, or still
+- **The log.** If `## Now working on` in `handoffs/HANDOFF.md` names another milestone, or still
   says the ticket waits for the creator to confirm the result, fix it: it names the milestone
   you are about to build.
 
@@ -192,7 +192,7 @@ everything the milestone changed. A review after it only checks the repairs (Ste
 
 If the reviewer cannot be started (the plugin's agent is missing, an error, no budget left):
 do not review your own code and call that a review. The milestone stays open. Add under
-`## Last update` in `tracking_log.md`:
+`## Last update` in `handoffs/HANDOFF.md`:
 `YYYY-MM-DD — M<n> built, tests pass, waiting for review: <why it could not run>`.
 Tell the engineer, and stop.
 
@@ -247,7 +247,7 @@ break loses nothing. One block per milestone, also when the review found nothing
   needs no new review (the table below) leaves it when the whole suite passes.
 - A list with nothing in it says `none`.
 
-No finding gets its own line in `tracking_log.md`. The log gets one line, at the tick
+No finding gets its own line in `handoffs/HANDOFF.md`. The log gets one line, at the tick
 (Step 6). Never drop a finding silently.
 
 `VERDICT: PASS` and no notes: go to Step 6.
@@ -307,7 +307,7 @@ next to this file. It holds the repair check, what comes back, the stop rule (tw
 most) and "Picked up from an earlier session".
 
 If the session ends with the milestone still open, add under `## Last update` in
-`tracking_log.md`:
+`handoffs/HANDOFF.md`:
 `YYYY-MM-DD — M<n> built, tests pass, waiting for review: <N> findings open in review-notes.md`.
 The block already holds every finding, so nothing else has to be saved.
 
@@ -321,7 +321,7 @@ In this order:
 
 1. If any code changed since Step 3, run the whole suite once more.
 2. Tick it in `requirements.md`: `- [x] M<n> — ...`. This one line only.
-3. In `tracking_log.md`, add ONE line under `## Last update`:
+3. In `handoffs/HANDOFF.md`, add ONE line under `## Last update`:
    `YYYY-MM-DD — M<n> ticked, <proof>, <review>`. The last part says how the review ended,
    and how many findings of this milestone are under "Left as it is" in `review-notes.md`:
    - `2026-11-18 — M2 ticked, 6 tests pass, review passed after 1 fix round`
@@ -333,7 +333,7 @@ In this order:
    `## Next up`.
 4. If the folder has `.git`, commit only what was looked at:
    - Delete `.claude/review.diff`.
-   - Add by name the files that were in a review, and `requirements.md`, `tracking_log.md`
+   - Add by name the files that were in a review, and `requirements.md`, `handoffs/HANDOFF.md`
      and `PLAN.md`. Also `review-notes.md` if there, new charts in `docs/diagrams/`, new `.sql` in `queries/`, and
      `CLAUDE.md` if you changed it: `git add <file> ...`. Never add everything at once. A new test file made for a
      small "good to know" fix (Step 5) goes in too.

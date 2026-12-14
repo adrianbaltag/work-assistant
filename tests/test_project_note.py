@@ -708,13 +708,15 @@ def test_is_project_folder(tmp_path):
 
 # ---------- slice 3: the app's + New project makes the work_repos folder ----------
 
-def test_start_work_folder_makes_folder_and_ticket_md(tmp_path):
+def test_start_work_folder_makes_folder_and_requirements_md_with_the_pasted_ticket(tmp_path):
+    """Setup rethink M12b: ticket.md went into requirements.md, as its last part."""
     wj = tmp_path / "work_repos"
     wj.mkdir()
     folder, made = pn.start_work_folder(wj, "ABC-123", "Line one\r\nLine two\n", " Mike ")
     assert (folder, made) == (wj / "ABC-123", True)
-    assert (folder / "ticket.md").read_text(encoding="utf-8") == (
-        "# ABC-123\n\nCreated by: Mike\n\n## Description (pasted from Jira)\nLine one\nLine two\n")
+    assert [p.name for p in folder.iterdir()] == ["requirements.md"]
+    assert (folder / "requirements.md").read_text(encoding="utf-8") == (
+        "# ABC-123\n\n## The ticket, as pasted (never change)\nCreated by: Mike\n\nLine one\nLine two\n")
 
 
 def test_start_work_folder_without_text_makes_an_empty_folder(tmp_path):

@@ -250,12 +250,12 @@ On their yes, in this order:
 
 1. In `requirements.md`, add one line right under the `## Milestones` heading:
    `Plan approved by <engineer> (YYYY-MM-DD)`
-2. In `tracking_log.md`: put the first milestone under `## Now working on` and the second
+2. In `handoffs/HANDOFF.md`: put the first milestone under `## Now working on` and the second
    under `## Next up`, each as its ID and short name. Add under `## Last update`:
    `YYYY-MM-DD — plan approved, <N> milestones`.
 3. If the folder has `.git`:
-   - Add the files you wrote, by name: `git add requirements.md PLAN.md tracking_log.md`.
-   - Run `git status`. If it shows `ticket.md`, `.gitignore` or `CLAUDE.md` as new or
+   - Add the files you wrote, by name: `git add requirements.md PLAN.md handoffs/HANDOFF.md`.
+   - Run `git status`. If it shows `.gitignore`, `CLAUDE.md` or an older `ticket.md` as new or
      changed, add them by name too. The first skill made them and nothing has committed them
      yet. Left out, the first build session would stop on them as leftover changes.
    - `git commit -m "Plan — <N> milestones"`. Never push.

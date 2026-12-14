@@ -376,6 +376,25 @@ def test_context_adds_the_work_folder_files_right_after_the_note(tmp_path):
     assert skipped == []
 
 
+def test_context_reads_requirements_md_and_the_handoff_in_a_new_folder(tmp_path):
+    """Setup rethink M12b: the pasted ticket is in requirements.md and the handoff replaced tracking_log.md.
+    The old files left in the folder are not sent a second time."""
+    folder = make_project(tmp_path)
+    work = tmp_path / "work_repos" / "DEMO-1"
+    (work / "handoffs").mkdir(parents=True)
+    (work / "requirements.md").write_text("# DEMO-1\n\n## The ticket, as pasted (never change)\nFix it.\n",
+                                          encoding="utf-8")
+    (work / "handoffs" / "HANDOFF.md").write_text("text of the handoff", encoding="utf-8")
+    for name in ("ticket.md", "tracking_log.md"):
+        (work / name).write_text(f"text of {name}", encoding="utf-8")
+    link_work_folder(folder, work)
+    blocks, skipped = claude_chat.project_context(folder, NOW)
+    all_text = texts(blocks)
+    assert [text.splitlines()[0] for text in all_text[1:]] == ["=== work folder/requirements.md ===",
+                                                               "=== work folder/handoffs/HANDOFF.md ==="]
+    assert skipped == []
+
+
 def test_context_work_folder_files_count_toward_the_cap(tmp_path):
     folder = make_project(tmp_path)
     work = tmp_path / "work_repos" / "DEMO-1"

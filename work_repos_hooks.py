@@ -22,8 +22,9 @@ Milestone guard: one milestone per session. session-start writes a notepad in th
 
 Dashboard messages: the user sends a Note, a Blocker or an Unblock from the dashboard (dashboard_inbox.py keeps
 each one as a small file in the ticket's .claude/dashboard-inbox). session-start and prompt hand them to Claude,
-who writes them into tracking_log.md. Still not written (the log's time and size did not change since)?
-stop reminds once, and the next session-start hands them over again.
+who writes them into the card file (handoffs/HANDOFF.md; an older folder: tracking_log.md). Still not written
+(the message's words are not in it, see dashboard_inbox.written)? stop reminds once, and the next session-start
+hands them over again.
 
 Claude Code sends the hook a small JSON on stdin (we use "cwd" = the folder Claude is in).
 We always answer with exit 0 and, when there is something to say, a small JSON on stdout:
@@ -56,13 +57,15 @@ CREATE_CARD = """This project has no dashboard card yet. Create it now with one 
 POWERSHELL = "In PowerShell, put & and a space in front of that command (the first path is in quotes).\n"
 
 NEW_FOLDER = """This is a new project folder: {name}.{ticket} Start with the ticket-flow:clear-ticket skill: \
-it sets the folder up (CLAUDE.md, tracking_log.md, .gitignore) and gets the ticket clear. No plan and no code before \
+it sets the folder up (CLAUDE.md, handoffs/HANDOFF.md, .gitignore) and gets the ticket clear. No plan and no code before \
 the creator's yes: until then only notes (.md files, charts in docs/diagrams/, .sql in queries/) can be written here. \
-Once tracking_log.md exists, a hook keeps the dashboard card in sync."""
+Once handoffs/HANDOFF.md exists, a hook keeps the dashboard card in sync."""
 
 READ_TICKET = " Read ticket.md first: it holds the Jira description the user pasted."
+READ_REQUIREMENTS = (" Read requirements.md first: its last part holds the Jira description the user pasted "
+                     "(never change that part).")
 
-OLD_FOLDER = """This project folder ({name}) has no tracking_log.md, so its dashboard card stays empty. \
+OLD_FOLDER = """This project folder ({name}) has no handoffs/HANDOFF.md, so its dashboard card stays empty. \
 Before other work, use the ticket-flow:clear-ticket skill: it adds the starter files that are missing and keeps \
 what is already in the folder. Until the creator's yes, only notes (.md files, charts in docs/diagrams/, .sql in queries/) can be written here."""
 
@@ -80,9 +83,9 @@ FINISHED = "{ids} ticked this session. One milestone per session: do not start t
 
 TICKED = """{ids} ticked in requirements.md. Finish this milestone now, as Step 6 of the \
 ticket-flow:build-milestone skill says, in this order:
-1. tracking_log.md: under ## Last update add `{today} — {ids} ticked, <proof>, <review>`; put the next unticked \
+1. {log}: under ## Last update add `{today} — {ids} ticked, <proof>, <review>`; put the next unticked \
 milestone under ## Now working on and the one after it under ## Next up.
-2. If this folder has .git: git add by name the reviewed files, requirements.md, tracking_log.md, PLAN.md, \
+2. If this folder has .git: git add by name the reviewed files, requirements.md, {log_git}PLAN.md, \
 review-notes.md if it is there and new charts in docs/diagrams/ and new .sql in queries/ (never every file at once), then git commit -m "{ids} — <what it delivers>". \
 Never push.
 3. Tell the user what's next, then STOP. One milestone per session: do not start the next one.
@@ -96,7 +99,7 @@ For the rest of this session only notes (.md files, charts in docs/diagrams/, .s
 
 SUMMARY_MISSING = ("This ticket is closed, but its project summary is not written yet ({page} in the second brain). "
                    "Write it now with the ticket-flow:project-summary skill, then tell the user in one line.")
-LOG_NOT_UPDATED = "{ids} ticked this session, but tracking_log.md is not updated yet: {todo}. Then tell the user what's next and stop."
+LOG_NOT_UPDATED = "{ids} ticked this session, but {log} is not updated yet: {todo}. Then tell the user what's next and stop."
 
 # A closed ticket: a fault is reopened, a new wish is a new ticket. Said at session start and with a stop.
 REOPEN_HOW = ("If the user says something broke or needs a small change (\"reopen: <what broke>\"), use the "
@@ -169,7 +172,7 @@ user to start a new session (or `/clear`). If the tick was a mistake, untick it 
 # Messages the user sent from the dashboard (dashboard_inbox.py). The text in quotes is always the user's own words.
 FROM_DASHBOARD = "From the dashboard, sent by the user. The words in quotes are the user's own:"
 KIND = {"note": "Note", "blocker": "Blocker", "unblock": "Unblock"}
-TOLD_BEFORE = " (told before: tracking_log.md has not changed since)"
+TOLD_BEFORE = " (told before: not in {log} yet)"
 NOT_ON = " (no longer on)"
 CUT = " … (cut here: ask the user for the rest)"
 TEXT_CHARS = 500        # a longer message is cut: Claude Code cuts a hook's whole text at 10,000 characters
@@ -181,9 +184,9 @@ LOG_ENTRY = {kind: "{today} — " + words + (" <text>" if kind in inbox.NEEDS_TE
              for kind, words in inbox.LOG_WORDS.items()}
 ONLY_THEIR_WORDS = ("These lines stay off the dashboard card (it already has the user's own line), so each one "
                     "holds only the user's words: anything you want to add goes on its own dated line.")
-WRITE_NOW = ("In your next reply, write each one into tracking_log.md yourself: one line per message under "
+WRITE_NOW = ("In your next reply, write each one into {log} yourself: one line per message under "
              "## Last update, like {lines}. " + ONLY_THEIR_WORDS)
-WRITE_LATER = ("This folder has no tracking_log.md yet. As soon as it exists, write each one into it yourself: "
+WRITE_LATER = ("This folder has no handoffs/HANDOFF.md yet. As soon as it exists, write each one into it yourself: "
                "one line per message under ## Last update, like {lines}. " + ONLY_THEIR_WORDS)
 # The user's answer to "stop, or work around it?": Claude's own dated line (it shows on the card, as Claude's).
 BLOCKER_ANSWER = "`{today} — Blocker answer: stop` or `{today} — Blocker answer: work on <what>`"
@@ -204,7 +207,7 @@ HOW = {
     "unblock": "For the Unblock: the user's blocker is lifted. After writing it, say so in one line.",
 }
 STANDING = ("Standing fact, not a new message: the user's dashboard blocker is still on{sent}: \"{text}\". "
-            "If tracking_log.md already holds the user's answer to it (a `Blocker answer:` line written after this "
+            "If {log} already holds the user's answer to it (a `Blocker answer:` line written after this "
             "blocker's line), follow that answer and do not ask again: say it in ONE line, for example "
             '"Your blocker is still on. You said: work on the tests. I go on with the tests of M3." '
             "The answer counts until the user says otherwise or sends an Unblock. "
@@ -212,7 +215,7 @@ STANDING = ("Standing fact, not a new message: the user's dashboard blocker is s
             "work on what the blocker does not touch?\" Then write their answer under ## Last update, like "
             + BLOCKER_ANSWER + ". Nothing to log for the blocker itself. "
             "You never clear it: only the user's Unblock on the dashboard does.")
-NOT_LOGGED = """Not in tracking_log.md yet (the file has not changed since you got this from the dashboard):
+NOT_LOGGED = """Not in {log} yet (its words are not in the file since you got this from the dashboard):
 {messages}
 {more}Write each one under ## Last update now, like {lines}, then tell the user in one line. """ + ONLY_THEIR_WORDS
 
@@ -254,7 +257,7 @@ def stop(event, settings, now):
         if work_repos and pn.same_folder(Path(cwd).resolve(), Path(work_repos).resolve()):
             sync_all(projects, work_repos, now)       # whole work_repos open (old way): sync quietly, never ask
         return 0, ""
-    if not (work / pn.TRACKING_LOG).is_file():
+    if pn.card_file(work) is None:
         return 0, ""                                 # still being set up: SessionStart already said what to do
     said = [m for m in (card_check(projects, work, now), milestone_check(work, event, now),
                         unwritten_check(work, event, now), summary_check(settings, work, event, now)) if m]
@@ -284,7 +287,7 @@ def card_check(projects, work, now):
 
 
 def milestone_check(work, event, now):
-    """After a tick this session: is tracking_log.md updated? Returns what is missing, or "".
+    """After a tick this session: is the card file (see log_name) updated? Returns what is missing, or "".
 
     Asked once per milestone per session (the notepad remembers), so a later reply is never held up again.
     """
@@ -297,8 +300,8 @@ def milestone_check(work, event, now):
     if not new:
         return ""
     try:
-        log = pn.read_log_file(work / pn.TRACKING_LOG)
-    except pn.SyncError:
+        log = pn.read_log_file(pn.card_file(work) or work / pn.TRACKING_LOG)
+    except (pn.SyncError, OSError):
         return ""                                    # card_check already asks to fix the headings (or the UTF-8)
     today = now.strftime("%Y-%m-%d")
     todays = [entry[1] for entry in map(lambda line: pn.last_update(line, now), log["last"])
@@ -315,7 +318,14 @@ def milestone_check(work, event, now):
         return ""                                    # ...so it is not marked as asked: the next reply asks
     data["log_asked"] += new                         # asked, or the log was already fine: checked once, never again
     write_notepad(file, data)
-    return LOG_NOT_UPDATED.format(ids=", ".join(new), todo="; ".join(todo)) if todo else ""
+    return LOG_NOT_UPDATED.format(ids=", ".join(new), todo="; ".join(todo), log=log_name(work)) if todo else ""
+
+
+def log_name(work):
+    """The card file Claude writes, as the hook texts name it: "handoffs/HANDOFF.md", or "tracking_log.md" in an older
+    folder that has only that. A finished handoff (COMPLETED_HANDOFFS/) is never written: the new one is."""
+    file = pn.card_file(work)
+    return pn.TRACKING_LOG if file is not None and file.name == pn.TRACKING_LOG else pn.HANDOFF
 
 
 DRAFT_HOUR = 3600                                    # a summary draft older than this was left behind
@@ -656,12 +666,14 @@ def brain_check(brain, path):
 def folder_context(work):
     """What to do in this ticket folder: the next step of a set-up ticket, or how to set the folder up.
     Whatever is said ends with the rule that the gate has no way round. Nothing to say stays nothing."""
-    if (work / pn.TRACKING_LOG).is_file():
+    if pn.card_file(work) is not None:
         said = ticket_context(work)
     else:
         files = {f.name for f in work.iterdir() if not f.name.startswith(".")}
-        if files <= {"ticket.md"}:
+        if files <= {pn.TICKET}:                     # + New project before setup rethink M12b: only ticket.md
             said = NEW_FOLDER.format(name=work.name, ticket=READ_TICKET if files else "")
+        elif files == {pn.REQUIREMENTS} and pn.only_pasted(work):        # + New project now
+            said = NEW_FOLDER.format(name=work.name, ticket=READ_REQUIREMENTS)
         else:
             said = OLD_FOLDER.format(name=work.name)
     return f"{said} {NO_WAY_ROUND}" if said else ""
@@ -680,10 +692,10 @@ def ticket_context(work):
 
 
 def paused(work):
-    """True when tracking_log.md says PENDING, or its headings are broken (the Stop hook asks to fix them first)."""
+    """True when the card file says PENDING, or its headings are broken (the Stop hook asks to fix them first)."""
     try:
-        log = pn.read_log_file(work / pn.TRACKING_LOG)
-    except pn.SyncError:
+        log = pn.read_log_file(pn.card_file(work) or work / pn.TRACKING_LOG)
+    except (pn.SyncError, OSError):
         return True
     return pn.status_from(log["now"])[0] == "pending"
 
@@ -862,7 +874,9 @@ def tick_checklist(event, now, path):
         return ""
     data["told"] += new
     write_notepad(file, data)
-    return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"))
+    log = log_name(work)            # handoffs/HANDOFF.md is kept out of git (private); an older tracking_log.md is not
+    return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"), log=log,
+                         log_git=f"{log}, " if log == pn.TRACKING_LOG else "")
 
 
 # ---------- messages from the dashboard: Note, Blocker, Unblock ----------
@@ -898,15 +912,15 @@ def dashboard_messages(work, now, start, on_card=None):
     """The user's dashboard messages as text for Claude ("" = nothing to say). What is handed over is marked seen.
 
     Every time: the messages no hook handed over yet, at most AT_ONCE (the rest comes with a later prompt).
-    At a session start (start=True) also the ones Claude got but did not write down (tracking_log.md has not
-    changed since), and the user's blocker while it is on.
+    At a session start (start=True) also the ones Claude got but did not write down (their words are not in the
+    card file), and the user's blocker while it is on.
     on_card = card_blocker() at a session start: the card decides if the blocker is on. None (the prompt hook
     has no settings.ini, or there is no card) = the newest Blocker message with no Unblock after it decides.
     A problem with a message file never fails the hook: it is skipped, and the message comes next time.
     """
     try:
         messages = inbox.read_all(work)
-        again = inbox.not_written(messages, inbox.log_stamp(work)) if start else []
+        again = inbox.not_written(messages, inbox.log_text(pn.card_file(work))) if start else []
         waiting = [m for m in messages if not m["seen"] or m in again]       # oldest first, as they were sent
         handed = waiting[:AT_ONCE]
         blocker = None if on_card == "" else inbox.active_blocker(messages)  # off on the card = off
@@ -917,7 +931,8 @@ def dashboard_messages(work, now, start, on_card=None):
         still_on = on_card if on_card is not None else (blocker["text"] if blocker else "")
         if start and still_on and blocker not in handed:
             sent = f" (sent {blocker['sent'][:16]})" if blocker and blocker["sent"] else ""
-            said.append(STANDING.format(sent=sent, text=one_line(still_on), today=now.strftime("%Y-%m-%d")))
+            said.append(STANDING.format(sent=sent, text=one_line(still_on), today=now.strftime("%Y-%m-%d"),
+                                        log=log_name(work)))
         return "\n\n".join(said)
     except Exception as err:
         skipped(err)
@@ -929,15 +944,15 @@ def hand_over(work, handed, again, blocker, now, more=0):
 
     more = how many messages still wait for a later hand-over."""
     kinds = {m["kind"] for m in handed}
-    has_log = (Path(work) / pn.TRACKING_LOG).is_file()
-    how = [(WRITE_NOW if has_log else WRITE_LATER).format(lines=log_lines(handed, now))]
+    has_log = pn.card_file(work) is not None
+    how = [(WRITE_NOW if has_log else WRITE_LATER).format(lines=log_lines(handed, now), log=log_name(work))]
     if "note" in kinds:
         how.append(HOW["closed" if ticket_state(work) == "closed" else "note"])
     if blocker in handed:                            # a blocker that was lifted since is logged, not asked about
         how.append(HOW["blocker"].format(today=now.strftime("%Y-%m-%d")))
     if "unblock" in kinds:
         how.append(HOW["unblock"])
-    listed = [listed_message(m, TOLD_BEFORE if m in again else "",
+    listed = [listed_message(m, TOLD_BEFORE.format(log=log_name(work)) if m in again else "",
                              NOT_ON if m["kind"] == "blocker" and m != blocker else "") for m in handed]
     if more:
         listed.append(MORE.format(n=more))
@@ -945,20 +960,21 @@ def hand_over(work, handed, again, blocker, now, more=0):
 
 
 def unwritten_check(work, event, now):
-    """After a reply: dashboard messages Claude got but did not write into tracking_log.md. A reminder, or "".
+    """After a reply: dashboard messages Claude got but did not write into the card file. A reminder, or "".
 
     Asked once per hand-over (the message file remembers), so a later reply is never held up again.
     """
     if event.get("stop_hook_active"):                # stop() drops a reminder when Stop was already blocked once
         return ""                                    # ...so it is not marked as reminded: the next reply asks
     try:
-        unwritten = [m for m in inbox.not_written(inbox.read_all(work), inbox.log_stamp(work)) if not m["reminded"]]
+        unwritten = [m for m in inbox.not_written(inbox.read_all(work), inbox.log_text(pn.card_file(work)))
+                     if not m["reminded"]]
         waiting = unwritten[:AT_ONCE]                # the rest is asked after a later reply
         if not waiting:
             return ""
         inbox.mark_reminded(work, [m["id"] for m in waiting])
         more = len(unwritten) - len(waiting)
-        return NOT_LOGGED.format(messages="\n".join(listed_message(m) for m in waiting),
+        return NOT_LOGGED.format(log=log_name(work), messages="\n".join(listed_message(m) for m in waiting),
                                  more=MORE.format(n=more) + "\n" if more else "", lines=log_lines(waiting, now))
     except Exception as err:
         skipped(err)
@@ -1137,9 +1153,13 @@ def state_of_text(text):
     "done"     approved plan, every milestone ticked
     "reopened" like "done", but reopened and its fix milestone is not added yet (under the ## Reopened heading)
     "closed"   its newest ## Closed / ## Reopened heading is ## Closed (this wins at every stage)
+    The pasted ticket (the part under project_note.TICKET_HEADING, to the end) is never read: it is the creator's
+    text. Only a "# title" line above it = "new" (+ New project made it, Claude wrote nothing yet).
     """
-    text = without_comments(text)
+    text, pasted, _ = without_comments(text).partition(pn.TICKET_HEADING)
     if not text.strip():
+        return "new"
+    if pasted and all(line.startswith("# ") for line in text.splitlines() if line.strip()):
         return "new"
     if is_closed(text):
         return "closed"

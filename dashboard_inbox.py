@@ -4,16 +4,18 @@ Each message is one small file in the project's work folder:
 
     <work folder>/.claude/dashboard-inbox/20261118-093000-000000-1a2b3c4d.json
     {"id": "1a2b3c4d", "kind": "note", "text": "...", "sent": "2026-11-18 09:30:00",
-     "seen": "", "log_stamp": "", "reminded": false}
+     "seen": "", "reminded": false}
 
 Who writes what (so two programs never fight over one file):
 - the app only ADDS files (add) and reads them;
 - the Claude Code hooks only MARK them (mark_seen, mark_reminded).
 
-"seen" = the day a hook handed the message to Claude. "log_stamp" = what tracking_log.md looked like at that
-moment. The message is finished when tracking_log.md has changed since (Claude wrote it into the log).
-That is one check on the file's time and size, never on its text.
+"seen" = the day a hook handed the message to Claude. The message is finished when its words are in the card file
+(handoffs/HANDOFF.md, or tracking_log.md in an older folder): Claude wrote its line, which starts with the kind's
+LOG_WORDS (see written). Another change to the file does not count (setup rethink M12b: messages by text).
+An older message file may still hold a "log_stamp" (the old check on the file's time): it is read and ignored.
 """
+import re
 import json
 import logging
 import uuid
@@ -24,12 +26,12 @@ import notes
 log = logging.getLogger(__name__)
 
 INBOX_DIR = Path(".claude") / "dashboard-inbox"
-LOG_FILE = "tracking_log.md"            # the same file the dashboard sync reads (project_note.TRACKING_LOG)
+WORDS_CHARS = 100                       # a message counts as written when this much of its start is in the file
 KINDS = ("note", "blocker", "unblock")
 NEEDS_TEXT = ("note", "blocker")        # an Unblock may be sent with no words
 HIDE_FILE = ".gitignore"                # inside the inbox: git then ignores the whole inbox, this file too
 HIDE_TEXT = "# Dashboard messages for Claude: never part of the ticket's git history.\n*\n"
-# How Claude's line in tracking_log.md starts for each kind (the hooks tell Claude to write it). The one place
+# How Claude's line in the card file starts for each kind (the hooks tell Claude to write it). The one place
 # for these words: the hooks build their example line from them, and the dashboard sync knows such a line by them.
 LOG_WORDS = {"note": "Dashboard note:", "blocker": "Dashboard blocker:", "unblock": "Dashboard unblock"}
 WAITING = "waiting for Claude"
@@ -66,7 +68,7 @@ def add(work, kind, text, now):
     if kind in NEEDS_TEXT and not text:
         raise ValueError("The message is empty. Type a few words first.")
     message = {"id": uuid.uuid4().hex[:8], "kind": kind, "text": text,
-               "sent": now.strftime("%Y-%m-%d %H:%M:%S"), "seen": "", "log_stamp": "", "reminded": False}
+               "sent": now.strftime("%Y-%m-%d %H:%M:%S"), "seen": "", "reminded": False}
     folder = inbox_folder(work)
     folder.mkdir(parents=True, exist_ok=True)
     hide = folder / HIDE_FILE
@@ -99,16 +101,43 @@ def read_files(work):
             continue
         found.append((file, {"id": str(data["id"]), "kind": data["kind"], "text": str(data.get("text") or ""),
                              "sent": str(data.get("sent") or ""), "seen": str(data.get("seen") or ""),
-                             "log_stamp": str(data.get("log_stamp") or ""), "reminded": data.get("reminded") is True}))
+                             "reminded": data.get("reminded") is True}))
     return found
 
 
-def log_stamp(work):
-    """What tracking_log.md looks like now (time and size, as text). "" = there is no log, or it can't be read."""
+def log_text(file):
+    """The card file's text (file = project_note.card_file(work)). "" = there is none, or it can't be read now.
+
+    Odd characters (saved as ANSI by Notepad) are replaced, never an error: only the message words matter.
+    """
+    if file is None:
+        return ""
     try:
-        return notes.file_stamp(Path(work) / LOG_FILE)
+        return Path(file).read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return ""
+
+
+def flat(text):
+    """Text on one line, single spaces, small letters, without **bold** marks: how written() compares."""
+    return " ".join(text.replace("**", "").split()).casefold()
+
+
+def written(message, text):
+    """True when Claude wrote this message into the card file (text = log_text now).
+
+    Its line starts with the kind's LOG_WORDS, then the user's words: the first WORDS_CHARS of them must be there
+    (spaces, line breaks and capitals do not matter). An Unblock without words: a "<date> — Dashboard unblock"
+    line dated on or after the day it was handed over (an older one is an earlier Unblock's line).
+    """
+    words = re.escape(flat(LOG_WORDS[message["kind"]]).rstrip(":"))
+    said = flat(message["text"])[:WORDS_CHARS]
+    if said:                                     # "Dashboard unblock: x" and "Dashboard note:x" count too
+        return re.search(words + r"\s*:?\s*" + re.escape(said), flat(text)) is not None
+    for match in re.finditer(r"(\d{4}-\d{2}-\d{2})\W+" + words, flat(text)):
+        if match[1] >= message["seen"]:
+            return True
+    return False
 
 
 def unseen(messages):
@@ -116,12 +145,12 @@ def unseen(messages):
     return [m for m in messages if not m["seen"]]
 
 
-def not_written(messages, stamp):
-    """Messages Claude got, but tracking_log.md has not changed since: Claude has not written them down yet.
+def not_written(messages, text):
+    """Messages Claude got but has not written down yet: their words are not in the card file (see written).
 
-    stamp = log_stamp(work) now.
+    text = log_text(project_note.card_file(work)) now.
     """
-    return [m for m in messages if m["seen"] and m["log_stamp"] == stamp]
+    return [m for m in messages if m["seen"] and not written(m, text)]
 
 
 def active_blocker(messages):
@@ -143,11 +172,11 @@ def status_text(message):
 
 
 def mark_seen(work, message_ids, now):
-    """The hooks: these messages were just handed to Claude. Notes the day and what the log looks like now.
+    """The hooks: these messages were just handed to Claude. Notes the day.
 
-    Handed over again later = marked again: a fresh log stamp, and the Stop reminder may speak once more.
+    Handed over again later = marked again: a fresh day, and the Stop reminder may speak once more.
     """
-    change(work, message_ids, {"seen": now.strftime("%Y-%m-%d"), "log_stamp": log_stamp(work), "reminded": False})
+    change(work, message_ids, {"seen": now.strftime("%Y-%m-%d"), "reminded": False})
 
 
 def mark_reminded(work, message_ids):

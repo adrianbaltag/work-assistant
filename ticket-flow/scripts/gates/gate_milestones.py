@@ -15,8 +15,9 @@ import gate_core
 import gate_proof
 
 REQUIREMENTS = "requirements.md"
+HANDOFF = "handoffs/HANDOFF.md"   # where the work stands (setup rethink M12b); an older project: tracking_log.md
 TRACKING_LOG = "tracking_log.md"
-PAPERWORK = (REQUIREMENTS, TRACKING_LOG)
+PAPERWORK = (REQUIREMENTS, HANDOFF, TRACKING_LOG)
 MILESTONE = re.compile(r"\s*[-*]\s+\[([ xX])\]\s+(?:\*\*)?[Mm](\d+[A-Za-z]?)\b(?:\*\*)?")
 PLACEHOLDER = re.compile(r"<[^\s<>][^<>]*>")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -34,6 +35,12 @@ def read_text(root, name):
     """A file's text, or None if it isn't there. Odd bytes are replaced, so a damaged file still reads."""
     file = Path(root) / name
     return file.read_text(encoding="utf-8", errors="replace") if file.is_file() else None
+
+
+def card_text(root):
+    """The text of where the work stands: handoffs/HANDOFF.md, else the older tracking_log.md. None = neither."""
+    text = read_text(root, HANDOFF)
+    return text if text is not None else read_text(root, TRACKING_LOG)
 
 
 def read_milestones(text):
@@ -109,7 +116,7 @@ def start_of(root, config, session_id):
     notes = gate_core.read_notes(root, session_id)
     if "start" not in notes:
         milestones = milestones_of(root)
-        notes["start"] = {"milestones": milestones, "now": now_working_on(read_text(root, TRACKING_LOG)),
+        notes["start"] = {"milestones": milestones, "now": now_working_on(card_text(root)),
                           "code": gate_proof.code_id(root, config)}
         notes["milestones_seen"], notes["passed"] = milestones, []
         gate_core.save_notes(root, session_id, notes)
@@ -142,7 +149,7 @@ def brief(root, minutes):
         parts = [f"Current milestone: - [ ] {current} {milestones[current][1]}."]
     else:
         parts = ["Every milestone is ticked."]
-    now = now_working_on(read_text(root, TRACKING_LOG))
+    now = now_working_on(card_text(root))
     if now:
         parts.append(f"Now working on: {now}")
     if minutes is not None:
@@ -160,8 +167,8 @@ def quick_fix_open(root, session_id):
 def why_no_milestones(root):
     if not milestones_of(root):
         return "requirements.md holds no milestone yet"
-    if read_text(root, TRACKING_LOG) is None:
-        return "tracking_log.md is missing"
+    if card_text(root) is None:
+        return f"{HANDOFF} is missing"
     return None
 
 
@@ -372,7 +379,7 @@ def on_stop(root, config, event):
     if not quick_fix_open(root, session):
         code = gate_proof.code_id(root, config)
         changed = None not in (code, start["code"]) and code != start["code"]
-        noted = now_working_on(read_text(root, TRACKING_LOG)) != start["now"]
+        noted = now_working_on(card_text(root)) != start["now"]
         if changed and not ticked_since(start["milestones"], milestones) and not noted:
             detail = "code changed, with no tick and no new line under Now working on"
             if event.get("stop_hook_active"):

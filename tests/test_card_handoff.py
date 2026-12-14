@@ -195,3 +195,44 @@ def test_sync_before_the_move_keeps_the_whole_history_once(tmp_path):
     assert (fields["working_on"], fields["next"]) == ("M3 — schedule it", "Schedule it at 6:00")
     assert [(h["date"], h["text"]) for h in history] == [("2026-12-14", "M2 ticked, 9 tests green."),
                                                         ("2026-12-13", "M1 ticked, 6 tests green.")]
+
+
+# ---------- ticket.md went into requirements.md (M12b) ----------
+
+def requirements(work, text):
+    (work / "requirements.md").write_text(text, encoding="utf-8")
+
+
+PASTED = "# DEMO-7\n\n## Milestones\n- [ ] M1 — parse\n\n## The ticket, as pasted (never change)\nCreated by: Mike\n\n"
+
+
+def test_the_goal_comes_from_the_pasted_ticket_in_requirements_md(tmp_path):
+    work = folder(tmp_path)
+    requirements(work, PASTED + "Reports are late.\n\nFix the   parser.\n")
+    (work / "ticket.md").write_text("# DEMO-7\n\n## Description (pasted from Jira)\nOld words.\n", encoding="utf-8")
+    assert pn.ticket_goal(work) == "Reports are late. Fix the parser."
+
+
+def test_a_converted_ticket_keeps_its_description_heading_and_the_same_goal(tmp_path):
+    work = folder(tmp_path)
+    requirements(work, PASTED + "Some note above.\n\n## Description (pasted from Jira)\nReports are late.\n")
+    assert pn.ticket_goal(work) == "Reports are late."
+
+
+def test_without_the_pasted_part_the_goal_falls_back_to_ticket_md(tmp_path):
+    work = folder(tmp_path)
+    requirements(work, "# DEMO-7\n\n## Milestones\n- [ ] M1 — parse\n")
+    (work / "ticket.md").write_text("# DEMO-7\n\n## Description (pasted from Jira)\nOld words.\n", encoding="utf-8")
+    assert pn.ticket_goal(work) == "Old words."
+
+
+def test_only_the_pasted_part_means_a_new_folder(tmp_path):
+    assert not pn.only_pasted(folder(tmp_path, handoff=None))      # no requirements.md
+    (tmp_path / "w").mkdir()
+    new, _ = pn.start_work_folder(tmp_path / "w", "ABC-1", "Fix it.", "Mike")
+    assert pn.only_pasted(new)
+    text = (new / "requirements.md").read_text(encoding="utf-8")
+    requirements(new, text.replace("# ABC-1\n", "# ABC-1\n\n- Status: WAITING FOR CREATOR\n"))
+    assert not pn.only_pasted(new)                                 # Claude started the requirements
+    requirements(new, "# ABC-1\n\nnotes by hand\n")
+    assert not pn.only_pasted(new)                                 # no pasted part: an old folder

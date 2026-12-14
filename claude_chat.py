@@ -12,13 +12,17 @@ from pathlib import Path
 import anthropic
 
 import notes
+import project_note
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
 TEXT_CAP = 200_000          # default characters of text per question (~50k tokens, ~$0.10 on Sonnet);
                             # settings.ini text_limit= changes it
 IMAGE_BYTES = 5 * 1024 * 1024   # the API refuses bigger images
 IMAGE_COUNT = 20            # newest images only
-WORK_FILES = ("ticket.md", "requirements.md", "tracking_log.md")    # read from a work project's work_repos folder
+# Read from a work project's work_repos folder (see work_files): the pasted ticket is in requirements.md and the
+# handoff holds where the work stands. An older folder: ticket.md and tracking_log.md instead.
+WORK_FILES = ("requirements.md", "handoffs/HANDOFF.md")
+OLD_WORK_FILES = {"requirements.md": "ticket.md", "handoffs/HANDOFF.md": "tracking_log.md"}
 IMAGE_MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp"}
 MAX_TOKENS = 16000
@@ -32,9 +36,9 @@ SYSTEM = """You help one person keep track of their work projects.
 
 A project is a folder: note.md (fields between --- lines, then free notes, then a ## History \
 section, newest first), sessions/ (dated session summaries) and raw/ (transcripts, emails, \
-screenshots and other source material). A work project also has a work folder: its ticket.md \
-(the Jira description), requirements.md (the milestones) and tracking_log.md (where the work \
-stands) are attached too. The project's files are attached at the start of the conversation. \
+screenshots and other source material). A work project also has a work folder: its requirements.md \
+(the milestones, and the Jira description as pasted at the end) and handoffs/HANDOFF.md (where the work \
+stands; an older folder has ticket.md and tracking_log.md instead) are attached too. The project's files are attached at the start of the conversation. \
 A my_blocker field with text means the person blocked the project themselves, for that reason; \
 it stays blocked until they clear it.
 
@@ -148,6 +152,23 @@ def over(cap):
     return f"over the {cap:,}-character limit: raise text_limit= in settings.ini"
 
 
+def work_files(work):
+    """The work folder's files Claude reads, in order: WORK_FILES, each with its older file as the fall-back.
+
+    requirements.md without the pasted ticket in it = ticket.md first (an older folder); no handoffs/HANDOFF.md =
+    tracking_log.md. A missing file is skipped later, so this only picks names.
+    """
+    try:
+        text = (Path(work) / "requirements.md").read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:                         # no requirements.md, or it can't be read now (said when it is read)
+        text = ""
+    names = [] if project_note.TICKET_HEADING in text else [OLD_WORK_FILES["requirements.md"]]
+    names.append("requirements.md")
+    handoff = "handoffs/HANDOFF.md"
+    names.append(handoff if (Path(work) / handoff).is_file() else OLD_WORK_FILES[handoff])
+    return names
+
+
 def project_context(folder, now, cap=TEXT_CAP):
     """What Claude reads about one project: a list of content blocks, plus the files left out.
 
@@ -170,7 +191,7 @@ def project_context(folder, now, cap=TEXT_CAP):
     if work and not found:
         skipped.append(f"work folder {work} (can't find it: moved, or the VPN is off)")
     elif work:
-        for name in WORK_FILES:
+        for name in work_files(work):
             path = Path(work) / name
             label = f"work folder/{name}"
             try:                                # a network share: no access, or the drive drops mid-read
