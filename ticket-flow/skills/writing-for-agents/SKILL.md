@@ -89,3 +89,5 @@ You win twice: fewer tokens, and a sharper hook for the agent to hang its thinki
 <!-- 2026-12-11: comments indented under a bullet in CLAUDE.md were still loaded; left-edge ones were not. -->
 <!-- Why code blocks: the docs say comments inside them are kept. -->
 - Fix a rule Claude ignores by shortening the file. Keep the volume level: no capitals, no "IMPORTANT".
+- Check skill labels with `python3 "${CLAUDE_SKILL_DIR}/scripts/check_labels.py"` (every skill, one line each); the
+  hook runs it on each SKILL.md you write or edit.

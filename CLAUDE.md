@@ -49,6 +49,10 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`). Every
   hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`). Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
+  Small helpers: `skills/writing-for-agents/scripts/check_labels.py` (skill labels), `skills/retro/scripts/skill_runs.py`
+  (skill fixes), `scripts/doctor_due.py` (the /doctor reminder).
+- `mac-only/`: personal Mac things, outside the plugin: `skills/decide/` (/decide) and `PYTHON_UTILS/fan_out.py`. He
+  installs them by hand (`~/.claude/skills/`, `~/PYTHON_UTILS/`). Tests: `tests/mac_only/`.
 - `work_repos_rules.md`: the block people paste into `work_repos\CLAUDE.md`. A change to the gate, or to what
   Claude needs in every work_repos session, also goes here. Both READMEs get every ticket-flow change.
   <!-- 2026-12-05: rules only a skill uses stay in the skill; the block is read in every session. -->

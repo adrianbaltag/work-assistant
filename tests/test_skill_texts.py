@@ -448,3 +448,28 @@ def test_caveman_credit_line():
     assert CAVEMAN_COMMIT in credit[0]
     assert "Apache-2.0" in credit[0]
     assert "CHANGES.md" in credit[0]
+
+
+# --- milestone 26: small helpers (labels, skill fixes) --------------------------------------------------------------
+
+RETRO_SKILL_FIXES = [
+    "| Skills that ran | Did one need a fix that is forever?",
+    '"${CLAUDE_SKILL_DIR}/scripts/skill_runs.py" report',
+    "one-time, or every time?",
+    "<!-- 2026-12-14 fix: the time stamp was missing -->",
+    "keeps every safety rule, deny rule and gate",
+]
+
+
+@pytest.mark.parametrize("marker", RETRO_SKILL_FIXES)
+def test_retro_has_the_skill_fixes_line(marker):
+    assert marker in read("retro")
+
+
+def test_retro_ships_skill_runs():
+    assert (SKILLS / "retro" / "scripts" / "skill_runs.py").is_file()
+
+
+def test_writing_for_agents_points_to_check_labels():
+    assert '"${CLAUDE_SKILL_DIR}/scripts/check_labels.py"' in read("writing-for-agents")
+    assert (SKILLS / "writing-for-agents" / "scripts" / "check_labels.py").is_file()
