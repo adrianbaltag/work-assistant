@@ -442,6 +442,13 @@ Good to know:
   adds `## Reopened (date): what broke` under `## Closed`, the gate opens, and the fix is a new
   milestone you approve. It closes again as usual. Is the folder in your completed folder
   (`PROD_SCRIPTS`)? **Restore** it on the Completed tab first.
+  From ticket-flow 0.2.31 a hook hands Claude only 3 things at a `reopen:`: the Status line, the newest
+  `## Reopened` part and the project's brain page. Small changes of one reopen go in ONE fix milestone.
+- **Plan checks (ticket-flow 0.2.31).** Three hooks check a plan before it is written: a milestone line in
+  the shape `- [ ] M<n> — <what> · Done when: <proof>`, no `TBD` left in `PLAN.md`, and, on a `RISKY:`
+  ticket, a dry run, undo steps and the approver's name before `Plan approved by`. Until the plugin is
+  packed (milestone 31) they refuse only in a test folder whose `.claude\gates.json` says
+  `"new_guards": "on"`; elsewhere they only write a WOULD-BLOCK line in `.claude\state\gates.log`.
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its
   own folder. Claude can read the old folder's code from there.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
