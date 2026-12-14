@@ -14,14 +14,17 @@ import json
 import logging
 import os
 import re
+import shlex
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent   # the work-assistant repo: its secret and real-name checks
 log = logging.getLogger("build_loop")   # job_kit gives this logger its file when run as a script
 
 MILESTONE_LINE = re.compile(r"^(\S+)\s*\|\s*(\w+)\s*\|\s*(.*?)\s*(?:\|\s*(.*?)\s*)?$")
@@ -105,6 +108,7 @@ class Step:
     kind: str                  # plan | build | review | merge | all done
     group: Group = None
     milestone: Milestone = None
+    findings: str = ""         # review: the findings a fix session gets
 
 
 def next_step(state):
@@ -138,7 +142,7 @@ ALWAYS_DENIED = ["Bash(git push *)", "Bash(git merge *)"]
 LOCKED_FILES = ["GOAL.md", "GOAL.sha256", "state.md", "answers.md", "needs-you.md"]
 LOCKED_DECISION_FILES = ["checker.md", "ruling.md", "handed.md"]   # only the script writes these
 # Built-in tools per role. None = every tool. The checker only reads (the wall, answer 25).
-ROLE_TOOLS = {"checker": "Read,Grep,Glob", "pacifier": "Read,Grep,Glob,Bash"}
+ROLE_TOOLS = {"checker": "Read,Grep,Glob", "pacifier": "Read,Grep,Glob,Bash", "reviewer": "Read,Grep,Glob"}
 
 
 def path_rule(tool, path):
@@ -294,10 +298,19 @@ def switch_to(repo, branch, main_branch):
         git(repo, "switch", "-q", "-c", branch, main_branch)
 
 
+def group_slug(group):
+    """"Group 3: handoff" -> "group-3": the name of every file the loop keeps for a group."""
+    return re.sub(r"[^a-z0-9]+", "-", group.name.split(":")[0].lower()).strip("-")
+
+
 def plan_path(loop_dir, group):
     """Where a group's plan goes: plan-group-3.md for "Group 3: ..."."""
-    slug = re.sub(r"[^a-z0-9]+", "-", group.name.split(":")[0].lower()).strip("-")
-    return Path(loop_dir) / f"plan-{slug}.md"
+    return Path(loop_dir) / f"plan-{group_slug(group)}.md"
+
+
+def look_later_path(loop_dir, group):
+    """Things only you can judge by eye, one line each, written by the sessions: look-later-group-3.md."""
+    return Path(loop_dir) / f"look-later-{group_slug(group)}.md"
 
 
 def agent_text(texts_dir, name):
@@ -311,15 +324,20 @@ def agent_text(texts_dir, name):
                                  f"Put {name} there, or fix `Texts:` in the state file.")
 
 
+def step_part(step):
+    """"plan", "m10", or "fix1": the step's part of a questions folder name."""
+    if step.kind == "review":
+        return f"fix{step.group.fields.get('Fix rounds', '1')}"
+    return "plan" if step.milestone is None else "m" + re.sub(r"[^A-Za-z0-9]+", "-", step.milestone.id)
+
+
 def question_folder(loop_dir, step, session_id):
     """One foreman session's own questions folder: decisions/group-3-m10-1a2b3c4d.
 
     Named by the script from the step and the session id, so a new session never meets an old
     session's `d1`, and your answer to one `d1` is never read as the answer to another.
     """
-    slug = re.sub(r"[^a-z0-9]+", "-", step.group.name.split(":")[0].lower()).strip("-")
-    part = "plan" if step.milestone is None else "m" + re.sub(r"[^A-Za-z0-9]+", "-", step.milestone.id)
-    return Path(loop_dir) / "decisions" / f"{slug}-{part}-{session_id[:8]}"
+    return Path(loop_dir) / "decisions" / f"{group_slug(step.group)}-{step_part(step)}-{session_id[:8]}"
 
 
 def make_prompt(texts_dir, step, loop_dir, state_path, folder):
@@ -331,9 +349,14 @@ def make_prompt(texts_dir, step, loop_dir, state_path, folder):
              f"Your answers so far (read only): {(loop_dir / 'answers.md').as_posix()}",
              f"Your questions folder: {Path(folder).as_posix()}",
              "A question you cannot settle from the pages: write <folder>/<id>/question.md and foreman.md, "
-             "then end the session."]
+             "then end the session.",
+             f"Something only he can judge by eye: add one line to {look_later_path(loop_dir, step.group).as_posix()}"]
     if step.kind == "plan":
         lines.append(f"Plan this group. Write the plan to {plan_path(loop_dir, step.group).as_posix()}")
+    elif step.kind == "review":
+        lines += [f"Group plan: {step.group.fields.get('Plan', '')}",
+                  "Fix these review findings, test first, then commit. The findings, word for word:", "",
+                  step.findings]
     else:
         lines += [f"Group plan: {step.group.fields.get('Plan', '')}",
                   f"Build milestone {step.milestone.id} {step.milestone.title}, then commit it."]
@@ -539,6 +562,16 @@ def write_stop(loop_dir, reason, detail):
         log.error("Could not write stop.md (%s). Reason was %s: %s", error, reason, detail)
 
 
+def write_file(path, text):
+    """Write one of the loop's own files. A locked or missing place stops the loop and says what to do."""
+    try:
+        Path(path).write_text(text, encoding="utf-8")
+    except OSError as error:
+        log.error("Could not write %s: %s", path, error)
+        raise LoopStop("failed", f"Could not write {path} ({error}). Close any program that has it open, "
+                                 "check the folder exists, then start the loop again.")
+
+
 def save(state, path):
     try:
         write_state(state, path)
@@ -556,71 +589,329 @@ def needed(fields, key, where):
     return value
 
 
-def do_step(step, state, state_path, loop_dir, claude, sleep, now, lock):
-    """Run the session for one plan or build step, settle its questions, and write down what it left behind."""
-    header = state.header
-    repo = Path(needed(header, "Repo", "the top")).expanduser()
-    test_command = needed(header, "Test command", "the top")
-    texts = Path(needed(header, "Texts", "the top")).expanduser()
-    branch = needed(step.group.fields, "Branch", step.group.name)
-    if not repo.is_dir():
-        raise LoopStop("failed", f"The repo folder {repo} does not exist. "
-                                 "Fix `Repo:` in the state file, then start the loop again.")
-    switch_to(repo, branch, header.get("Main branch", "main"))
-    refused_before = step.group.fields.get("Refused", "").strip()
-    denials = [refused_before] if refused_before else []
+class Run:
+    """What every step needs: the repo, the test command, the texts, and one way to open a session."""
 
-    def session(role, prompt, resume, session_id=None):
+    def __init__(self, state, state_path, loop_dir, claude, sleep, now, lock):
+        header = state.header
+        self.state, self.state_path, self.loop_dir = state, Path(state_path), Path(loop_dir)
+        self.claude, self.sleep, self.now, self.lock = claude, sleep, now, lock
+        self.repo = Path(needed(header, "Repo", "the top")).expanduser()
+        self.test_command = needed(header, "Test command", "the top")
+        self.texts = Path(needed(header, "Texts", "the top")).expanduser()
+        self.main_branch = header.get("Main branch", "main").strip() or "main"
+        if not self.repo.is_dir():
+            raise LoopStop("failed", f"The repo folder {self.repo} does not exist. "
+                                     "Fix `Repo:` in the state file, then start the loop again.")
+        self.denials = []
+
+    def session(self, role, prompt, resume, session_id=None):
         """One session of any role, then the GOAL check. The foreman's refused calls are kept for the milestone."""
-        cmd = session_command(role, test_command, loop_dir, resume, session_id)
-        result = run_session(cmd, repo, prompt, claude, sleep, now)
+        cmd = session_command(role, self.test_command, self.loop_dir, resume, session_id)
+        result = run_session(cmd, self.repo, prompt, self.claude, self.sleep, self.now)
         log.info("%s session %s ended, cost $%.2f", role, result.session_id, result.cost)
         if result.denials:
             log.warning("%s session was refused: %s", role, "; ".join(result.denials))
         if role == "foreman":
-            denials.extend(result.denials)
-        lock.check(role)
+            self.denials.extend(result.denials)
+        self.lock.check(role)
         return result
 
-    waiting = step.group.fields.get("Session", "").strip()   # a session that waits for rulings or your answer
+    def save(self):
+        save(self.state, self.state_path)
+
+
+def run_foreman(step, run):
+    """A foreman session for one step, its questions settled. Returns (result, the commit before it)."""
+    fields = step.group.fields
+    switch_to(run.repo, needed(fields, "Branch", step.group.name), run.main_branch)
+    refused_before = fields.get("Refused", "").strip()
+    run.denials = [refused_before] if refused_before else []
+    waiting = fields.get("Session", "").strip()   # a session that waits for rulings or your answer
     session_id = waiting or str(uuid.uuid4())
-    folder = question_folder(loop_dir, step, session_id)
-    ctx = {"loop_dir": Path(loop_dir), "texts": texts, "session": session, "session_id": session_id,
-           "folder": folder, "denials": denials}
+    folder = question_folder(run.loop_dir, step, session_id)
+    ctx = {"loop_dir": run.loop_dir, "texts": run.texts, "session": run.session, "session_id": session_id,
+           "folder": folder, "denials": run.denials}
     try:
         if waiting:
-            before = step.group.fields.get("Start commit") or git(repo, "rev-parse", "HEAD")
-            result = settle(step, state, state_path, Result(waiting, False), ctx)
+            before = fields.get("Start commit") or git(run.repo, "rev-parse", "HEAD")
+            result = settle(step, run.state, run.state_path, Result(waiting, False), ctx)
         else:
-            before = git(repo, "rev-parse", "HEAD")
-            step.group.fields["Start commit"] = before
-            prompt = make_prompt(texts, step, loop_dir, state_path, folder)
-            result = settle(step, state, state_path, session("foreman", prompt, None, session_id), ctx)
+            before = git(run.repo, "rev-parse", "HEAD")
+            fields["Start commit"] = before
+            prompt = make_prompt(run.texts, step, run.loop_dir, run.state_path, folder)
+            result = settle(step, run.state, run.state_path, run.session("foreman", prompt, None, session_id), ctx)
     except LoopStop as stop:
         if stop.reason == "GOAL changed":   # never resume the session that changed the page
             for key in ("Session", "Refused", "Start commit"):
-                step.group.fields.pop(key, None)
+                fields.pop(key, None)
             if step.milestone:
                 step.milestone.status, step.milestone.note = "waiting", "the session changed the GOAL page (put back)"
-            save(state, state_path)
+            run.save()
         raise
     for key in ("Start commit", "Refused"):
-        step.group.fields.pop(key, None)
+        fields.pop(key, None)
+    return result, before
+
+
+def do_step(step, run):
+    """One plan or build step: the session, its questions, and what it left behind."""
+    result, before = run_foreman(step, run)
     if step.kind == "plan":
-        plan = plan_path(loop_dir, step.group)
+        plan = plan_path(run.loop_dir, step.group)
         if not plan.exists():
             raise LoopStop("stuck", f"The plan session for {step.group.name} wrote no plan at {plan}. "
                                     f"It said: {result.text[:300]}")
         step.group.fields["Plan"] = plan.as_posix()
         return
     milestone = step.milestone
-    if denials:
-        milestone.status, milestone.note = "waiting", "refused: " + "; ".join(denials)
-    elif git(repo, "rev-parse", "HEAD") != before:
-        milestone.status, milestone.note = "done", git(repo, "log", "-1", "--format=%h %s")
+    if run.denials:
+        milestone.status, milestone.note = "waiting", "refused: " + "; ".join(run.denials)
+    elif git(run.repo, "rev-parse", "HEAD") != before:
+        milestone.status, milestone.note = "done", git(run.repo, "log", "-1", "--format=%h %s")
     else:
         milestone.status, milestone.note = "waiting", "the session made no commit"
+    if milestone.status == "waiting" and git(run.repo, "rev-parse", "HEAD") != before:
+        milestone.note += f" (its work is kept on {put_aside(run.repo, step, before)})"
     log.info("Milestone %s: %s (%s)", milestone.id, milestone.status, milestone.note)
+
+
+def put_aside(repo, step, before):
+    """A waiting milestone's commits: kept on their own branch, then undone on the group's branch.
+
+    Nothing is deleted: `git revert` adds one commit that takes the work out, so the merge carries
+    only finished milestones (agreed: a waiting milestone holds back only what builds on it).
+    """
+    name = f"waiting/{group_slug(step.group)}-m{step.milestone.id}"
+    n = 2
+    while git(repo, "branch", "--list", name):
+        name = f"waiting/{group_slug(step.group)}-m{step.milestone.id}-{n}"
+        n += 1
+    git(repo, "branch", name)
+    git(repo, "revert", "--no-edit", "--no-commit", f"{before}..HEAD")
+    git(repo, "commit", "-q", "-m", f"Put milestone {step.milestone.id} aside (waiting), kept on {name}")
+    log.info("Milestone %s put aside on %s", step.milestone.id, name)
+    return name
+
+
+AFTER = re.compile(r"\(after ([^)]*)\)\s*$")
+
+
+def hold_back(state):
+    """An open milestone whose title ends "(after 10)" waits while milestone 10 waits. True when one changed."""
+    changed = False
+    for group in state.groups:
+        status = {m.id: m.status for m in group.milestones}
+        for m in group.milestones:
+            found = AFTER.search(m.title)
+            if m.status != "open" or not found:
+                continue
+            blocked = [i.strip() for i in found.group(1).split(",") if status.get(i.strip()) == "waiting"]
+            if blocked:
+                m.status, m.note = "waiting", f"held back: builds on {', '.join(blocked)}"
+                status[m.id] = "waiting"
+                changed = True
+    return changed
+
+
+# --- 9. The review (Fable/Opus reviewer session, the user's 2 fix rounds) -----------------------
+
+MAX_FIX_ROUNDS = 2   # ~/.claude/rules/code-work.md: findings left after 2 rounds = ask him
+VERDICT = re.compile(r"^VERDICT:\s*(PASS|FIX)\s*$")
+
+
+def reviewer_text(state):
+    """The reviewer's instructions: the global code-reviewer.md, without its frontmatter."""
+    path = Path(state.header.get("Reviewer text", "").strip() or "~/.claude/agents/code-reviewer.md").expanduser()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as error:
+        log.error("Cannot read the reviewer text %s: %s", path, error)
+        raise LoopStop("failed", f"Cannot read the reviewer text {path} ({error}). Put it there, or set "
+                                 "`Reviewer text:` at the top of the state file, then start the loop again.")
+    if text.startswith("---"):
+        text = text.split("---", 2)[2] if text.count("---") >= 2 else text
+    return text.strip()
+
+
+def do_review(step, run):
+    """Review the group's diff. PASS = review done. FIX = a fix session, then only the repairs are checked again."""
+    group, fields = step.group, step.group.fields
+    branch = needed(fields, "Branch", group.name)
+    switch_to(run.repo, branch, run.main_branch)
+    rounds = int(fields.get("Fix rounds", "0") or 0)
+    slug = group_slug(group)
+    if fields.get("Session", "").strip():   # a fix session stopped for rulings or your answer: finish it first
+        finish_fix(group, run, earlier_findings(run, slug, rounds))
+        return
+    base = fields.get("Fix base") if rounds else git(run.repo, "merge-base", run.main_branch, "HEAD")
+    diff = git(run.repo, "diff", base, "HEAD")
+    if not diff and not rounds:
+        fields["Review"] = "done"
+        return
+    diff_file = run.loop_dir / f"review-{slug}-{rounds}.patch"
+    write_file(diff_file, diff + "\n")
+    lines = [reviewer_text(run.state), "", "## Your task", f"Diff: {diff_file.as_posix()}",
+             f"Plan: {fields.get('Plan', '')}", f"Repo: {run.repo.as_posix()}"]
+    if rounds:
+        lines += ["", "This is a repair check. The findings these repairs answer, word for word:", "",
+                  earlier_findings(run, slug, rounds)]
+    result = run.session("reviewer", "\n".join(lines) + "\n", None)
+    last = [line.strip() for line in result.text.splitlines() if line.strip()][-1:] or [""]
+    verdict = VERDICT.match(last[0])
+    if not verdict:
+        raise LoopStop("stuck", f"The reviewer's answer for {group.name} has no VERDICT line at the end. "
+                                f"It said: {result.text[:300]}")
+    if verdict.group(1) == "PASS":
+        fields["Review"] = "done"
+        fields.pop("Fix rounds", None)
+        fields.pop("Fix base", None)
+        log.info("Review of %s: PASS", group.name)
+        return
+    findings = run.loop_dir / f"review-{slug}-{rounds}.md"
+    write_file(findings, result.text.strip() + "\n")
+    if rounds >= MAX_FIX_ROUNDS:
+        raise LoopStop("stuck", f"Review findings remain in {group.name} after 2 fix rounds. "
+                                f"They are in {findings}. Read them, then tell the loop what to do.")
+    fields["Fix rounds"] = str(rounds + 1)
+    fields["Fix base"] = git(run.repo, "rev-parse", "HEAD")
+    run.save()
+    finish_fix(group, run, result.text.strip())
+
+
+def earlier_findings(run, slug, rounds):
+    """The findings the latest fix round answers: review-group-3-<rounds - 1>.md."""
+    path = run.loop_dir / f"review-{slug}-{rounds - 1}.md"
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError as error:
+        log.error("Cannot read the earlier findings %s: %s", path, error)
+        raise LoopStop("stuck", f"The review findings file {path} is missing ({error}). Put it back, or take "
+                                "the `Fix rounds:` and `Fix base:` lines out of the group in the state file, "
+                                "then start the loop again.")
+
+
+def finish_fix(group, run, findings):
+    """Run (or resume) the fix session for the latest findings. It must commit, and nothing may be refused."""
+    fix = Step("review", group, findings=findings)
+    _, before = run_foreman(fix, run)
+    if run.denials:
+        raise LoopStop("stuck", f"The fix session for {group.name} was refused: {'; '.join(run.denials)}. "
+                                "Look at the log, then start the loop again.")
+    if git(run.repo, "rev-parse", "HEAD") == before:
+        raise LoopStop("stuck", f"The fix session for {group.name} made no commit. The findings were:\n"
+                                f"{findings[:500]}")
+
+
+# --- 10. The merge checks, the merge, the report (answer 11) ------------------------------------
+
+def leak_problems(run, base, branch, settings):
+    """Logins or real work names in the diff, as plain sentences. Never the secret itself."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import second_brain                       # noqa: E402 - the repo's own checks, loaded only here
+    from tests import test_public_repo        # noqa: E402
+
+    problems = []
+    # Every commit, not only the end result: the merge publishes the whole history of the branch.
+    history = git(run.repo, "log", "-p", "--format=", f"{base}..{branch}")
+    added = "\n".join(line[1:] for line in history.splitlines() if line.startswith("+") and not line.startswith("+++"))
+    kind = second_brain.find_secret(added)
+    if kind:
+        problems.append(f"A commit on {branch} holds what looks like {kind}, even if a later commit took it out. "
+                        f"Find it with `git log -p {base[:7]}..{branch}`. Clean the history by hand (the loop "
+                        "never rewrites it), and keep logins in environment variables only.")
+    names = test_public_repo.real_names(settings)
+    if not names:
+        problems.append(f"The work terms could not be checked: no project folders are reachable from {settings}. "
+                        "Check `Settings:` in the state file (and the VPN).")
+    else:
+        # -z: paths come through as they are, split on NUL (spaces and accents kept; plain output codes accents)
+        listed = git(run.repo, "log", "-z", "--name-only", "--format=", f"{base}..{branch}").split("\0")
+        touched = sorted({path.strip("\n") for path in listed if path.strip()})
+        found = test_public_repo.hits(names, touched, run.repo)
+        with tempfile.TemporaryDirectory() as folder:   # the added lines of every commit, as one text file
+            (Path(folder) / "added-lines").write_text(added, encoding="utf-8")
+            for name in test_public_repo.hits(names, ["added-lines"], folder):
+                found.setdefault(name, []).append(f"a commit on {branch}")
+        for name, files in sorted(found.items()):
+            problems.append(f"The real folder name {name!r} is in {', '.join(files)}. Replace it with a made-up "
+                            "name (in every commit: the merge publishes them all).")
+    return problems
+
+
+def split_command(command, windows=None):
+    """The test command as a list. On Windows a backslash is part of a path, not an escape."""
+    windows = os.name == "nt" if windows is None else windows
+    return shlex.split(command, posix=not windows)
+
+
+def test_problem(run):
+    """The test command, run by the script. A red run is a sentence; green is ""."""
+    try:
+        done = subprocess.run(split_command(run.test_command), cwd=run.repo, capture_output=True, text=True,
+                              encoding="utf-8", timeout=60 * 60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        log.error("The tests could not run: %s", error)
+        return f"The tests could not run ({error}). Check `Test command:` in the state file."
+    if done.returncode != 0:
+        tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-5:])
+        log.error("Tests red (exit %s): %s", done.returncode, tail)
+        return f"The tests are red (exit {done.returncode}). The last lines:\n{tail}"
+    return ""
+
+
+def do_merge(step, run):
+    """The three checks, then merge, push and branch delete as separate commands. Any problem = no merge."""
+    group, fields = step.group, step.group.fields
+    branch = needed(fields, "Branch", group.name)
+    switch_to(run.repo, branch, run.main_branch)
+    base = git(run.repo, "merge-base", run.main_branch, branch)
+    settings = Path(run.state.header.get("Settings", "").strip() or ROOT / "settings.ini").expanduser()
+    red = test_problem(run)
+    problems = [red] if red else []
+    if fields.get("Review") != "done":
+        problems.append("The review is not done.")
+    problems += leak_problems(run, base, branch, settings)
+    if problems:
+        raise LoopStop("stuck", f"{group.name} was not merged:\n- " + "\n- ".join(problems))
+    remote = run.state.header.get("Remote", "").strip() or "origin"
+    git(run.repo, "switch", "-q", run.main_branch)
+    try:
+        git(run.repo, "merge", "-q", "--no-ff", "-m", f"Merge {branch}: {group.name}", branch)
+    except LoopStop as stop:   # a clash: leave the repo as it was, not half merged
+        undo = subprocess.run(["git", "merge", "--abort"], cwd=run.repo, capture_output=True, text=True,
+                              encoding="utf-8")
+        if undo.returncode != 0:
+            log.error("git merge --abort failed, the repo may be half merged: %s", undo.stderr.strip())
+            raise LoopStop("failed", f"{stop.detail} Then `git merge --abort` failed too ({undo.stderr.strip()}): "
+                                     f"the repo {run.repo} may be half merged. Run `git status` there and finish "
+                                     "or undo the merge by hand.") from stop
+        raise
+    git(run.repo, "push", "-q", remote, run.main_branch)
+    git(run.repo, "branch", "-d", branch)
+    fields["Merge"] = "done"
+    write_report(run, group, git(run.repo, "log", "-1", "--format=%h %s"))
+    log.info("%s merged and pushed", group.name)
+
+
+def write_report(run, group, merged):
+    """report-group-3.md: each milestone, every ruling with your answer, the look-later list (answer 24)."""
+    slug = group_slug(group)
+    lines = [f"# Run report: {group.name}", "", f"Merged: {merged}", "", "## Milestones"]
+    lines += [f"{m.id} | {m.status} | {m.title}" + (f" | {m.note}" if m.note else "") for m in group.milestones]
+    lines += ["", "## Rulings"]
+    known = read_answers(run.loop_dir)
+    decisions = run.loop_dir / "decisions"
+    for folder in sorted(decisions.glob(f"{slug}-*")) if decisions.is_dir() else []:
+        for d in sorted(p for p in folder.iterdir() if (p / "ruling.md").exists()):
+            ruling = (d / "ruling.md").read_text(encoding="utf-8").strip().replace("\n", " ")
+            answer = known.get(answer_key(d), "")
+            lines.append(f"- {answer_key(d)}: {ruling}" + (f" | your answer: {answer}" if answer else ""))
+    lines += ["", "## Look later"]
+    later = look_later_path(run.loop_dir, group)
+    lines += later.read_text(encoding="utf-8").strip().splitlines() if later.exists() else ["(nothing)"]
+    write_file(run.loop_dir / f"report-{slug}.md", "\n".join(lines) + "\n")
 
 
 def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic):
@@ -635,14 +926,14 @@ def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic):
         lock = GoalLock(loop_dir)
         while True:
             state = read_state(state_path)
+            if hold_back(state):
+                save(state, state_path)
             step = next_step(state)
             log.info("Next step: %s %s", step.kind, step.group.name if step.group else "")
             if step.kind == "all done":
                 raise LoopStop("all done", "Every group in the state file is merged.")
-            if step.kind in ("review", "merge"):
-                raise LoopStop("stuck", f"{step.group.name} is ready for its {step.kind}, "
-                                        "but the loop cannot do that step yet (milestone L3).")
-            do_step(step, state, state_path, loop_dir, claude, sleep, now, lock)
+            run = Run(state, state_path, loop_dir, claude, sleep, now, lock)
+            {"plan": do_step, "build": do_step, "review": do_review, "merge": do_merge}[step.kind](step, run)
             save(state, state_path)
     except LoopStop as stop:
         log.info("Loop stopped: %s", stop)

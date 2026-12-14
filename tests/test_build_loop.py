@@ -245,6 +245,7 @@ Repo: {repo}
 Main branch: main
 Test command: pytest
 Texts: {texts}
+Reviewer text: {texts}/code-reviewer.md
 
 ## Group 3: handoff
 Plan: {plan}
@@ -273,6 +274,7 @@ def setup(tmp_path):
     (texts / "FOREMAN.md").write_text("You are the foreman.\n", encoding="utf-8")
     (texts / "CHECKER.md").write_text("You are the checker.\n", encoding="utf-8")
     (texts / "PACIFIER.md").write_text("You are the pacifier.\n", encoding="utf-8")
+    (texts / "code-reviewer.md").write_text("You review code.\n", encoding="utf-8")
     loop = tmp_path / "loop"
     return repo, texts, loop
 
@@ -289,9 +291,16 @@ def make_state(setup, plan="plan.md", lock=True):
     return loop / "state.md"
 
 
+def is_reviewer(cmd):
+    return "--effort" in cmd and cmd[cmd.index("--effort") + 1] == "medium"
+
+
 def committing_claude(repo, seen):
-    """A fake session that makes one commit, like a real build session would."""
+    """A fake session that makes one commit, like a real build session would. As the reviewer it says
+    nothing useful (no VERDICT line), so a run stops at the review."""
     def claude(cmd, cwd, prompt):
+        if is_reviewer(cmd):
+            return 0, OK
         seen.append({"prompt": prompt, "branch": git(repo, "branch", "--show-current")})
         (repo / "b.txt").write_text("b\n", encoding="utf-8")
         git(repo, "add", "b.txt")
@@ -321,12 +330,13 @@ def test_a_build_session_that_commits_marks_its_line_done(setup):
     assert "You are the foreman." in seen[0]["prompt"] and "10 the new handoff" in seen[0]["prompt"]
 
 
-def test_the_review_step_is_not_built_yet_so_the_loop_stops_there(setup):
-    repo, _, loop = setup
+def test_a_missing_reviewer_text_stops_the_loop_with_where_to_put_it(setup):
+    """Was: "the review step is not built yet" (L1). L3 built it."""
+    repo, texts, loop = setup
     make_state(setup)
-    reason = run_main(loop, committing_claude(repo, []))
-    assert reason == "stuck"
-    assert "Reason: stuck" in stop_text(loop) and "review" in stop_text(loop)
+    (texts / "code-reviewer.md").unlink()
+    assert run_main(loop, committing_claude(repo, [])) == "failed"
+    assert "Reviewer text" in stop_text(loop)
 
 
 def test_a_refused_command_makes_the_milestone_wait(setup):
@@ -611,6 +621,8 @@ class FakeClaude:
         self.folder = None                       # the questions folder the script named in the prompt
 
     def role(self, cmd):
+        if is_reviewer(cmd):
+            return "reviewer"
         tools = flag_values(cmd, "--tools") if "--tools" in cmd else []
         return {"Read,Grep,Glob": "checker", "Read,Grep,Glob,Bash": "pacifier"}.get("".join(tools), "foreman")
 
@@ -622,6 +634,8 @@ class FakeClaude:
             return 0, reply(self.checker_reply, "c1")
         if role == "pacifier":
             return 0, reply(self.pacifier_reply, "p1")
+        if role == "reviewer":
+            return 0, reply("no verdict here", "r1")
         if resume is None:                       # the foreman's first session: it has questions
             self.folder = questions_folder(prompt)
             for ident in self.questions:
@@ -915,3 +929,461 @@ def test_a_goal_change_in_a_plan_step_is_not_resumed_next_time(setup):
     assert run_main(loop, changes_goal_when_resumed) == "GOAL changed"
     group = bl.read_state(loop / "state.md").groups[0]
     assert group.fields.get("Session", "") == ""
+
+
+# --- 11. L3: the review, the merge checks, the merge and the run report --------------------------
+
+L3_STATE = """# Build loop state
+
+Repo: {repo}
+Main branch: main
+Test command: {python} check.py
+Texts: {texts}
+Settings: {settings}
+Reviewer text: {reviewer}
+
+## Group 3: handoff
+Plan: {plan}
+Branch: feat/g3
+{milestones}"""
+
+REVIEWER_TEXT = "---\nname: code-reviewer\ntools: Read\n---\nYou review code you did not write.\n"
+
+
+@pytest.fixture
+def merge_setup(setup, tmp_path):
+    """setup + a bare remote to push to (no network), a settings file with one real folder name,
+    a reviewer text, and check.py: the test command, green until a test plants a failure."""
+    repo, texts, loop = setup
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    git(repo, "remote", "add", "origin", str(remote))
+    (repo / "check.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+    git(repo, "add", "check.py")
+    git(repo, "commit", "-q", "-m", "check")
+    git(repo, "push", "-q", "origin", "main")
+    projects = tmp_path / "projects"
+    (projects / "zebraproject").mkdir(parents=True)
+    settings = tmp_path / "settings.ini"
+    settings.write_text(f"projects_folder={projects.as_posix()}\n", encoding="utf-8")
+    reviewer = tmp_path / "code-reviewer.md"
+    reviewer.write_text(REVIEWER_TEXT, encoding="utf-8")
+    loop.mkdir(exist_ok=True)
+    (loop / "GOAL.md").write_text("GOAL: the whole setup, built.\n", encoding="utf-8")
+    bl.lock_goal(loop)
+    return {"repo": repo, "texts": texts, "loop": loop, "remote": remote, "settings": settings,
+            "reviewer": reviewer, "projects": projects}
+
+
+def l3_state(m, milestones="10 | open | the new handoff\n", plan="plan.md"):
+    body = L3_STATE.format(repo=m["repo"].as_posix(), python=sys.executable, texts=m["texts"].as_posix(),
+                           settings=m["settings"].as_posix(), reviewer=m["reviewer"].as_posix(), plan=plan,
+                           milestones=milestones)
+    (m["loop"] / "state.md").write_text(body, encoding="utf-8")
+
+
+class Builder:
+    """Plays foreman (one commit per session, file content chosen by the test) and reviewer (verdicts in turn)."""
+
+    def __init__(self, m, verdicts=("VERDICT: PASS",), content="b\n", fix_content="fixed\n"):
+        self.m, self.verdicts, self.content, self.fix_content = m, list(verdicts), content, fix_content
+        self.calls = []
+
+    def role(self, cmd):
+        if flag_values(cmd, "--effort") == ["medium"]:
+            return "reviewer"
+        return FakeClaude.role(None, cmd)
+
+    def __call__(self, cmd, cwd, prompt):
+        role = self.role(cmd)
+        self.calls.append({"role": role, "prompt": prompt, "cmd": cmd})
+        if role == "reviewer":
+            return 0, reply("1. a.py:1 — BUG — wrong.\n" + self.verdicts.pop(0), "r1")
+        repo = self.m["repo"]
+        n = len(self.calls)
+        fixing = "review findings" in prompt
+        (repo / f"f{n}.txt").write_text(self.fix_content if fixing else self.content, encoding="utf-8")
+        git(repo, "add", f"f{n}.txt")
+        git(repo, "commit", "-q", "-m", f"fix {n}" if fixing else f"build {n}")
+        return 0, reply("built")
+
+    def prompts(self, role):
+        return [c["prompt"] for c in self.calls if c["role"] == role]
+
+
+def state_of(m):
+    return bl.read_state(m["loop"] / "state.md")
+
+
+def test_a_clean_group_is_reviewed_merged_and_pushed(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    fake = Builder(m)
+    assert run_main(m["loop"], fake) == "all done"
+    group = state_of(m).groups[0]
+    assert (group.fields["Review"], group.fields["Merge"]) == ("done", "done")
+    assert "build" in git(m["repo"], "log", "main", "--format=%s")
+    assert git(m["repo"], "rev-parse", "main") == git(m["remote"], "rev-parse", "main")    # pushed
+    assert git(m["repo"], "branch", "--list", "feat/g3") == ""                             # merged branch gone
+    assert git(m["repo"], "branch", "--show-current") == "main"
+
+
+def test_the_reviewer_gets_its_text_the_diff_and_the_plan(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    fake = Builder(m)
+    run_main(m["loop"], fake)
+    prompt = fake.prompts("reviewer")[0]
+    assert "You review code you did not write." in prompt and "name: code-reviewer" not in prompt
+    assert "plan.md" in prompt
+    diff_file = Path(re.search(r"Diff: (\S+)", prompt).group(1))
+    assert "+b" in diff_file.read_text(encoding="utf-8")
+    cmd = fake.calls[1]["cmd"]
+    assert flag_values(cmd, "--tools") == ["Read,Grep,Glob"] and "--allowedTools" not in cmd
+
+
+def test_review_findings_are_fixed_then_only_the_repairs_are_rechecked(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    fake = Builder(m, verdicts=("VERDICT: FIX", "VERDICT: PASS"))
+    assert run_main(m["loop"], fake) == "all done"
+    assert [c["role"] for c in fake.calls] == ["foreman", "reviewer", "foreman", "reviewer"]
+    fix_prompt = fake.prompts("foreman")[1]
+    assert "review findings" in fix_prompt and "a.py:1 — BUG — wrong." in fix_prompt
+    recheck = fake.prompts("reviewer")[1]
+    repairs = Path(re.search(r"Diff: (\S+)", recheck).group(1)).read_text(encoding="utf-8")
+    assert "+fixed" in repairs and "+b" not in repairs
+    assert "a.py:1 — BUG — wrong." in recheck
+
+
+def test_findings_left_after_two_fix_rounds_stop_the_loop_without_a_merge(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    fake = Builder(m, verdicts=("VERDICT: FIX",) * 3)
+    assert run_main(m["loop"], fake) == "stuck"
+    assert [c["role"] for c in fake.calls].count("foreman") == 3          # the build + 2 fix rounds
+    assert "2 fix rounds" in stop_text(m["loop"])
+    assert "build" not in git(m["repo"], "log", "main", "--format=%s")
+
+
+def test_a_review_with_no_verdict_line_stops_the_loop(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    fake = Builder(m, verdicts=("looks fine to me",))
+    assert run_main(m["loop"], fake) == "stuck"
+    assert "VERDICT" in stop_text(m["loop"])
+
+
+def test_a_red_test_run_means_no_merge(merge_setup):
+    m = merge_setup
+    l3_state(m)
+
+    class Breaks(Builder):
+        def __call__(self, cmd, cwd, prompt):
+            if self.role(cmd) == "foreman":
+                (self.m["repo"] / "check.py").write_text("import sys\nsys.exit(1)\n", encoding="utf-8")
+                git(self.m["repo"], "add", "check.py")
+            return super().__call__(cmd, cwd, prompt)
+    fake = Breaks(m)
+    assert run_main(m["loop"], fake) == "stuck"
+    assert "tests" in stop_text(m["loop"]).lower()
+    assert state_of(m).groups[0].fields.get("Merge", "") != "done"
+    assert git(m["remote"], "log", "main", "--format=%s").count("build") == 0
+
+
+def test_a_login_shape_in_the_diff_means_no_merge(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    token = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2"
+    assert run_main(m["loop"], Builder(m, content=f"key = {token}\n")) == "stuck"
+    assert "a token" in stop_text(m["loop"])
+    assert token not in stop_text(m["loop"])                 # the secret itself is never written down
+    assert state_of(m).groups[0].fields.get("Merge", "") != "done"
+
+
+def test_a_real_folder_name_in_the_diff_means_no_merge(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    assert run_main(m["loop"], Builder(m, content="see ZebraProject notes\n")) == "stuck"
+    assert "zebraproject" in stop_text(m["loop"]).lower()
+    assert state_of(m).groups[0].fields.get("Merge", "") != "done"
+
+
+def test_no_reachable_project_folders_means_no_merge(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    m["settings"].write_text("projects_folder=/no/such/folder\n", encoding="utf-8")
+    assert run_main(m["loop"], Builder(m)) == "stuck"
+    assert "work terms" in stop_text(m["loop"])
+    assert state_of(m).groups[0].fields.get("Merge", "") != "done"
+
+
+def test_a_waiting_milestone_is_put_aside_and_the_rest_is_merged(merge_setup):
+    m = merge_setup
+    l3_state(m, milestones="10 | open | first\n11 | open | second\n")
+
+    class RefusedFirst(Builder):
+        def __call__(self, cmd, cwd, prompt):
+            code, out = super().__call__(cmd, cwd, prompt)
+            if self.role(cmd) == "foreman" and "Build milestone 10" in prompt:
+                data = json.loads(out)
+                data["permission_denials"] = [{"tool_name": "Bash", "tool_input": {"command": "rm -rf x"}}]
+                out = json.dumps(data)
+            return code, out
+    fake = RefusedFirst(m)
+    assert run_main(m["loop"], fake) == "all done"
+    milestones = state_of(m).groups[0].milestones
+    assert [x.status for x in milestones] == ["waiting", "done"]
+    assert "waiting/group-3-m10" in milestones[0].note
+    assert not (m["repo"] / "f1.txt").exists()                                  # its work is not on main
+    assert git(m["repo"], "show", "waiting/group-3-m10:f1.txt") == "b"         # but kept on a side branch
+    assert (m["repo"] / "f2.txt").exists()
+
+
+def test_a_milestone_that_builds_on_a_waiting_one_is_held_back(merge_setup):
+    m = merge_setup
+    l3_state(m, milestones="10 | waiting | first | refused: x\n11 | open | second (after 10)\n"
+                           "12 | open | third\n")
+    fake = Builder(m)
+    run_main(m["loop"], fake)
+    milestones = state_of(m).groups[0].milestones
+    assert milestones[1].status == "waiting" and "builds on 10" in milestones[1].note
+    assert milestones[2].status == "done"
+    assert not any("Build milestone 11" in p for p in fake.prompts("foreman"))
+
+
+def test_the_run_report_lists_milestones_rulings_answers_and_look_later(merge_setup):
+    m = merge_setup
+    l3_state(m, milestones="10 | open | first\n11 | waiting | second | refused: rm x\n")
+    loop = m["loop"]
+    asked = loop / "decisions" / "group-3-m10-abcd1234" / "d1"
+    asked.mkdir(parents=True)
+    for name, text in [("question.md", "Q"), ("foreman.md", "A"), ("checker.md", "C"), ("handed.md", "h"),
+                       ("ruling.md", "ask Blue or green?")]:
+        (asked / name).write_text(text + "\n", encoding="utf-8")
+    other = loop / "decisions" / "group-3-m10-abcd1234" / "d2"
+    other.mkdir()
+    for name, text in [("question.md", "Q"), ("foreman.md", "A"), ("checker.md", "C"), ("handed.md", "h"),
+                       ("ruling.md", "written GOAL.md line 4")]:
+        (other / name).write_text(text + "\n", encoding="utf-8")
+    (loop / "answers.md").write_text("## group-3-m10-abcd1234/d1\nGreen.\n", encoding="utf-8")
+    (loop / "look-later-group-3.md").write_text("- the dashboard colour\n", encoding="utf-8")
+    run_main(loop, Builder(m))
+    report = (loop / "report-group-3.md").read_text(encoding="utf-8")
+    assert re.search(r"10 \| done \| first \| [0-9a-f]{7} build", report)
+    assert "11 | waiting | second | refused: rm x" in report
+    assert "written GOAL.md line 4" in report
+    assert "Blue or green?" in report and "Green." in report
+    assert "the dashboard colour" in report
+
+
+def test_a_locked_report_file_stops_with_advice_after_the_merge(merge_setup, monkeypatch):
+    m = merge_setup
+    l3_state(m)
+    real_write = bl.Path.write_text
+
+    def locked(self, *args, **kwargs):
+        if self.name.startswith("report-"):
+            raise PermissionError("locked")
+        return real_write(self, *args, **kwargs)
+    monkeypatch.setattr(bl.Path, "write_text", locked)
+    assert run_main(m["loop"], Builder(m)) == "failed"
+    assert "report-group-3.md" in stop_text(m["loop"]) and "Close any program" in stop_text(m["loop"])
+
+
+def test_a_merge_conflict_stops_with_gits_words_and_no_push(merge_setup):
+    m = merge_setup
+    l3_state(m)
+
+    class Conflicts(Builder):
+        def __call__(self, cmd, cwd, prompt):
+            out = super().__call__(cmd, cwd, prompt)
+            if self.role(cmd) == "foreman":    # main moves on with a clashing f1.txt meanwhile
+                repo = self.m["repo"]
+                git(repo, "switch", "-q", "main")
+                (repo / "f1.txt").write_text("other\n", encoding="utf-8")
+                git(repo, "add", "f1.txt")
+                git(repo, "commit", "-q", "-m", "clash")
+                git(repo, "switch", "-q", "feat/g3")
+            return out
+    assert run_main(m["loop"], Conflicts(m)) == "failed"
+    assert "git merge" in stop_text(m["loop"])
+    assert state_of(m).groups[0].fields.get("Merge", "") != "done"
+    assert "clash" not in git(m["remote"], "log", "main", "--format=%s")
+    assert not (m["repo"] / ".git" / "MERGE_HEAD").exists()          # not left half merged
+
+
+# --- 12. L3 review round 1: one test per finding ------------------------------------------------
+
+def test_a_login_added_then_removed_in_a_later_commit_still_means_no_merge(merge_setup):
+    """Finding 1: the merge publishes every commit, but only the final diff was checked."""
+    m = merge_setup
+    l3_state(m)
+    token = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2"
+
+    class AddsThenRemoves(Builder):
+        def __call__(self, cmd, cwd, prompt):
+            out = super().__call__(cmd, cwd, prompt)
+            if self.role(cmd) == "foreman":
+                repo = self.m["repo"]
+                (repo / "leak.txt").write_text(f"key = {token}\n", encoding="utf-8")
+                git(repo, "add", "leak.txt")
+                git(repo, "commit", "-q", "-m", "oops")
+                git(repo, "rm", "-q", "leak.txt")
+                git(repo, "commit", "-q", "-m", "take it out")
+            return out
+    assert run_main(m["loop"], AddsThenRemoves(m)) == "stuck"
+    assert "a token" in stop_text(m["loop"]) and token not in stop_text(m["loop"])
+    assert state_of(m).groups[0].fields.get("Merge", "") != "done"
+
+
+def test_a_real_name_only_in_an_earlier_commit_still_means_no_merge(merge_setup):
+    """Finding 1, the work-terms half."""
+    m = merge_setup
+    l3_state(m)
+
+    class NameThenGone(Builder):
+        def __call__(self, cmd, cwd, prompt):
+            out = super().__call__(cmd, cwd, prompt)
+            if self.role(cmd) == "foreman":
+                repo = self.m["repo"]
+                (repo / "n.txt").write_text("zebraproject\n", encoding="utf-8")
+                git(repo, "add", "n.txt")
+                git(repo, "commit", "-q", "-m", "name")
+                git(repo, "rm", "-q", "n.txt")
+                git(repo, "commit", "-q", "-m", "gone")
+            return out
+    assert run_main(m["loop"], NameThenGone(m)) == "stuck"
+    assert "zebraproject" in stop_text(m["loop"]).lower()
+
+
+def test_a_fix_session_waiting_for_your_answer_is_resumed_first(merge_setup):
+    """Finding 2: after your answer, a review step rechecked an empty repairs diff instead of resuming the fix."""
+    m = merge_setup
+    l3_state(m)
+    loop = m["loop"]
+
+    class AsksWhileFixing(Builder):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.fix_asked = False
+
+        def __call__(self, cmd, cwd, prompt):
+            role = self.role(cmd)
+            if role in ("checker", "pacifier"):
+                self.calls.append({"role": role, "prompt": prompt, "cmd": cmd})
+                text = "## d1\nblue" if role == "checker" else ASK
+                return 0, reply(text, role)
+            if role == "foreman" and "review findings" in prompt and not self.fix_asked:
+                self.fix_asked = True
+                self.calls.append({"role": role, "prompt": prompt, "cmd": cmd})
+                folder = questions_folder(prompt) / "d1"
+                folder.mkdir(parents=True)
+                (folder / "question.md").write_text("Q\n", encoding="utf-8")
+                (folder / "foreman.md").write_text("A\n", encoding="utf-8")
+                self.fix_folder = folder.parent
+                return 0, reply("asked")
+            if role == "foreman" and "--resume" in cmd:     # the fix session, resumed with your answer
+                self.calls.append({"role": role, "prompt": prompt, "cmd": cmd})
+                repo = self.m["repo"]
+                (repo / "resumed.txt").write_text(self.fix_content, encoding="utf-8")
+                git(repo, "add", "resumed.txt")
+                git(repo, "commit", "-q", "-m", "fix after the answer")
+                return 0, reply("fixed")
+            return super().__call__(cmd, cwd, prompt)
+    fake = AsksWhileFixing(m, verdicts=("VERDICT: FIX", "VERDICT: PASS"))
+    assert run_main(loop, fake) == "needs you"
+    (loop / "answers.md").write_text(f"## {fake.fix_folder.name}/d1\nGreen.\n", encoding="utf-8")
+    fake.calls.clear()
+    assert run_main(loop, fake) == "all done"
+    first = fake.calls[0]
+    assert first["role"] == "foreman" and "--resume" in first["cmd"] and "Green." in first["prompt"]
+    assert [c["role"] for c in fake.calls] == ["foreman", "reviewer"]
+    recheck = fake.prompts("reviewer")[0]
+    assert "+fixed" in Path(re.search(r"Diff: (\S+)", recheck).group(1)).read_text(encoding="utf-8")
+
+
+def test_the_test_command_keeps_windows_backslashes_on_windows():
+    """Finding 3: shlex's POSIX rules turned .venv\\Scripts\\python into .venvScriptspython."""
+    assert bl.split_command(r".venv\Scripts\python -m pytest", windows=True) == [
+        r".venv\Scripts\python", "-m", "pytest"]
+    assert bl.split_command(".venv/bin/python -m pytest", windows=False) == [".venv/bin/python", "-m", "pytest"]
+
+
+def test_a_failed_merge_abort_is_logged(merge_setup, monkeypatch, caplog):
+    """Finding 4: the abort's result was thrown away."""
+    m = merge_setup
+    l3_state(m)
+    real_run = bl.subprocess.run
+
+    def abort_fails(cmd, **kwargs):
+        if cmd[:3] == ["git", "merge", "--abort"]:
+            return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="fatal: no merge to abort")
+        if cmd[:2] == ["git", "merge"]:
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="CONFLICT in f1.txt")
+        return real_run(cmd, **kwargs)
+    monkeypatch.setattr(bl.subprocess, "run", abort_fails)
+    with caplog.at_level("ERROR", logger="build_loop"):
+        assert run_main(m["loop"], Builder(m)) == "failed"
+    assert "half merged" in caplog.text and "no merge to abort" in caplog.text
+
+
+def test_missing_earlier_findings_stop_plainly(merge_setup):
+    """Smaller note: a missing review-<group>-<n>.md was a crash."""
+    m = merge_setup
+    l3_state(m)
+    path = m["loop"] / "state.md"
+    text = path.read_text(encoding="utf-8").replace("Branch: feat/g3\n", "Branch: feat/g3\nFix rounds: 1\n")
+    git(m["repo"], "switch", "-q", "-c", "feat/g3")
+    (m["repo"] / "x.txt").write_text("x\n", encoding="utf-8")
+    git(m["repo"], "add", "x.txt")
+    git(m["repo"], "commit", "-q", "-m", "x")
+    base = git(m["repo"], "rev-parse", "HEAD~1")
+    path.write_text(text.replace("10 | open | the new handoff", f"Fix base: {base}\n10 | done | the new handoff"),
+                    encoding="utf-8")
+    assert run_main(m["loop"], Builder(m)) == "stuck"
+    assert "review-group-3-0.md" in stop_text(m["loop"])
+
+
+# --- 13. L3 review round 2 ----------------------------------------------------------------------
+
+def test_a_real_folder_name_with_a_space_in_a_file_path_means_no_merge(merge_setup):
+    """Round 2: the touched paths were split on spaces, so "Zebra Project/notes.md" became two pieces."""
+    m = merge_setup
+    l3_state(m)
+    (m["projects"] / "Zebra Project").mkdir()
+
+    class SpacedPath(Builder):
+        def __call__(self, cmd, cwd, prompt):
+            out = super().__call__(cmd, cwd, prompt)
+            if self.role(cmd) == "foreman":
+                repo = self.m["repo"]
+                (repo / "Zebra Project").mkdir()
+                (repo / "Zebra Project" / "notes.md").write_text("plain text\n", encoding="utf-8")
+                git(repo, "add", "Zebra Project/notes.md")
+                git(repo, "commit", "-q", "-m", "notes")
+            return out
+    assert run_main(m["loop"], SpacedPath(m)) == "stuck"
+    assert "zebra project" in stop_text(m["loop"]).lower()
+
+
+# --- 14. L3 review round 3 (his yes, 2026-12-14) -------------------------------------------------
+
+def test_a_real_folder_name_with_an_accent_in_a_file_path_means_no_merge(merge_setup):
+    """Round 3: git log --name-only wrote "Zébra Project" coded as "Z\\303\\251bra Project", so it slipped past."""
+    m = merge_setup
+    l3_state(m)
+    (m["projects"] / "Zébra Project").mkdir()
+
+    class AccentPath(Builder):
+        def __call__(self, cmd, cwd, prompt):
+            out = super().__call__(cmd, cwd, prompt)
+            if self.role(cmd) == "foreman":
+                repo = self.m["repo"]
+                (repo / "Zébra Project").mkdir()
+                (repo / "Zébra Project" / "notes.md").write_text("plain text\n", encoding="utf-8")
+                git(repo, "add", "Zébra Project/notes.md")
+                git(repo, "commit", "-q", "-m", "notes")
+            return out
+    assert run_main(m["loop"], AccentPath(m)) == "stuck"
+    assert "zébra project" in stop_text(m["loop"]).lower()
