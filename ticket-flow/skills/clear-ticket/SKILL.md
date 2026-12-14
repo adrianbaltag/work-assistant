@@ -16,7 +16,7 @@ goes to the person who can close it.
 
 - Talk in plain, simple words. No jargon. If a technical word is needed, explain it once.
 - Ask ONE question per message, then wait, unless a step says ONE message (Step 0 for an
-  older ticket, Step 4 for team defaults and the engineer's own questions). A wall of
+  older ticket, Step 4 for the grill: team defaults and your own checks). A wall of
   questions gets skimmed, and skimmed answers are guesses.
 - No plan, no milestones, no code, no pseudo-code here. Those come after the creator's yes, in
   the next skill. Planning early hides the open questions behind work that looks like progress.
@@ -54,24 +54,21 @@ Status line:
 | The engineer says the ticket is done (dropped, or done another way) | Stop. It can close at any stage: the next step is `ticket-flow:build-milestone`, "Closing the ticket". |
 | `requirements.md` has a `## Closed` section | Check this first, and look at the newest of `## Closed` and `## Reopened`: if `## Reopened` is lower in the file, the ticket is open again, so take the next row that fits. Else the ticket is closed. Say so. If the engineer says something broke or needs a small change ("reopen: <what broke>"), the next step is `ticket-flow:plan-milestones`, "Reopening the ticket". A new wish is a new ticket with its own folder: the engineer makes it (the dashboard's **+ New project** does it), and this skill starts there. Else stop. Reading the ticket and answering questions about it is always fine: only writing is limited. |
 | No `requirements.md`, or it holds only empty template text | Step 1 |
+| `**Status:** WAITING FOR CREATOR` and a `## The contract for version 1` section | Step 8 (the real issue went out: ask for the creator's answer to it) |
 | `**Status:** WAITING FOR CREATOR` | Step 6 (ask for the creator's reply) |
 | `**Status:** CONFIRMED BY CREATOR` | This skill is done. Say so, and say the next step is planning the milestones, in a new session (or `/clear`). |
 | Real content but no Status line (a ticket started before this skill) | Ask once, in ONE message, and wait for one answer: 1. "Did the creator confirm what this ticket is about?" 2. "Did they add any "but" or extra wish?" 3. "What is the creator's name?" If the file also has milestone lines and no `Plan approved by` line, the same message asks 4. "Do you approve these milestones as the plan?", with the price said before it (the price, and what to do with that answer: `ticket-flow:plan-milestones`, Step 0). If the answer leaves a question out (often the "but", or the name), ask that one again, once, before anything is written in the file: the proof says only what the engineer answered. Still not answered after that: write nothing in the file, say which answer is missing, and stop there. Yes and no "but": every question is answered by now, so do not ask any of them a second time (Step 8's "but" question is asked), add the CONFIRMED Status line and the proof (Step 8: `Told by <engineer>:`, the creator's name, and the `Asked about a "but":` line with their answer), and change nothing else in the file. A "but": not a yes, see the table in Step 8. No: go to Step 1. With a "but" or a no, the answer to question 4 does not count: no `Plan approved by` line is written, and the milestones stay a draft until the creator's yes. A reply the creator sends later is a new reply: Step 8 asks its "but" question again, for that reply. What the file says counts as the engineer's notes: keep it, and add the new sections around it. |
 
-Then check the starter files. Every ticket folder needs these three. The dashboard card is
-filled from `handoffs/HANDOFF.md`, so without it the card stays empty.
-
-| File | If it is missing |
-|---|---|
-| `CLAUDE.md` | Write it from "Starter files" at the end of this skill |
-| `handoffs/HANDOFF.md` | Same |
-| `.gitignore` | Same |
-
-Never overwrite one that is already there (an older `.gitignore` gets its missing folder
-lines from the session-start hook). Then make the empty folders `script/`, `queries/`,
-`meetings/`, `drafts/` and `data/` that are missing ("Folder layout", end of this skill), unless code already sits in the top folder: that is an
-old ticket, and `ticket-flow:plan-milestones` offers to tidy it ("Tidy an old ticket"). One
-line to the engineer is enough: "I set up the folder."
+Then set up the folder. A ticket pasted in chat goes into `requirements.md` first (Step 1,
+item 1): the script reads the brain page's "what it is for" from it. Then run the starter
+script ("Starter files", end of this skill). It makes
+what is missing: `CLAUDE.md`, `handoffs/HANDOFF.md` (the dashboard card is filled from it),
+`.gitignore`, the empty folders `script/`, `queries/`, `meetings/`, `drafts/` and `data/`
+("Folder layout"), and the project's page in the second brain. It never overwrites a file (an
+older `.gitignore` gets its missing folder lines from the session-start hook), and it makes no
+folders when code already sits in the top folder: that is an old ticket, and
+`ticket-flow:plan-milestones` offers to tidy it ("Tidy an old ticket"). One line to the engineer
+is enough: "I set up the folder.", plus any line the script printed about the second brain.
 
 ## Step 1: read before you ask
 
@@ -139,8 +136,8 @@ What if it runs twice? What if there are far more records than expected? What if
 down? What if the data is wrong or half empty?
 
 **Risky work.** If the job would change, delete, close or send anything in a live system, say
-so plainly, and put `RISKY: <what it changes>` at the top of `requirements.md`. The first
-version is then a dry run: it lists what it would do and changes nothing. Add two questions:
+so plainly, and note the line `RISKY: <what it changes>`: Step 5 writes it as the first line of
+`requirements.md`, when that file is first written. The first version is then a dry run: it lists what it would do and changes nothing. Add two questions:
 how do we undo a change, and who must approve it. This rule is only for risky work. A job that
 only reads does not need a dry run.
 
@@ -167,18 +164,23 @@ and skim fifteen, so ask only what must be asked:
 
 An Unknown with no sensible guess has nothing to assume: it is a real question.
 
-Team defaults come first, if you used any. Show them all in ONE message, not one by one:
-"I'm assuming these, as usual: 1. ... 2. ... Anything different for this ticket?" The ones the
-engineer leaves alone become **Known** `(team default, <date>)`. One that is different for
-this ticket becomes a normal question.
+**The grill.** Then grill the engineer with the `ticket-flow:grilling` skill. Write your
+questions from the ticket and their four answers. The team defaults you used and your checks
+from Step 3 go in ONE numbered message, each with your recommended answer and a one-line
+reason: "1. Team default: it runs every morning at 6. Same here?" A "yes" takes them all; they
+can also answer by number ("2: no, it runs at night"). Answers that open new questions are the
+next round, asked the same way, until nothing is open. A team default the engineer leaves alone
+becomes **Known** `(team default, <date>)`. Why one message here: these are quick checks of your
+recommendations, not open questions like Step 2.
 
-Then ask the engineer's questions in ONE numbered message, each with your suggested answer
-and a one-line reason. A "yes" takes them all; they can also answer by number ("2: no, it
-runs at night"). New questions that come from their answers are the next round, asked the
-same way. Why one message here: these are quick checks of your suggestions, not open
-questions like Step 2.
+- A fact the code or the second brain holds: look it up and give it a label with its source.
+  Ask nobody for it.
+- What only the creator knows gets no recommended answer: it goes to the creator's message.
+  A recommended answer there would be a guess.
 
-Write the creator's message, ready to paste:
+Write the creator's message, ready to paste. It is the first of two messages to the creator:
+the questions now, the contract (Step 7) only after the answers. A question fills a gap; the
+contract is never written on guesses.
 
 - the real questions first: numbered, the most blocking first
 - plain words, and each one answerable in one line
@@ -199,8 +201,10 @@ Nothing is left out because it seemed small.
 
 ## Step 5: write it down, then wait
 
-Write `requirements.md` in the project folder with this layout. Keep the Status line exactly
-in this form: other tools read it.
+Write `requirements.md` in the project folder with this layout. Keep the Status line and the
+`##` headings exactly in this form: other tools read them, and a hook refuses a
+`requirements.md` without them. A risky job (Step 3): `RISKY: <what it changes>` is the first
+line of the file, above the title.
 
 ```markdown
 # <TICKET-KEY> — requirements
@@ -268,7 +272,9 @@ With the answer:
 4. Look for anything new: a new rule, a new wish, a "you missed X". New things open new
    questions. Add them and go back to Step 4.
 5. An answer you cannot read clearly stays open. Ask again, do not guess what they meant.
-6. An answer settles what a word means: read `WORD-LIST.md`, next to this file.
+6. An answer settles what a word the whole team uses means: run `ticket-flow:domain-modeling`
+   to save it in the glossary. A word that means something only in this ticket stays in
+   `requirements.md`, under "What we know", as a Known fact.
 
 Replies from a senior colleague are handled the same way.
 
@@ -300,7 +306,8 @@ Use more than one Given / When / Then block if version 1 does more than one thin
 Whatever was assumed and shapes version 1 must show in these three parts, in plain words: the
 creator's yes then covers it too.
 
-Give the engineer a message to paste that holds these three parts and ends with:
+This is the second message to the creator. Give the engineer a message to paste that holds
+these three parts and ends with:
 "Is this right? Reply yes, or tell me what is wrong." The Status stays WAITING FOR CREATOR,
 and the PENDING line in `handoffs/HANDOFF.md` now says `waiting for <name> to confirm the real issue.`
 
@@ -343,6 +350,9 @@ On a real yes:
    (<name>, <where: Slack, Jira comment, email, call>, <date>)
    ```
 
+   A hook refuses `CONFIRMED BY CREATOR` without one of the three proof shapes under
+   `## The creator's yes`: `Pasted:` with the quote and the `(<name>, <where>, <date>)` line,
+   `Told by <engineer>:`, or `Said in this chat:` (see "No ticket").
    No paste: in place of the first two lines write `Told by <engineer>: <what the creator said>`.
    `Pasted:` and `Told by <engineer>:` are the only two labels for a reply the engineer
    brings (their own idea: see "No ticket"), and the proof says only what really happened.
@@ -366,8 +376,19 @@ In place of those lines write `Said in this chat: <the engineer's own words>`, a
 
 ## Starter files
 
-A starter file is missing (Step 0): read `STARTER-FILES.md`, next to this file. It holds
-`CLAUDE.md`, `handoffs/HANDOFF.md` and `.gitignore`.
+Step 0 runs this one command, with the ticket folder and its key (no key in the ticket: ask for
+it, never invent one):
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/../../scripts/run_ticket_start.py" "<ticket folder>" --key <TICKET-KEY>
+```
+
+Windows: `python "${CLAUDE_SKILL_DIR}\..\..\scripts\run_ticket_start.py" "<ticket folder>" --key <TICKET-KEY>`.
+If that path does not open: the script is
+`scripts/run_ticket_start.py` two folders up from this skill's base directory. It writes
+`CLAUDE.md`, `handoffs/HANDOFF.md` and `.gitignore` from the shapes in `STARTER-FILES.md`, next
+to this file. Exit 1 = nothing was made: tell the engineer its one sentence, which says what to
+do.
 
 ## Folder layout
 
@@ -389,4 +410,6 @@ Which folder a file goes in, and what stays in the top folder: read "Folder layo
 | Insisting on a paste, or on a written recap of a call | Paste or tell is the engineer's call |
 | Writing a retold answer as if it were a quote | Say which it was: `Pasted:`, or `Told by <engineer>:` |
 | Writing "confirmed, no but" when nobody asked | Only what happened. A check goes in the file only if you asked it and the engineer answered. |
-| Asking about team defaults, or your own Step 4 questions, one by one | One message that lists them all |
+| Asking about team defaults, or your own Step 4 questions, one by one | One grill message that lists them all, a recommended answer on each |
+| Sending the creator the contract with the questions | Questions first. The contract goes after the answers (Step 7). |
+| Writing starter files by hand | Run the starter script ("Starter files") |

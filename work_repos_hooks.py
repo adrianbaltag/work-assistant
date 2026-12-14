@@ -71,7 +71,7 @@ what is already in the folder. Until the creator's yes, only notes (.md files, c
 
 NO_GIT = """This folder ({name}) has no local git yet, so the code reviewer has no diff to read. \
 Before other work, offer the user to set it up. Only after they say yes: \
-1. If there is no .gitignore here, write it from "Starter files" in the ticket-flow:clear-ticket skill. \
+1. If there is no .gitignore here, run the starter script, as "Starter files" in the ticket-flow:clear-ticket skill says. \
 2. git init, then git add the files by name (the notes in the top folder, .gitignore and the code; never a data file or a file \
 with logins), then git commit -m "Start local history". \
 Never push. If the commit fails because git does not know who the user is, tell them to do the "git name" step \

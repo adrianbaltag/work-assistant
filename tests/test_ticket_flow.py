@@ -1294,14 +1294,22 @@ def test_the_messages_for_people_say_i_dont_know_is_fine_and_ask_what_we_missed(
     assert "context paragraph" in senior and "context paragraph" not in creator
 
 
-def test_the_engineers_own_questions_come_in_one_message_with_a_suggested_answer_each():
-    """Item 5: rounds in Step 4 only. Step 2 stays one question per message, with no suggested answers."""
+def test_the_grill_asks_team_defaults_and_claudes_checks_in_one_message_with_a_recommended_answer_each():
+    """M27 (GOAL L101; SH L725-735, his "pillars first, then claude's questions"): rounds in Step 4 only, with the
+    grilling skill. Was item 5 (one message for the engineer's own questions, a second one for team defaults):
+    team defaults and Claude's checks are now ONE message. Step 2 stays one question per message, no hints."""
     text = step_4()
-    own = text[text.index("Then ask the engineer's questions"):text.index("Write the creator's message")]
-    assert "in ONE numbered message" in own and "suggested answer" in own
-    assert "\"yes\" takes them all" in own and "next round" in own
-    assert "one at a time" not in own
-    assert "Step 4 for team defaults and the engineer's own questions" in rules("clear-ticket")
+    grill = text[text.index("**The grill.**"):text.index("Write the creator's message")]
+    assert "`ticket-flow:grilling`" in grill
+    assert "from the ticket and their four answers" in grill
+    assert "team defaults you used and your checks" in grill and "in ONE numbered message" in grill
+    assert "recommended answer" in grill
+    assert "\"yes\" takes them all" in grill and "next round" in grill and "until nothing is open" in grill
+    assert "look it up" in grill and "Ask nobody for it" in grill                # facts are looked up, not asked
+    assert "only the creator knows gets no recommended answer" in grill        # it goes to the creator
+    assert "one at a time" not in grill
+    assert "Team defaults come first" not in text                              # no second message for them
+    assert "Step 4 for the grill: team defaults and your own checks" in rules("clear-ticket")
     step_2 = one_line(section(skill_text("clear-ticket"), "Step 2"))
     assert "one per message" in step_2 and "suggest" not in step_2
 
@@ -1316,16 +1324,17 @@ def test_one_word_list_for_all_of_work_repos_is_read_first_and_written_by_clear_
         step_1 = one_line(section(skill_text(name), "Step 1"))
         assert "`GLOSSARY.md` in the folder above this one, if there is one" in step_1
     step_6 = one_line(section(skill_text("clear-ticket"), "Step 6"))
-    assert "An answer settles what a word means: read `WORD-LIST.md`, next to this file" in step_6
+    # M27 (SH L833-838, his "word list goes, domain-modeling writes the glossary"): WORD-LIST.md went, 2 lines stay
+    assert "a word the whole team uses means: run `ticket-flow:domain-modeling`" in step_6
+    assert "only in this ticket stays in `requirements.md`" in step_6
+    assert not (PLUGIN / "skills" / "clear-ticket" / "WORD-LIST.md").exists()
 
-    words = one_line(side_file("clear-ticket", "WORD-LIST.md"))
-    assert "right then" in words                                         # not saved up for later
-    assert "stays in `requirements.md`" in words                        # a word for this ticket only
-    assert "**<word>**" in words                                         # the entry shape
-    assert "No real names" in words and "logins" in words
-    assert KEEP_SHORT in words
-    for name in ("plan-milestones", "build-milestone"):
-        assert "WORD-LIST.md" not in whole_skill(name)                   # these two never write it
+    words = one_line(skill_text("domain-modeling"))                     # the glossary rules now live there
+    assert "right there" in words and "Don't batch these up" in words  # not saved up for later
+    assert "GLOSSARY-FORMAT.md" in words                                 # the entry shape
+    assert "Never put people's names or IDs in the glossary" in words
+    for name in ("clear-ticket", "plan-milestones", "build-milestone", "second-brain"):
+        assert "WORD-LIST.md" not in whole_skill(name)
 
 
 def test_closing_writes_a_short_flow_feedback_note_before_telling_the_engineer():
@@ -1761,11 +1770,10 @@ def test_the_brain_skill_saves_right_away_and_never_a_secret():
 
 
 def test_a_settled_team_word_goes_to_the_word_list_from_both_skills():
+    """M27: both skills hand a settled team word to domain-modeling, the one writer of the glossary (SH L833-838)."""
     brain = one_line(skill_text("second-brain"))
-    assert "`${CLAUDE_SKILL_DIR}/../clear-ticket/WORD-LIST.md`" in brain
-    words = one_line(side_file("clear-ticket", "WORD-LIST.md"))
-    assert "Only this skill writes it" not in words
-    assert "ticket-flow:clear-ticket" in words and "ticket-flow:second-brain" in words
+    assert "run the `ticket-flow:domain-modeling` skill to save it there" in brain
+    assert "`ticket-flow:domain-modeling`" in one_line(section(skill_text("clear-ticket"), "Step 6"))
 
 
 def test_the_brain_credits_its_base_skill_and_ships_the_licence():
@@ -1951,9 +1959,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_27():                              # 0.2.27: one strict reviewer (M22)
+def test_the_plugin_version_is_0_2_30():                              # 0.2.30: clear-ticket (M27)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.27"
+    assert meta["version"] == "0.2.30"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -2093,3 +2101,66 @@ def test_the_summary_name_rule_sits_where_name_is_defined():
     first_step = text.index("\n1. ")
 
     assert "report-mover" in text[:first_step]
+
+
+# ---------- setup rethink M27: clear-ticket (GOAL L101-104) ----------
+
+PILLARS = [
+    "1. **The pain.** Who is hurting, and what do they do by hand today?",
+    "2. **The fog words.** Which words in the ticket could mean two things?",
+    "3. **The stakes.** What happens if nobody does this for two weeks?",
+    "4. **The smallest first version.** What is the least we can build that proves the idea?",
+]
+
+
+def test_the_four_pillars_stay_word_for_word_one_per_message_and_come_before_the_grill():
+    """His "pillars first, then claude's questions" (SH L737-760): the same 4 fixed questions for every ticket."""
+    clear = skill_text("clear-ticket")
+    step_2 = section(clear, "Step 2")
+    for pillar in PILLARS:
+        assert pillar in step_2
+    assert "one per message" in one_line(step_2) and "do not hint" in one_line(step_2)
+    assert clear.index("## Step 2") < clear.index("**The grill.**")
+
+
+def test_the_creator_gets_two_messages_the_questions_first_and_the_contract_after_the_answers():
+    """His "b" on question 3 (SH L716-721): a question fills a gap; the contract is never written on guesses."""
+    clear = skill_text("clear-ticket")
+    first = one_line(between(clear, "Write the creator's message", "- the real questions first"))
+    assert "first of two messages to the creator" in first
+    assert "the contract (Step 7) only after the answers" in first and "never written on guesses" in first
+    assert "This is the second message to the creator" in one_line(section(clear, "Step 7"))
+    assert clear.index("first of two messages") < clear.index("second message to the creator")
+    assert "the contract with the questions" in table_row(clear, "Sending the creator the contract")
+
+
+def test_a_waiting_ticket_whose_real_issue_went_out_is_sent_to_step_8():
+    """Fault (SH L702-703): WAITING after Step 7 was routed to Step 6, so the creator's yes was read as answers."""
+    step_0 = section(skill_text("clear-ticket"), "Step 0")
+    after_7 = table_row(step_0, "`**Status:** WAITING FOR CREATOR` and a `## The contract for version 1` section")
+    assert "Step 8" in after_7
+    plain = table_row(step_0, "`**Status:** WAITING FOR CREATOR` |")
+    assert "Step 6" in plain
+    assert step_0.index(after_7) < step_0.index(plain)                       # the first row that fits wins
+
+
+def test_the_risky_line_is_noted_in_step_3_and_written_when_requirements_md_is_first_written():
+    """Fault (SH L706-707): Step 3 wrote into requirements.md, which is first written in Step 5."""
+    clear = skill_text("clear-ticket")
+    step_3 = one_line(section(clear, "Step 3"))
+    assert "note the line `RISKY: <what it changes>`" in step_3
+    assert "Step 5 writes it as the first line of `requirements.md`" in step_3
+    assert "put `RISKY: <what it changes>` at the top" not in step_3
+    step_5 = one_line(between(clear, "## Step 5", "```markdown"))
+    assert "`RISKY: <what it changes>` is the first line of the file" in step_5
+
+
+def test_step_0_runs_the_starter_script_and_no_starter_text_is_left_to_copy_by_hand():
+    clear = skill_text("clear-ticket")
+    starter = one_line(section(clear, "Starter files"))
+    assert '"${CLAUDE_SKILL_DIR}/../../scripts/run_ticket_start.py" "<ticket folder>" --key <TICKET-KEY>' in starter
+    assert "`STARTER-FILES.md`" in starter and "never invent one" in starter
+    assert (PLUGIN / "scripts" / "run_ticket_start.py").is_file()
+    assert "run the starter script" in one_line(section(clear, "Step 0"))
+    assert "Write it from" not in clear
+    assert "Run the starter script" in table_row(clear, "Writing starter files by hand")
