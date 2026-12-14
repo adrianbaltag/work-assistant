@@ -1,0 +1,183 @@
+"""Checks that a fresh install of the ticket-flow plugin has everything (milestone 31).
+
+    python tools/check_pack.py                          # this repo, its current branch
+    python tools/check_pack.py --source <GitHub URL>    # what GitHub has (after a push)
+
+What it does, one printed line per step:
+1. Clones the source into an empty temp folder (a clone only gets what git tracks, like GitHub).
+2. Points Claude Code at an empty scratch folder (CLAUDE_CONFIG_DIR), so your own setup is never touched.
+3. `claude plugin validate`, `marketplace add`, `install`, `details` on the clone.
+4. Looks for every PACK file in the installed copy.
+5. Sends one made-up session start to the installed door.py: it must answer with no error.
+Then OK, or what is missing. The temp folders are deleted. No login is needed.
+"""
+
+import argparse
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+log = logging.getLogger("check_pack")
+
+REPO = Path(__file__).resolve().parent.parent
+PLUGIN_ID = "ticket-flow@work-assistant"
+MARKETPLACE = ".claude-plugin/marketplace.json"           # in the repo, next to the plugin folder
+TIMEOUT = 180                                             # seconds for one claude command
+
+# The one list of what the plugin must hold, as paths inside the plugin folder.
+PACK = (
+    ".claude-plugin/plugin.json",
+    "hooks/hooks.json",
+    "scripts/door.py",
+    "scripts/run_hook.py",
+    "scripts/brain_save.py",
+    "scripts/statusline.py",
+    "scripts/run_bring_in.py",
+    "scripts/gates/gates.py",
+    "scripts/gates/gate_core.py",
+    "scripts/gates/gate_edit.py",
+    "scripts/gates/gate_milestones.py",
+    "scripts/gates/gate_proof.py",
+    "scripts/gates/gate_run.py",
+    "scripts/gates/setup_logging.py",
+    "skills/bring-in-repo/SKILL.md",
+    "skills/build-milestone/SKILL.md",
+    "skills/caveman/SKILL.md",
+    "skills/clear-ticket/SKILL.md",
+    "skills/domain-modeling/SKILL.md",
+    "skills/flowchart/SKILL.md",
+    "skills/grill-me/SKILL.md",
+    "skills/grilling/SKILL.md",
+    "skills/plan-milestones/SKILL.md",
+    "skills/project-summary/SKILL.md",
+    "skills/research/SKILL.md",
+    "skills/retro/SKILL.md",
+    "skills/second-brain/SKILL.md",
+    "skills/systematic-debugging/SKILL.md",
+    "skills/tdd/SKILL.md",
+    "skills/to-questionnaire/SKILL.md",
+    "skills/ui-standards/SKILL.md",
+    "skills/wait-what/SKILL.md",
+    "skills/writing-for-agents/SKILL.md",
+    "agents/code-reviewer.md",
+    "agents/summary-checker.md",
+    "agents/summary-reader.md",
+    "output-styles/plain-short.md",
+    "LICENSE-mattpocock-skills.txt",
+    "LICENSE-superpowers.txt",
+    "skills/ui-standards/LICENSE-ui-ux-pro-max.txt",
+    "skills/writing-for-agents/LICENSE",
+    "skills/caveman/LICENSE",
+    "skills/caveman/NOTICE",
+)
+
+# Agreed pieces a waiting milestone still owes: path -> milestone. Not checked until it lands.
+OWED = {"skills/handoff/SKILL.md": 10}
+
+
+def missing(plugin_folder):
+    """The PACK entries that are not a file in plugin_folder, in PACK order."""
+    folder = Path(plugin_folder)
+    return [entry for entry in PACK if not (folder / entry).is_file()]
+
+
+def current_branch():
+    """This repo's current branch name."""
+    done = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=REPO,
+                          capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def run(step, command, env, cwd=None, stdin=None):
+    """Run one command. Prints the step, returns its output; raises RuntimeError with the reason when it fails."""
+    print(f"- {step}")
+    try:
+        done = subprocess.run(command, env=env, cwd=cwd, input=stdin, capture_output=True, text=True,
+                              timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError(f"{step}: could not run it ({error})") from error
+    if done.returncode != 0:
+        raise RuntimeError(f"{step}: exit {done.returncode}\n{(done.stderr or done.stdout).strip()}")
+    return done.stdout
+
+
+def installed_path(listing):
+    """installPath of the ticket-flow plugin in `claude plugin list --json` output, or None."""
+    try:
+        plugins = json.loads(listing)
+    except ValueError:
+        return None
+    for plugin in plugins if isinstance(plugins, list) else []:
+        if isinstance(plugin, dict) and plugin.get("id") == PLUGIN_ID:
+            return plugin.get("installPath")
+    return None
+
+
+def check(source, branch, claude):
+    """Clone, install into a scratch Claude folder, check. Returns a list of problems (empty = OK)."""
+    with tempfile.TemporaryDirectory(prefix="check-pack-", ignore_cleanup_errors=True) as temp:
+        clone, scratch, empty = Path(temp) / "clone", Path(temp) / "claude", Path(temp) / "session"
+        scratch.mkdir()
+        empty.mkdir()
+        env = {**os.environ, "CLAUDE_CONFIG_DIR": str(scratch)}
+        where = f"{source} ({branch})" if branch else source
+        command = ["git", "clone", "--quiet", "--depth", "1"] + (["--branch", branch] if branch else [])
+        run(f"clone {where}", command + [source, str(clone)], env)
+        run("claude plugin validate", [claude, "plugin", "validate", str(clone / "ticket-flow")], env)
+        run("claude plugin marketplace add", [claude, "plugin", "marketplace", "add", str(clone)], env)
+        run("claude plugin install", [claude, "plugin", "install", PLUGIN_ID], env)
+        print(run("claude plugin details", [claude, "plugin", "details", PLUGIN_ID], env).rstrip())
+        path = installed_path(run("claude plugin list --json", [claude, "plugin", "list", "--json"], env))
+        if not path:
+            return [f"{PLUGIN_ID} is not in `claude plugin list --json`"]
+        print(f"- installed at {path}")
+        problems = [f"missing in the installed copy: {entry}" for entry in missing(path)]
+        (scratch / "ticket-flow-home.txt").write_text(str(clone), encoding="utf-8")   # as check_setup.py writes it
+        event = {"hook_event_name": "SessionStart", "session_id": "check-pack", "cwd": str(empty),
+                 "source": "startup"}
+        door = Path(path) / "scripts" / "door.py"
+        answer = run("the installed door.py answers a session start", [sys.executable, str(door)], env,
+                     cwd=empty, stdin=json.dumps(event))
+        if answer.strip():
+            try:
+                json.loads(answer)
+            except ValueError:
+                problems.append(f"door.py answered with text that is not JSON: {answer.strip()[:200]}")
+        return problems
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Check that a fresh install of ticket-flow has everything.")
+    parser.add_argument("--source", help="git URL or folder to clone (default: this repo)")
+    parser.add_argument("--branch", help="branch to clone (default: this repo's current branch; with "
+                                         "--source: the source's default branch)")
+    args = parser.parse_args(argv)
+    claude = shutil.which("claude")
+    if not claude:
+        print("Claude Code (`claude`) is not on this laptop's PATH. Install it, then run this again.")
+        return 1
+    source = args.source or str(REPO)
+    branch = args.branch or (None if args.source else current_branch())
+    try:
+        problems = check(source, branch, claude)
+    except RuntimeError as error:
+        log.error("The pack check stopped: %s", error)
+        print("NOT OK: the step above failed. Fix what it says, then run this again.")
+        return 1
+    if problems:
+        for problem in problems:
+            log.error("%s", problem)
+        print(f"NOT OK: {len(problems)} problem(s) above.")
+        return 1
+    print(f"OK: a fresh install has all {len(PACK)} files and its door answers.")
+    return 0
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    sys.exit(main())

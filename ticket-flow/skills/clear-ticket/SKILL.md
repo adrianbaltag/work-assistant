@@ -4,6 +4,8 @@ description: Turns a vague ticket into a clear problem that the ticket creator h
 argument-hint: <ticket text, or the creator's reply>
 ---
 
+<!-- Adapted from obra/superpowers (MIT, © 2025 Jesse Vincent). The licence: `ticket-flow/LICENSE-superpowers.txt`. -->
+
 # Clear ticket
 
 Tickets are usually vague. A plan built on a guess gets built twice. This skill gets from

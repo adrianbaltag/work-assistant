@@ -31,6 +31,7 @@ and `settings.ini` live there, not in the plugin.
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder. |
+| `plain-short` (output style) | Optional. Plain, simple English and short replies. Pick it with `/output-style` -> `ticket-flow:plain-short`; it is never switched on for you. |
 
 ## The flow
 
@@ -228,6 +229,13 @@ The last line checks the install and saves where the app folder is (`ticket-flow
 Code's own folder), so the hooks can find it. Start Claude again afterwards.
 
 The hooks start with the plain command `python`, so `python --version` must work in a new window.
+
+To check that a fresh install has every part (it installs a clone into an empty scratch folder, so your own
+setup is not touched):
+
+```powershell
+.venv\Scripts\python tools\check_pack.py
+```
 
 ## Update and remove
 

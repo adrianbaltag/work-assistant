@@ -786,6 +786,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder. |
+| `plain-short` (output style) | Optional. Plain, simple English and short replies. In Claude Code type `/output-style` and pick `ticket-flow:plain-short`. It is never switched on for you. |
 
 You don't have to remember the names: the hooks name the right skill at the right moment, and you
 can also just say "clear this ticket", "plan the milestones" or "build the next milestone".
@@ -886,6 +887,14 @@ If you use the ticket-flow plugin, bring it up to date too, then start Claude ag
 
 ```powershell
 claude plugin update ticket-flow@work-assistant
+```
+
+To check that a fresh install of the plugin has every part (skills, agents, hooks, output style, licence
+files), run this. It clones the app into a temp folder and installs it into an empty scratch Claude folder,
+so your own setup is not touched. It ends with `OK`, or says what is missing:
+
+```powershell
+.venv\Scripts\python tools\check_pack.py
 ```
 
 ### Moving your second brain out of work_repos (ticket-flow 0.2.16)

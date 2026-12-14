@@ -1,4 +1,5 @@
-<!-- Adapted from github.com/mattpocock/skills (diagnosing-bugs, MIT) and obra/superpowers (MIT, © 2025 Jesse Vincent): stop after 3 failed fixes. -->
+<!-- Adapted from github.com/mattpocock/skills (diagnosing-bugs, MIT) and obra/superpowers (MIT, © 2025 Jesse Vincent): stop after 3 failed fixes.
+     The licences: `ticket-flow/LICENSE-mattpocock-skills.txt`, `ticket-flow/LICENSE-superpowers.txt`. -->
 <!-- Left out for colleagues: searching old commits, browser checks, profiling, tracing a value through a call chain. -->
 
 # A bug
