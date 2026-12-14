@@ -662,6 +662,28 @@ one project folder, Claude Code no longer reads the settings inside `work_repos\
 **8. Add these lines to `work_repos\CLAUDE.md`:**
 
 ```markdown
+### The status line (optional)
+
+From ticket-flow 0.2.23 the plugin has a status line script: model, folder, Git branch and how full
+the context is. Where the new flow is on (a project whose `.claude\gates.json` has `"new_guards": "on"`),
+it also shows a blinking dot and **NOT SAVED: type done** until the session's close has finished.
+
+Open `$HOME\.claude\settings.json` (`notepad $HOME\.claude\settings.json`) and put this block in it,
+with your own path, written with `/`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "python C:/Users/YOUR-NAME/Desktop/work-assistant/ticket-flow/scripts/statusline.py",
+    "refreshInterval": 1
+  }
+}
+```
+
+On a Mac the command is `python3 /Users/YOUR-NAME/Desktop/work-assistant/ticket-flow/scripts/statusline.py`.
+Start Claude again afterwards.
+
 ## Dashboard sync
 - Started inside a project folder (work_repos\<name>) = that is the project. Don't ask which one.
 - Project paused: start "## Now working on" with PENDING (who, date): reason

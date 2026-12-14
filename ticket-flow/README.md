@@ -187,6 +187,22 @@ Claude can write `handoffs/HANDOFF.md` wherever the ticket stands.
 
 More, and the limits: the app's README.md, "Messages from the dashboard to Claude".
 
+## The status line
+
+From 0.2.23: `scripts/statusline.py`, Python only, so Windows runs it too (no bash, no jq).
+It shows model, folder, Git branch and context %. Where `.claude/gates.json` has `"new_guards": "on"`,
+it adds a blinking dot and `NOT SAVED: type done` until the session's close has finished
+(the close writes `state/saved/<session id>` in Claude Code's own folder).
+Turn it on in `~/.claude/settings.json` (path written with `/`; on a Mac `python3`):
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "python C:/Users/YOUR-NAME/Desktop/work-assistant/ticket-flow/scripts/statusline.py",
+  "refreshInterval": 1
+}
+```
+
 ## Install (Windows PowerShell)
 
 The full steps are in the app's README.md, "Sync with work_repos", "Set it up (once)". In short:
