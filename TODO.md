@@ -123,3 +123,6 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
   opened before `git pull` + plugin update 0.1.7 -> 0.2.7 ran the new start hook on `/clear` (it made
   `_2nd_brain`). Still unknown at work (other plugins there, gateway). Until then at work: start fresh,
   never `/clear`; if it happens again, note what else is open or installed.
+- Build loop leak check (`tools/build_loop.py`, `leak_problems`): it flags the fake test logins in
+  `tests/` (e.g. "password: Hunter22!") and stops the merge. Group 4 was merged by hand for this (2026-12-14).
+  Idea: skip fake logins in test files, without weakening the check for real code.
