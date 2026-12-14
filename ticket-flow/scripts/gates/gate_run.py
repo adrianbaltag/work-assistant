@@ -37,6 +37,10 @@ FIXES = {
     "add-all": "Name each file: git add a.py tests/test_a.py, then git commit -m \"...\" (no -a).",
     "git-push": "Don't push here: the user pushes. Only the user changes the Git: line in CLAUDE.md.",
     "git-line": "Ask the user to type the pick: main, no push   or   branch, push. Then write that line only.",
+    "e2e": "Make the e2e tests in tests/e2e pass, then commit again.",
+    "test-delete": "Keep the test. A wrong test is fixed, never deleted; if it truly must go, ask the user.",
+    "test-command": "Give the user this command to type themselves; Claude never runs set_test_command.py.",
+    "gates-file": "Leave .claude/gates.json as it is. Tell the user what should change; they edit it.",
 }
 
 
@@ -88,6 +92,7 @@ def on_edit(root, config, event):
         gate_edit.check_skill(root, config, session, path)
         gate_edit.check_agent_text(root, config, session, path)
         gate_git.check_claude_md(root, session, path, event)
+        gate_edit.check_gates_file(root, session, path)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)
@@ -154,11 +159,38 @@ def run(event):
         root = project_of(event)
         if root and event.get("tool_name") != SHELL:  # a shell command meets the shell guards only (7b, 17a)
             handle(root, event)
-        return gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
+        elif root is None and where == "SessionStart":
+            write_outside_text(event)
+        refused = gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
+        return set_test_command_guard(root, event) + refused
     except Exception:
         gate_core.stop_refusing()
         gate_core.record_failure(root, where)
         return []
+
+
+def write_outside_text(event):
+    """Session start in a folder with no gates.json: a git repo gets the test command text once
+    GUARDS_EVERYWHERE is on (milestone 31). Before that, nothing."""
+    text = gate_git.start_text_outside(gate_core.start_folder(event))
+    if text:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                                            "additionalContext": text}}))
+
+
+def set_test_command_guard(root, event):
+    """Claude running set_test_command.py is refused in every folder, switch or not: the user runs it (17b).
+
+    Not switched: the script is new, so nothing that works today stops working.
+    """
+    if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") != SHELL:
+        return []
+    if not gate_git.runs_set_test_command((event.get("tool_input") or {}).get("command") or ""):
+        return []
+    rule, detail = "test-command", "Claude ran set_test_command.py: the user runs it"
+    if root is not None:
+        gate_core.record(root, "BLOCKED", rule, detail)
+    return [(rule, detail)]
 
 
 def shell_guards(root, event):
@@ -232,6 +264,7 @@ def run_commit():
                 gate_core.start_refusing()
             gate_proof.commit_check(root)
             gate_milestones.check_commit(root)
+            gate_git.log_staged_test_deletes(root)
             refused += gate_core.stop_refusing()
         return refused
     except Exception:

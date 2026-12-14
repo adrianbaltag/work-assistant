@@ -114,6 +114,15 @@ def check_agent_text(root, config, session_id, path):
         gate_core.guard(root, session_id, WRITING_SKILL, f"{path}: {WRITING_SKILL} hasn't run this session")
 
 
+# ---------- the project's own gates.json (17b) ----------
+
+def check_gates_file(root, session_id, path):
+    """A new guard: Claude's Write, Edit or MultiEdit of .claude/gates.json. The user changes it, the test command
+    with set_test_command.py. Skips: every other file."""
+    if path == gate_core.GATES_FILE.as_posix():
+        gate_core.guard(root, session_id, "gates-file", f"{path}: only the user changes the project checks' settings")
+
+
 # ---------- ruff ----------
 
 def run_ruff(root, path):

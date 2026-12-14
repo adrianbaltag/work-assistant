@@ -1948,9 +1948,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_25():                              # 0.2.25: the git guards (M17a)
+def test_the_plugin_version_is_0_2_26():                              # 0.2.26: the test guards (M17b)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.25"
+    assert meta["version"] == "0.2.26"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
