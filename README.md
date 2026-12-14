@@ -444,6 +444,11 @@ Good to know:
   (`PROD_SCRIPTS`)? **Restore** it on the Completed tab first.
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its
   own folder. Claude can read the old folder's code from there.
+- **Git rules (ticket-flow 0.2.25).** A ticket folder's `CLAUDE.md` holds one `Git:` line:
+  `Git: main, no push` (commits on main, you push) or `Git: branch, push`. A hook holds Claude to it,
+  and refuses a force-push and `git add .` everywhere (in a project with `"new_guards": "on"`, else only
+  logged). No line yet: Claude asks you which at the start. Type `main, no push` or `branch, push`
+  yourself; Claude adds only that line. The pasted `work_repos\CLAUDE.md` block says the same.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
   `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or

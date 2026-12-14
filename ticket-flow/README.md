@@ -266,6 +266,12 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    session. Once per session is enough.
    Since 0.2.15 the checks also see `MultiEdit`, and the reviewer by either name (`code-reviewer`
    or `ticket-flow:code-reviewer`). Their texts say "the user", never a name.
+   The git guards (0.2.25, `gates/gate_git.py`), on Claude's shell commands: no force-push in any
+   repo; no `git add .` / `-A` / `--all` / `*` and no `git commit -a` (name the files). The `Git:` line
+   at the top of the project's `CLAUDE.md` says the rest: `Git: main, no push` or `Git: branch, push`.
+   `no push`, or no line, refuses `git push`; `main` lets Claude edit code on main with a milestone open.
+   No line: at session start Claude asks you which. Claude writes or changes that line only after you
+   typed the pick yourself (`main, no push` or `branch, push`), and only as you typed it.
 
 A crash in one half is logged in `~/.claude/state/ticket-flow-errors.log`, refuses nothing, and the
 other half still runs. Two answers become one: a refusal from either half is one "deny" with both reasons.
