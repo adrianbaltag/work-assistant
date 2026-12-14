@@ -102,6 +102,9 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   always shows **✓ Complete**: you decide.
   Every click asks "Move to Completed?" first. The card leaves the dashboard, and a ticket's work
   folder moves from `work_repos` to your folder for completed projects (both move, or neither does).
+  Its page in your second brain (`projects\<ticket>.md`) moves to `completed_projects\` with its
+  `index.md` line and gets a dated line with the new folder; **Restore** moves it back. No page: nothing moves.
+  A page open in another program: the card still moves, and a note says to move the page by hand.
   The line under the title counts the closed tickets waiting: "N ready to complete".
 - **Folder for completed projects:** the first time, the pop-up asks where it is (it starts with
   `Documents\PROD_SCRIPTS\` and makes it if it is missing). It must be inside your user folder (or on work_repos's drive, if

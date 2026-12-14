@@ -2,6 +2,7 @@
 
 Run it:   python app.py      then open http://127.0.0.1:5050
 """
+import logging
 import os
 import subprocess
 import sys
@@ -20,6 +21,7 @@ import ideas
 import notes
 import prod_folder
 import project_note
+import second_brain
 import slack_inbox
 import slack_live
 import todos
@@ -200,6 +202,14 @@ def read_projects_folder(value):
     return value
 
 
+def read_brain_folder(settings):
+    """The second brain folder from brain_folder= in settings.ini, or None (then ✓ Complete moves no brain page)."""
+    folder, why = second_brain.brain_folder(settings)
+    if folder is None:
+        logging.getLogger(__name__).info("No second brain for Complete and Restore: %s", why)
+    return folder
+
+
 def read_jira_url(value):
     """jira_url= without a trailing /, or "" (Open in Jira off) when it isn't a web address."""
     value = value.strip().rstrip("/")
@@ -262,7 +272,7 @@ def open_in_file_manager(path):
 
 
 def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client, model="", text_limit="",
-               slack=None, work_repos_folder="", home=None):
+               slack=None, work_repos_folder="", home=None, brain_folder=None):
     """Build the Flask app. No folder given = a real run: read it (and jira_url, model, text_limit,
     the slack_ lines) from settings.ini, and start the Slack part.
 
@@ -270,6 +280,8 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
     slack = the running Slack part (slack_live.Live); tests pass a fake, or none = "not connected".
     work_repos_folder = where + New project also makes a folder when "Work project" is ticked ("" = box greyed).
     home = the user folder, where PROD_SCRIPTS is searched for and must be (tests pass a fake one).
+    brain_folder = the second brain, whose project page ✓ Complete and Restore move (None = none; a real run reads
+    brain_folder= from settings.ini).
     """
     slack_settings = None
     if projects_folder is None:
@@ -283,6 +295,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         model = settings.get("model", "")
         text_limit = settings.get("text_limit", "")
         work_repos_folder = settings.get("work_repos_folder", "")
+        brain_folder = read_brain_folder(settings)
     model = model.strip() or claude_chat.DEFAULT_MODEL
     work_repos_folder = work_repos_folder.strip()
     user_home = Path(home) if home else Path.home()     # (a route below is called home)
@@ -894,7 +907,9 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
                 if stuck:
                     return stuck
             return jsonify(error=move_problem(err)), 400
-        return jsonify(ok=True)
+        warning = second_brain.move_project_page(brain_folder, Path(work).name if work else project_id, done=True,
+                                                 where=str(moved) if moved else "", now=now)
+        return jsonify(ok=True, warning=warning) if warning else jsonify(ok=True)
 
     def move_ticket_out(project_id, work, now):
         """Move a ticket folder into PROD_SCRIPTS. Returns where it went, or an error answer (nothing moved)."""
@@ -996,6 +1011,9 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
                 if stuck:
                     return stuck
             return jsonify(error=move_problem(err)), 400
+        page = second_brain.move_project_page(brain_folder, name if moved else new_id, done=False,
+                                              where=str(back) if back else "")
+        warning = " ".join(part for part in (warning, page) if part)
         answer = {"id": new_id}
         if warning:
             answer["warning"] = warning

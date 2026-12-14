@@ -395,3 +395,123 @@ def test_a_tick_in_a_ticket_that_also_sits_in_the_brain_still_gets_its_checklist
     said = hooks.after_edit({"session_id": SESSION, "tool_input": {"file_path": str(tick(work))}}, NOW,
                             work)
     assert "M2 ticked in requirements.md" in said
+
+
+# ---------- move_project_page: ✓ Complete moves the project's page, Restore moves it back (setup rethink M29) ----------
+
+def project_brain(tmp_path, page_text=None):
+    """A starter brain with projects/demo-12.md and its index line (page_text None = no page, no line)."""
+    folder = tmp_path / "_2nd_brain"
+    sb.make_starter(folder)
+    if page_text is not None:
+        (folder / "projects" / "demo-12.md").write_text(page_text, encoding="utf-8")
+        index = (folder / sb.INDEX).read_text(encoding="utf-8").replace(
+            "(done = it moves to completed_projects).\n",
+            "(done = it moves to completed_projects).\n- [DEMO-12](projects/demo-12.md): a daily report of old files.\n")
+        (folder / sb.INDEX).write_text(index, encoding="utf-8")
+    return folder
+
+
+PAGE = "# DEMO-12\n- 12/01/2026 09:00 EST: where it is: C:\\work_repos\\DEMO-12\n"
+
+
+def snapshot(folder):
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_complete_moves_the_page_and_its_index_line_and_adds_the_new_place(tmp_path):
+    folder = project_brain(tmp_path, PAGE)
+
+    said = sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\Documents\\PROD_SCRIPTS\\DEMO-12",
+                                now=utc("12/14/2026 14:12"))
+
+    assert said == ""
+    assert not (folder / "projects" / "demo-12.md").exists()
+    assert (folder / "completed_projects" / "demo-12.md").read_text(encoding="utf-8").splitlines() == [
+        "# DEMO-12",
+        "- 12/01/2026 09:00 EST: where it is: C:\\work_repos\\DEMO-12 (replaced 12/14/2026 09:12 EST)",
+        "- 12/14/2026 09:12 EST: where it is: C:\\Documents\\PROD_SCRIPTS\\DEMO-12"]
+    index = sb.read_index(folder)["categories"]
+    assert index["projects"]["pages"] == []
+    assert [p["link"] for p in index["completed_projects"]["pages"]] == ["completed_projects/demo-12.md"]
+    assert sb.check_index(folder) == []
+    assert "moved  completed_projects/demo-12.md" in (folder / sb.USAGE_LOG).read_text(encoding="utf-8")
+
+
+def test_restore_moves_the_page_back_with_its_index_line(tmp_path):
+    folder = project_brain(tmp_path, PAGE)
+    sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\Documents\\PROD_SCRIPTS\\DEMO-12",
+                         now=utc("12/14/2026 14:12"))
+
+    said = sb.move_project_page(folder, "DEMO-12", done=False, where="C:\\work_repos\\DEMO-12",
+                                now=utc("12/15/2026 14:00"))
+
+    assert said == ""
+    assert not (folder / "completed_projects" / "demo-12.md").exists()
+    lines = (folder / "projects" / "demo-12.md").read_text(encoding="utf-8").splitlines()
+    assert lines[-1] == "- 12/15/2026 09:00 EST: where it is: C:\\work_repos\\DEMO-12"
+    assert lines[-2].endswith("(replaced 12/15/2026 09:00 EST)")
+    assert [p["link"] for p in sb.read_index(folder)["categories"]["projects"]["pages"]] == ["projects/demo-12.md"]
+    assert sb.check_index(folder) == []
+
+
+def test_no_new_place_moves_the_page_and_adds_no_line(tmp_path):
+    folder = project_brain(tmp_path, PAGE)
+    assert sb.move_project_page(folder, "DEMO-12", done=True, now=utc("12/14/2026 14:12")) == ""
+    assert (folder / "completed_projects" / "demo-12.md").read_text(encoding="utf-8") == PAGE
+
+
+def test_no_brain_or_no_page_moves_nothing_and_logs_one_line(tmp_path, caplog):
+    folder = project_brain(tmp_path)
+    before = snapshot(folder)
+    with caplog.at_level("INFO", logger="second_brain"):
+        assert sb.move_project_page(None, "DEMO-12", done=True) == ""
+        assert sb.move_project_page(folder, "DEMO-12", done=True) == ""
+    assert snapshot(folder) == before
+    assert "no brain" in caplog.text and "projects/demo-12.md" in caplog.text
+
+
+def test_a_missing_brain_folder_moves_nothing_and_says_nothing(tmp_path):
+    assert sb.move_project_page(tmp_path / "gone", "DEMO-12", done=True) == ""
+    assert not (tmp_path / "gone").exists()
+
+
+def test_a_page_already_in_the_other_folder_is_never_overwritten(tmp_path, caplog):
+    folder = project_brain(tmp_path, PAGE)
+    (folder / "completed_projects" / "demo-12.md").write_text("# DEMO-12, an older story\n", encoding="utf-8")
+    before = snapshot(folder)
+    with caplog.at_level("WARNING", logger="second_brain"):
+        said = sb.move_project_page(folder, "DEMO-12", done=True, now=utc("12/14/2026 14:12"))
+    assert snapshot(folder) == before
+    assert "completed_projects/demo-12.md" in said and "by hand" in said
+    assert "demo-12.md" in caplog.text
+
+
+def test_a_locked_page_moves_nothing_and_says_what_to_do(tmp_path, monkeypatch, caplog):
+    folder = project_brain(tmp_path, PAGE)
+    before = snapshot(folder)
+
+    def locked(*_args, **_kwargs):
+        raise PermissionError(13, "The process cannot access the file")
+    monkeypatch.setattr(sb.os, "replace", locked)
+    with caplog.at_level("WARNING", logger="second_brain"):
+        said = sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\x", now=utc("12/14/2026 14:12"))
+    assert snapshot(folder) == before
+    assert said.startswith("Your second brain page projects/demo-12.md did not move")
+    assert "close it in other programs" in said.lower()
+    assert "demo-12.md" in caplog.text
+
+
+def test_an_index_that_cannot_be_written_puts_the_page_back(tmp_path, monkeypatch):
+    folder = project_brain(tmp_path, PAGE)
+    before = snapshot(folder)
+    real_replace = sb.os.replace
+
+    def index_locked(src, dst):
+        if sb.Path(dst).name == sb.INDEX:
+            raise PermissionError(13, "The process cannot access the file")
+        real_replace(src, dst)
+    monkeypatch.setattr(sb.os, "replace", index_locked)
+    said = sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\x", now=utc("12/14/2026 14:12"))
+    assert said.startswith("Your second brain page projects/demo-12.md did not move")
+    assert snapshot(folder) == before
