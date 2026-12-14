@@ -114,7 +114,14 @@ def test_another_sessions_mark_does_not_count(repo, claude):
 
 
 def test_not_shown_where_the_flow_is_off(repo, claude):
-    assert "NOT SAVED" not in line(data(repo))           # gates.json without "new_guards": "on"
+    """Milestone 31: was "no key"; the flow is now on unless gates.json says "new_guards": "off"."""
+    file = repo / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+    assert "NOT SAVED" not in line(data(repo))
+
+
+def test_shown_in_a_gates_json_with_no_switch(repo, claude):
+    assert "NOT SAVED: type done" in line(data(repo))
 
 
 def test_not_shown_outside_a_project(tmp_path, claude):

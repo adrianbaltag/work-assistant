@@ -62,9 +62,27 @@ def test_writing_a_brain_file_is_refused_where_new_guards_are_on(repo, brain, to
     assert "BLOCKED brain-write" in log_of(repo)
 
 
-def test_writing_a_brain_file_only_logs_without_the_switch(repo, brain):
+def test_writing_a_brain_file_only_logs_where_the_project_turns_them_off(repo, brain):
+    """Milestone 31: was "without the switch" (no key); no key is now on (the next test)."""
+    file = repo / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+
     assert fire(edit(repo, brain / "index.md")) == 0
     assert "WOULD-BLOCK brain-write" in log_of(repo)
+
+
+def test_writing_a_brain_file_is_refused_in_a_gates_json_with_no_switch(repo, brain):
+    assert fire(edit(repo, brain / "index.md")) == 2
+
+
+def test_a_session_started_outside_any_project_is_guarded_too(tmp_path, brain, claude_home, capsys):
+    """Milestone 31: was not guarded. The Claude folder stands in, its log gets the line."""
+    loose = tmp_path / "loose"
+    loose.mkdir()
+
+    assert fire(edit(loose, brain / "servers" / "lab.md")) == 2
+    assert "brain-write" in capsys.readouterr().err
+    assert "BLOCKED brain-write" in (claude_home / "state" / "gates.log").read_text(encoding="utf-8")
 
 
 def test_a_file_outside_the_brain_is_not_a_brain_write(repo, brain, tmp_path):
@@ -89,13 +107,6 @@ def test_no_brain_set_means_no_brain_guard(repo, brain, monkeypatch):
 
     assert fire(edit(repo, brain / "index.md")) == 0
     assert "brain-" not in log_of(repo)
-
-
-def test_a_session_started_outside_any_project_is_not_guarded(brain, tmp_path):
-    outside = tmp_path / "loose"
-    outside.mkdir()
-
-    assert fire(edit(outside, brain / "index.md")) == 0
 
 
 def test_the_guard_goes_by_the_folder_the_session_started_in(repo, brain, monkeypatch, capsys):
@@ -161,9 +172,17 @@ def test_brain_save_chained_with_another_brain_command_is_refused(repo, brain):
     assert fire(shell(repo, command)) == 2
 
 
-def test_a_shell_command_naming_the_brain_only_logs_without_the_switch(repo, brain):
+def test_a_shell_command_naming_the_brain_only_logs_where_the_project_turns_them_off(repo, brain):
+    """Milestone 31: was "without the switch" (no key); no key is now on (the next test)."""
+    file = repo / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+
     assert fire(shell(repo, f"cat {brain}/index.md")) == 0
     assert "WOULD-BLOCK brain-shell" in log_of(repo)
+
+
+def test_a_shell_command_naming_the_brain_is_refused_in_a_gates_json_with_no_switch(repo, brain):
+    assert fire(shell(repo, f"cat {brain}/index.md")) == 2
 
 
 def test_a_shell_command_runs_no_other_check(repo, brain):

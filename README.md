@@ -454,8 +454,8 @@ Good to know:
   (ticket-flow 0.2.17). Every save goes through one script, `ticket-flow\scripts\brain_save.py`
   (`add`, `new-page`, `new-category`, `add-name`): it stamps each fact, refuses a secret and keeps
   `index.md` in step. Claude runs it for you. From ticket-flow 0.2.18 a hook keeps it that way: Claude's
-  own file edits and shell commands on the brain are stopped (in a project with `"new_guards": "on"`,
-  else only logged). A fact Claude read from a code file says which file; when that file changes,
+  own file edits and shell commands on the brain are stopped (from ticket-flow 0.3.0 everywhere; only logged
+  in a project whose `.claude\gates.json` has `"new_guards": "off"`). A fact Claude read from a code file says which file; when that file changes,
   Claude is told to check the fact the next time you name its page.
   The hook makes the folder at your first session and gives Claude its index at every session start,
   in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
@@ -702,8 +702,8 @@ What the hooks do, and when:
 ### The status line (optional)
 
 From ticket-flow 0.2.23 the plugin has a status line script: model, folder, Git branch and how full
-the context is. Where the new flow is on (a project whose `.claude\gates.json` has `"new_guards": "on"`),
-it also shows a blinking dot and **NOT SAVED: type done** until the session's close has finished.
+the context is. Where the new flow is on (a project with a `.claude\gates.json`, unless it has
+`"new_guards": "off"`), it also shows a blinking dot and **NOT SAVED: type done** until the session's close has finished.
 
 Open `$HOME\.claude\settings.json` (`notepad $HOME\.claude\settings.json`) and put this block in it,
 with your own path, written with `/`:

@@ -250,7 +250,8 @@ def broken_copy(tmp_path):
 
 def run_copy(folder, tmp_path):
     return subprocess.run([sys.executable, str(folder / "gates.py")], input="{}", capture_output=True, text=True,
-                          env={**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+                          env={**{k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"},  # ~ decides
+                               "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
 
 
 def test_a_broken_check_file_exits_zero_and_logs(broken_copy, tmp_path):
@@ -410,16 +411,23 @@ def test_in_watch_mode_the_old_checks_still_only_log_next_to_a_refusing_new_guar
     assert "WOULD-BLOCK no-milestones app.py" in log_of(repo)
 
 
-@pytest.mark.parametrize("value", [None, "off"])
-def test_a_new_guard_only_logs_without_the_switch(repo, a_new_guard, value):
-    if value:
-        new_guards(repo, value)
+def test_a_new_guard_only_logs_where_the_project_turns_them_off(repo, a_new_guard):
+    """Milestone 31: was [no key, "off"]; no key now refuses (the next test)."""
+    new_guards(repo, "off")
 
     assert fire(edit_event("PreToolUse", repo, "app.py")) == 0
     assert "WOULD-BLOCK new-guard app.py" in log_of(repo)
 
 
+def test_a_new_guard_refuses_in_a_gates_json_with_no_switch(repo, a_new_guard, capsys):
+    """Milestone 31: the new guards run everywhere; no "new_guards" key = on (GOAL L129)."""
+    assert fire(edit_event("PreToolUse", repo, "app.py")) == 2
+    assert "new-guard: app.py" in capsys.readouterr().err
+
+
 def test_block_mode_alone_does_not_turn_the_new_guards_on(repo, a_new_guard, capsys):
+    """Milestone 31: was "no key"; the guards are now on by default, so "off" shows block mode does not reach them."""
+    new_guards(repo, "off")
     mode(repo, "block")
 
     assert fire(edit_event("PreToolUse", repo, "app.py")) == 2
@@ -473,6 +481,66 @@ def test_the_writing_skill_typed_as_a_command_counts(repo):
     assert fire(edit_event("PreToolUse", repo, "CLAUDE.md")) == 0
 
 
-def test_without_the_switch_the_writing_guard_only_logs(repo):
+def test_where_the_project_turns_them_off_the_writing_guard_only_logs(repo):
+    """Milestone 31: was "without the switch" (no key); no key now refuses (the next test)."""
+    new_guards(repo, "off")
+
     assert fire(edit_event("PreToolUse", repo, "CLAUDE.md")) == 0
     assert "WOULD-BLOCK writing-for-agents CLAUDE.md" in log_of(repo)
+
+
+def test_in_a_gates_json_with_no_switch_a_skill_write_is_refused(repo, capsys):
+    assert fire(edit_event("PreToolUse", repo, "skills/demo/SKILL.md", tool="Write")) == 2
+    assert "writing-for-agents: skills/demo/SKILL.md" in capsys.readouterr().err
+    assert "BLOCKED writing-for-agents skills/demo/SKILL.md" in log_of(repo)
+
+
+def test_a_broken_gates_json_never_starts_a_refusal(repo):
+    (repo / ".claude" / "gates.json").write_text("{not json", encoding="utf-8")
+
+    assert fire(edit_event("PreToolUse", repo, "skills/demo/SKILL.md", tool="Write")) == 0
+
+
+# ---------- no project at all: the Claude folder stands in (milestone 31) ----------
+
+def loose_edit(folder, file, tool="Write"):
+    return {"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": str(folder), "tool_name": tool,
+            "tool_input": {"file_path": str(file), "content": "x"}}
+
+
+def test_with_no_project_a_rules_file_in_the_claude_folder_is_refused_before_the_writing_skill(claude_home,
+                                                                                                 capsys):
+    assert fire(loose_edit(claude_home, claude_home / "rules" / "x.md")) == 2
+    assert "writing-for-agents" in capsys.readouterr().err
+    assert "BLOCKED writing-for-agents" in (claude_home / "state" / "gates.log").read_text(encoding="utf-8")
+
+
+def test_with_no_project_a_rules_file_goes_through_after_the_writing_skill(claude_home, capsys):
+    fire({"hook_event_name": "PostToolUse", "session_id": "s1", "cwd": str(claude_home), "tool_name": "Skill",
+          "tool_input": {"skill": "ticket-flow:writing-for-agents"}})
+
+    assert fire(loose_edit(claude_home, claude_home / "rules" / "x.md")) == 0
+    assert "writing-for-agents" not in capsys.readouterr().err
+
+
+def test_with_no_project_a_skill_in_any_folder_is_refused(tmp_path, capsys):
+    loose = tmp_path / "loose"
+    loose.mkdir()
+
+    assert fire(loose_edit(loose, loose / "skills" / "demo" / "SKILL.md")) == 2
+    assert "writing-for-agents" in capsys.readouterr().err
+
+
+def test_a_session_in_a_project_editing_the_claude_folder_meets_the_guard_too(repo, claude_home):
+    """F5 of the Ground review: ~/.claude texts (global CLAUDE.md, rules, skills, agents) are guarded."""
+    assert fire(loose_edit(repo, claude_home / "CLAUDE.md")) == 2
+
+
+def test_with_no_project_the_old_checks_stay_off(tmp_path, claude_home):
+    """The old checks (test first, proof, mode) need a gates.json's test command: a .py file is not touched."""
+    loose = tmp_path / "loose"
+    loose.mkdir()
+
+    assert fire(loose_edit(loose, loose / "report.py")) == 0
+    assert not (claude_home / "state" / "gates.log").exists()
+    assert not (loose / ".claude").exists()

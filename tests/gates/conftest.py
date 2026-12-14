@@ -40,6 +40,17 @@ def private_shared_files(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def claude_home(tmp_path_factory, monkeypatch):
+    """A made-up Claude folder: with no project, it stands in (milestone 31), and must never be the real ~/.claude.
+
+    A folder of its own, because some tests check that nothing else is in tmp_path.
+    """
+    folder = tmp_path_factory.mktemp("claude-folder")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(folder))
+    return folder
+
+
+@pytest.fixture(autouse=True)
 def private_git_settings(tmp_path_factory, monkeypatch):
     """Ignore this Mac's own Git settings, such as its global ignore list, so every machine sees the same repos.
 
