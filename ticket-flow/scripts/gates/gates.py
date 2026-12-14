@@ -3,8 +3,7 @@ commit() for Git's pre-commit. main() runs one event alone, for a hook try or a 
 
 Watch mode only logs, to .claude/state/gates.log in the project. Block mode also refuses: before an edit,
 at Stop, and on Claude's commits only. A bug never refuses anything: a crash refuses nothing.
-In a folder with no .claude/gates.json only the new guards run (milestone 31): Claude's folder stands in, its log
-is <Claude folder>/state/gates.log. The off switch is the door's (~/.claude/ticket-flow-OFF).
+It does nothing in a folder with no .claude/gates.json. The off switch is the door's (~/.claude/ticket-flow-OFF).
 
 The check files load inside half() and commit(), so a broken one can't get past that promise.
 """

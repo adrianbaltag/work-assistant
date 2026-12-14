@@ -454,8 +454,8 @@ Good to know:
   (ticket-flow 0.2.17). Every save goes through one script, `ticket-flow\scripts\brain_save.py`
   (`add`, `new-page`, `new-category`, `add-name`): it stamps each fact, refuses a secret and keeps
   `index.md` in step. Claude runs it for you. From ticket-flow 0.2.18 a hook keeps it that way: Claude's
-  own file edits and shell commands on the brain are stopped (from ticket-flow 0.3.0 everywhere; only logged
-  in a project whose `.claude\gates.json` has `"new_guards": "off"`). A fact Claude read from a code file says which file; when that file changes,
+  own file edits and shell commands on the brain are stopped (in a project with `"new_guards": "on"`,
+  else only logged). A fact Claude read from a code file says which file; when that file changes,
   Claude is told to check the fact the next time you name its page.
   The hook makes the folder at your first session and gives Claude its index at every session start,
   in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
@@ -702,8 +702,8 @@ What the hooks do, and when:
 ### The status line (optional)
 
 From ticket-flow 0.2.23 the plugin has a status line script: model, folder, Git branch and how full
-the context is. Where the new flow is on (a project with a `.claude\gates.json`, unless it has
-`"new_guards": "off"`), it also shows a blinking dot and **NOT SAVED: type done** until the session's close has finished.
+the context is. Where the new flow is on (a project whose `.claude\gates.json` has `"new_guards": "on"`),
+it also shows a blinking dot and **NOT SAVED: type done** until the session's close has finished.
 
 Open `$HOME\.claude\settings.json` (`notepad $HOME\.claude\settings.json`) and put this block in it,
 with your own path, written with `/`:
@@ -786,7 +786,6 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder. |
-| `plain-short` (output style) | Optional. Plain, simple English and short replies. In Claude Code type `/output-style` and pick `ticket-flow:plain-short`. It is never switched on for you. |
 
 You don't have to remember the names: the hooks name the right skill at the right moment, and you
 can also just say "clear this ticket", "plan the milestones" or "build the next milestone".
@@ -887,14 +886,6 @@ If you use the ticket-flow plugin, bring it up to date too, then start Claude ag
 
 ```powershell
 claude plugin update ticket-flow@work-assistant
-```
-
-To check that a fresh install of the plugin has every part (skills, agents, hooks, output style, licence
-files), run this. It clones the app into a temp folder and installs it into an empty scratch Claude folder,
-so your own setup is not touched. It ends with `OK`, or says what is missing:
-
-```powershell
-.venv\Scripts\python tools\check_pack.py
 ```
 
 ### Moving your second brain out of work_repos (ticket-flow 0.2.16)

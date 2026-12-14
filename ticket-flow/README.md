@@ -31,7 +31,6 @@ and `settings.ini` live there, not in the plugin.
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder. |
-| `plain-short` (output style) | Optional. Plain, simple English and short replies. Pick it with `/output-style` -> `ticket-flow:plain-short`; it is never switched on for you. |
 
 ## The flow
 
@@ -87,8 +86,8 @@ session (again after a compact), up to 4,000 characters. Saves go through one sc
 `scripts/brain_save.py` (`add`, `new-page`, `new-category`, `add-name`), from 0.2.17. Each page
 handed and each save is logged in `usage.log` (one New York time line each). From 0.2.18 Claude
 writes the brain only through the script: a Write or Edit on a brain file, or a shell command that
-names the brain folder, is refused (from 0.3.0 everywhere, also outside any project; only logged as
-`WOULD-BLOCK` where `.claude/gates.json` has `"new_guards": "off"`). A fact saved with `--from-code <file>` keeps the file's full path: when
+names the brain folder, is refused where `.claude/gates.json` has `"new_guards": "on"` (logged as
+`WOULD-BLOCK` elsewhere). A fact saved with `--from-code <file>` keeps the file's full path: when
 its page is handed and that file is gone or changed since, Claude is told to read it and fix the fact. A long paste
 gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops a password or
 token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
@@ -201,8 +200,8 @@ More, and the limits: the app's README.md, "Messages from the dashboard to Claud
 ## The status line
 
 From 0.2.23: `scripts/statusline.py`, Python only, so Windows runs it too (no bash, no jq).
-It shows model, folder, Git branch and context %. In a project with `.claude/gates.json` (unless it has
-`"new_guards": "off"`), it adds a blinking dot and `NOT SAVED: type done` until the session's close has finished
+It shows model, folder, Git branch and context %. Where `.claude/gates.json` has `"new_guards": "on"`,
+it adds a blinking dot and `NOT SAVED: type done` until the session's close has finished
 (the close writes `state/saved/<session id>` in Claude Code's own folder).
 Turn it on in `~/.claude/settings.json` (path written with `/`; on a Mac `python3`):
 
@@ -229,13 +228,6 @@ The last line checks the install and saves where the app folder is (`ticket-flow
 Code's own folder), so the hooks can find it. Start Claude again afterwards.
 
 The hooks start with the plain command `python`, so `python --version` must work in a new window.
-
-To check that a fresh install has every part (it installs a clone into an empty scratch folder, so your own
-setup is not touched):
-
-```powershell
-.venv\Scripts\python tools\check_pack.py
-```
 
 ## Update and remove
 
@@ -276,12 +268,9 @@ reads what Claude Code sends once, then runs two halves in that same Python:
 
 1. **The ticket half:** `work_repos_hooks.py` in the app folder (the gate, the dashboard sync, the
    milestone guard, the dashboard messages).
-2. **The project checks:** `scripts/gates/`. The old checks (test first, proof, one milestone) run only in a
-   folder with `.claude/gates.json`. `"mode": "watch"` only logs, to `.claude/state/gates.log`.
-   The newer guards refuse everywhere from 0.3.0, in watch mode too. To make them only log in one project,
-   put `"new_guards": "off"` in its `.claude/gates.json`. A `gates.json` that can't be read keeps them
-   logging only. Outside any project, Claude Code's own folder stands in: the newer guards run, the log is
-   `~/.claude/state/gates.log`. So an edit to `~/.claude` texts (`CLAUDE.md`, rules, skills, agents) meets them too.
+2. **The project checks:** `scripts/gates/`. They do something only in a folder with
+   `.claude/gates.json`. `"mode": "watch"` only logs, to `.claude/state/gates.log`.
+   `"new_guards": "on"` lets the newer guards refuse, in watch mode too; without it they only log.
    The first newer guard (0.2.13): an edit to a `SKILL.md`, a `CLAUDE.md`, or an `.md` in a
    `skills`, `rules` or `agents` folder waits until the `writing-for-agents` skill has run in that
    session. Once per session is enough.

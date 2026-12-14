@@ -31,8 +31,6 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   Restore (`app.py`) moves it back: only a folder Complete moved; an old "Marked done" card comes back card-only.
 - `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy); the plugin's
   `scripts/run_bring_in.py` starts it for the bring-in-repo skill. Pure Python, no Flask.
-- `tools/check_pack.py`: `PACK` = the one list of what the plugin must hold; clones the repo, installs it into an empty
-  scratch Claude folder (`CLAUDE_CONFIG_DIR`) and checks it. `tests/test_pack.py` checks the same list against git.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
@@ -48,7 +46,7 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `work_repos_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
   dashboard messages handed to Claude). No Flask.
 - `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents + grilling, grill-me,
-  domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`, the `plain-short` output style in `output-styles/`). Every
+  domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`). Every
   hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`). Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
 - `work_repos_rules.md`: the block people paste into `work_repos\CLAUDE.md`. A change to the gate, or to what

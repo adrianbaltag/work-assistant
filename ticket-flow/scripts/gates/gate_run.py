@@ -147,8 +147,6 @@ def run(event):
         root = project_of(event)
         if root and event.get("tool_name") != SHELL:  # a shell command meets the brain guard only (7b)
             handle(root, event)
-        elif root is None:
-            root = no_project(event)
         return gate_core.stop_refusing() + brain_guards(event)
     except Exception:
         gate_core.stop_refusing()
@@ -156,37 +154,19 @@ def run(event):
         return []
 
 
-def no_project(event):
-    """An edit in no project (no gates.json at or above the file): Claude's folder stands in, and only the new
-    guards run there (milestone 31). Today that is the writing-for-agents guard, on any text Claude reads,
-    ~/.claude's own included. Skips: every event but an edit before it happens; every file that is not
-    agent text (gate_edit.is_agent_text); the old checks (they need a gates.json's test command).
-    Returns the stand-in when it ran, else None."""
-    if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") not in EDIT_TOOLS:
-        return None
-    path = (event.get("tool_input") or {}).get("file_path")
-    if not path:
-        return None
-    root = gate_core.stand_in()
-    gate_core.start_refusing(old_checks=False)
-    gate_edit.check_agent_text(root, gate_core.DEFAULTS, event.get("session_id"), Path(path).as_posix())
-    return root
-
-
 def brain_guards(event):
     """Before a file tool or a shell command: Claude writes the brain only through brain_save.py. Returns the
     refusals.
 
     A brain file sits in no project, so these go by the project the session started in: its gates.json says whether
-    they refuse (new_guards) or only log. A session started outside any project is guarded too (milestone 31):
-    Claude's folder stands in, its log gets the line.
+    they refuse (new_guards) or only log. A session started outside any project is not guarded.
     """
     name, tool = event.get("hook_event_name"), event.get("tool_name")
     if name != "PreToolUse" or tool not in (*BRAIN_EDIT_TOOLS, SHELL):
         return []
     start = gate_core.start_folder(event)
-    root = (gate_core.find_project(start) if start else None) or gate_core.stand_in()
-    brain = gate_edit.brain_folder(root)
+    root = gate_core.find_project(start) if start else None
+    brain = gate_edit.brain_folder(root) if root else None
     if brain is None:
         return []
     try:
