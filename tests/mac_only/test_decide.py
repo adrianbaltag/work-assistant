@@ -82,3 +82,37 @@ def test_an_unknown_section_is_refused(where):
 def test_main_refusal_is_one_line_and_exit_1(where, capsys):
     assert decide.main(["save"], where=where) == 1
     assert "start" in capsys.readouterr().err
+
+
+def git_repo(folder):
+    import subprocess
+    folder.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    return folder
+
+
+def draft_project(where):
+    import json
+    return json.loads(where.state.read_text(encoding="utf-8"))["project"]
+
+
+def test_start_inside_a_repo_picks_that_repo(where, tmp_path, monkeypatch):
+    repo = git_repo(tmp_path / "made-up-repo")
+    (repo / "src").mkdir()
+    monkeypatch.chdir(repo / "src")
+    assert decide.main(["start", "CSV or SQLite"], where=where) == 0
+    assert decide.Path(draft_project(where)).resolve() == repo.resolve()
+
+
+def test_start_personal_inside_a_repo_is_personal(where, tmp_path, monkeypatch):
+    monkeypatch.chdir(git_repo(tmp_path / "made-up-repo"))
+    assert decide.main(["start", "Old laptop or new", "--personal"], where=where) == 0
+    assert draft_project(where) is None
+
+
+def test_start_outside_any_repo_is_personal(where, tmp_path, monkeypatch):
+    (tmp_path / "plain").mkdir()
+    monkeypatch.chdir(tmp_path / "plain")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    assert decide.main(["start", "Old laptop or new"], where=where) == 0
+    assert draft_project(where) is None

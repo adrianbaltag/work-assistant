@@ -13,8 +13,8 @@ section missing, or a verdict before the contrarian.
 1. **The question.** A grilling happened earlier in this chat: use its answers and ask only what is still
    missing. Else ask one question at a time until you know the choice, what matters to him, and the limits.
    Done when you can say the decision in one line and he agrees with that line.
-2. **Where it goes.** Inside a project repo, the note belongs to that repo: `start "<topic>" --project <repo top folder>`.
-   A personal decision (no project): `start "<topic>"`.
+2. **Start**: `start "<topic>"`. The note goes to the git repo this session runs in (`docs/decisions/`).
+   A personal decision (car, laptop: no project): `start "<topic>" --personal`. Its `Started:` line says where.
 3. **Options.** Start one helper agent with [agents/options.md](agents/options.md) and the facts from step 1.
    Save its answer: `add options "<answer>"`.
 4. **Contrarian.** A fresh helper with [agents/contrarian.md](agents/contrarian.md), the facts and the options.
@@ -25,4 +25,4 @@ section missing, or a verdict before the contrarian.
    Save `add choice`, `add why` and `add turned-down` in his words.
 7. **Save**: `save`, only after his yes in step 6. Tell him the file the `Saved:` line names.
 
-Past decisions: `list` (add `--project <repo top folder>` inside a repo).
+Past decisions: `list` (add `--project <repo top folder>` for a repo's too).

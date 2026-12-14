@@ -1,6 +1,7 @@
 """decide.py - the /decide skill's script: it keeps the draft and saves the decision note. Personal Mac only.
 
-    decide.py start "<topic>" [--project <repo folder>]     a new draft (no --project = a personal decision)
+    decide.py start "<topic>" [--personal]                   a new draft: for the git repo it runs in, or
+                                                             personal (--personal, or run outside any repo)
     decide.py add <section> "<text>"                         one section: options, contrarian, verdict, choice,
                                                              why, turned-down
     decide.py save                                           the note; only after his yes to the choice
@@ -21,6 +22,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -157,12 +159,23 @@ def start_log(where):
     log.addHandler(handler)
 
 
+def repo_top(folder):
+    """The top folder of the git repo that holds folder, or None outside any repo."""
+    try:
+        done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True,
+                              text=True, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        log.warning("git could not tell the repo, so the decision is personal: %s", error)
+        return None
+    return Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else None
+
+
 def parse(argv):
     top = argparse.ArgumentParser(prog="decide.py")
     actions = top.add_subparsers(dest="action", required=True)
     begin = actions.add_parser("start")
     begin.add_argument("topic")
-    begin.add_argument("--project")
+    begin.add_argument("--personal", action="store_true")
     section = actions.add_parser("add")
     section.add_argument("section")
     section.add_argument("text")
@@ -179,8 +192,9 @@ def main(argv=None, where=None):
     args = parse(sys.argv[1:] if argv is None else argv)
     try:
         if args.action == "start":
-            start(where, args.topic, Path(args.project).resolve() if args.project else None)
-            print(f"Started: {args.topic}")
+            project = None if args.personal else repo_top(Path.cwd())
+            start(where, args.topic, project)
+            print(f"Started: {args.topic} ({'note in ' + str(project / 'docs' / 'decisions') if project else 'personal note'})")
         elif args.action == "add":
             add(where, args.section, args.text)
             print(f"Added: {args.section}")
