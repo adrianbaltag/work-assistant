@@ -31,7 +31,7 @@ and `settings.ini` live there, not in the plugin.
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
-| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder. |
+| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder, and in every folder: the `/doctor` reminder, the skill label check after a `SKILL.md` edit, and each skill run logged (in a test repo with `"new_guards": "on"`, Claude records each run as clean or a correction before it stops). |
 
 ## The flow
 

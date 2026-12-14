@@ -47,7 +47,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   dashboard messages handed to Claude). No Flask.
 - `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents + grilling, grill-me,
   domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`). Every
-  hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`). Bump `version` in
+  hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`)
+  + the helpers half (`scripts/small_helpers.py`, every folder). Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
   Small helpers: `skills/writing-for-agents/scripts/check_labels.py` (skill labels), `skills/retro/scripts/skill_runs.py`
   (skill fixes), `scripts/doctor_due.py` (the /doctor reminder).

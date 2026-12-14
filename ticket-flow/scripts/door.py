@@ -1,13 +1,14 @@
 """The one door: Claude Code runs this on every ticket-flow hook event, and Git before a commit (`door.py pre-commit`).
 
-One Python start per event. It reads Claude Code's JSON once, then runs two halves in this same Python:
+One Python start per event. It reads Claude Code's JSON once, then runs its halves in this same Python:
   1. the ticket half: work_repos_hooks.py in the Work Assistant folder (found by run_hook.find_home);
-  2. the gates half: the project checks in gates/ next to this file.
+  2. the gates half: the project checks in gates/ next to this file;
+  3. the helpers half: small_helpers.py next to this file (the /doctor reminder, skill runs, skill labels).
 Each half runs inside its own try. A crash is logged (~/.claude/state/ticket-flow-errors.log), refuses nothing,
-and the other half still runs.
+and the other halves still run.
 
-The two answers become ONE: texts for Claude are joined; a refusal from either half is one "deny" with every reason
-(before an edit). A gates refusal at Stop is exit 2 with the reason on stderr, as the gates did on their own.
+The answers become ONE: texts for Claude are joined; a refusal from any half is one "deny" with every reason
+(before an edit). A refusal at Stop is exit 2 with the reasons on stderr, as the gates did on their own.
 
 Off switch: while ~/.claude/ticket-flow-OFF exists (CLAUDE_CONFIG_DIR moves it), the door does nothing at all.
 """
@@ -96,6 +97,12 @@ def gates_half(event):
     return gates.half(event)
 
 
+def helpers_half(event, claude):
+    """Run the small helpers for this event. Returns the texts that block a stop, else []."""
+    import small_helpers
+    return small_helpers.half(event, claude)
+
+
 def commit_check():
     """Git's pre-commit: the project checks on the staged files. Returns the refusals."""
     gates_on_path()
@@ -144,8 +151,8 @@ def pieces_of(claude, printed):
     return pieces
 
 
-def merge(event_name, pieces, refusals, ticket_code):
-    """Two answers into one. Returns (exit code, stdout, stderr) for Claude Code."""
+def merge(event_name, pieces, refusals, ticket_code, blocks=()):
+    """The answers into one. blocks = the helpers' texts that block a stop. Returns (exit code, stdout, stderr)."""
     contexts, messages, reasons = [], [], []
     for piece in pieces:
         inner = piece.get("hookSpecificOutput") or {}
@@ -155,11 +162,12 @@ def merge(event_name, pieces, refusals, ticket_code):
             reasons.append(inner.get("permissionDecisionReason") or "")
         if piece.get("systemMessage"):
             messages.append(piece["systemMessage"])
-    if refusals:
-        text = refusal_text(refusals)
+    blocks = list(blocks) if event_name == "Stop" else []
+    if refusals or blocks:
+        texts = ([refusal_text(refusals).rstrip("\n")] if refusals else []) + blocks
         if event_name != "PreToolUse":          # Stop: exit 2. Claude Code reads no JSON then, so the texts go too.
-            return REFUSED, "", "\n\n".join([text.rstrip("\n"), *contexts]) + "\n"
-        reasons.append(text.rstrip("\n"))
+            return REFUSED, "", "\n\n".join([*texts, *contexts]) + "\n"
+        reasons.extend(texts)
     inner = {}
     if contexts:
         inner["additionalContext"] = "\n\n".join(contexts)
@@ -185,7 +193,8 @@ def read_event(stdin):
 
 
 def main(argv=None, stdin=None, env=None, plugin_root=None, halves=None, commit=None, out=None, err=None):
-    """Returns the exit code for Claude Code (or Git). halves, commit, out and err are swapped in by tests."""
+    """Returns the exit code for Claude Code (or Git). halves, commit, out and err are swapped in by tests.
+    Tests that pass only the ticket and gates halves run no helpers half."""
     env = os.environ if env is None else env
     argv = sys.argv[1:] if argv is None else argv
     out, err = out or sys.stdout, err or sys.stderr
@@ -203,13 +212,16 @@ def main(argv=None, stdin=None, env=None, plugin_root=None, halves=None, commit=
     except (ValueError, OSError):
         note_crash(claude, "the hook event could not be read")
         return 0
-    ticket, gates = halves or (ticket_half, gates_half)
+    ticket, gates, *helpers = halves or (ticket_half, gates_half, helpers_half)
     ticket_ran, ticket_code, ticket_out = safely(claude, err, ticket, event,
                                                  plugin_root or HERE.parent, claude)
     gates_ran, refusals, gates_out = safely(claude, err, gates, event)
-    code, text_out, text_err = merge(event.get("hook_event_name"), pieces_of(claude, [ticket_out, gates_out]),
+    helpers_ran, blocks, helpers_out = safely(claude, err, helpers[0], event, claude) if helpers else (False, [], "")
+    code, text_out, text_err = merge(event.get("hook_event_name"),
+                                     pieces_of(claude, [ticket_out, gates_out, helpers_out]),
                                      refusals if gates_ran else [],
-                                     ticket_code if ticket_ran and ticket_code in (0, 1) else 0)
+                                     ticket_code if ticket_ran and ticket_code in (0, 1) else 0,
+                                     blocks if helpers_ran and isinstance(blocks, list) else [])
     out.write(text_out)
     err.write(text_err)
     return code

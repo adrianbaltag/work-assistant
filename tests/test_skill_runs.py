@@ -137,3 +137,11 @@ def test_an_every_time_answer_says_the_next_step(claude, capsys):
     assert skill_runs.main(["answer", "handoff", "every-time"], claude=claude) == 0
     out = capsys.readouterr().out
     assert "one line" in out and "fix:" in out and "fixed handoff" in out
+
+
+def test_waiting_lists_this_sessions_open_runs_and_writes_nothing(claude):
+    ran(claude)
+    before = (claude / "state" / skill_runs.LOG_NAME).read_text(encoding="utf-8")
+    assert [run["skill"] for run in skill_runs.waiting(claude, "s1")] == ["handoff"]
+    assert skill_runs.waiting(claude, "other") == []
+    assert (claude / "state" / skill_runs.LOG_NAME).read_text(encoding="utf-8") == before

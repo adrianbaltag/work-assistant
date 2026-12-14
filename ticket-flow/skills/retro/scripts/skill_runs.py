@@ -162,19 +162,24 @@ def ask_text(run):
             f"{COMMAND} answer {skill} one-time|every-time")
 
 
+def waiting(claude, session):
+    """This session's runs the gate would still ask about (read only)."""
+    return [run for run in runs(claude)
+            if run["session"] == session and run["status"] in ("check", "ask") and run["blocks"] < MAX_BLOCKS]
+
+
 def gate(claude, session):
     """The Stop check: the message that blocks the stop, or None. Each run is blocked at most MAX_BLOCKS times."""
-    waiting = [run for run in runs(claude)
-               if run["session"] == session and run["status"] in ("check", "ask") and run["blocks"] < MAX_BLOCKS]
-    if not waiting:
+    asking = waiting(claude, session)
+    if not asking:
         return None
     try:
-        for run in waiting:
+        for run in asking:
             write(claude, {"kind": "blocked", "run": run["id"]})
     except OSError as error:            # a block that can't be counted could loop: let go instead
         log.warning("The skill runs gate could not count its block, so it lets go: %s", error)
         return None
-    return "Before you stop, record each skill run of this session:\n" + "\n".join(ask_text(run) for run in waiting)
+    return "Before you stop, record each skill run of this session:\n" + "\n".join(ask_text(run) for run in asking)
 
 
 def open_line(claude):
