@@ -42,7 +42,6 @@ from datetime import datetime
 from pathlib import Path, PurePath
 
 import dashboard_inbox as inbox
-import handoff
 import notes
 import project_note as pn
 import second_brain as sb
@@ -846,16 +845,7 @@ def after_edit(event, now, brain=None):
     if path and brain is not None and in_brain(brain.resolve(), Path(path).resolve()) is not None:
         said = brain_check(brain.resolve(), path)
     ticked = tick_checklist(event, now, path)
-    stamped = handoff_written(event, now, path)
-    return "\n\n".join(part for part in (ticked, said, stamped) if part)
-
-
-def handoff_written(event, now, path):
-    """After a Write of handoffs/HANDOFF.md or HANDOFF-new.md: the real time stamp and the .gitignore lines.
-    Only a Write: a tick is an Edit, and the stamp stays as the Write left it (setup rethink M10)."""
-    if event.get("tool_name") != "Write" or not path or not handoff.is_handoff_file(path):
-        return ""
-    return handoff.after_write(Path(path), now)
+    return "\n\n".join(part for part in (ticked, said) if part)
 
 
 def tick_checklist(event, now, path):

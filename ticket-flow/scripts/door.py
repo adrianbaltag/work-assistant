@@ -3,7 +3,6 @@
 One Python start per event. It reads Claude Code's JSON once, then runs two halves in this same Python:
   1. the ticket half: work_repos_hooks.py in the Work Assistant folder (found by run_hook.find_home);
   2. the gates half: the project checks in gates/ next to this file.
-On a prompt it also hands the message to his_yes.py (a yes a script waits for).
 Each half runs inside its own try. A crash is logged (~/.claude/state/ticket-flow-errors.log), refuses nothing,
 and the other half still runs.
 
@@ -83,13 +82,6 @@ def ticket_half(event, plugin_root, claude):
         sys.path.insert(0, str(home))
     import work_repos_hooks
     return work_repos_hooks.main([word], event=event)
-
-
-def yes_half(event):
-    """Every prompt: a yes word he sends while a script waits for his yes is kept (his_yes.py, setup rethink M10)."""
-    if event.get("hook_event_name") == "UserPromptSubmit":
-        import his_yes
-        his_yes.note(event)
 
 
 def gates_on_path():
@@ -215,7 +207,6 @@ def main(argv=None, stdin=None, env=None, plugin_root=None, halves=None, commit=
     ticket_ran, ticket_code, ticket_out = safely(claude, err, ticket, event,
                                                  plugin_root or HERE.parent, claude)
     gates_ran, refusals, gates_out = safely(claude, err, gates, event)
-    safely(claude, err, yes_half, event)
     code, text_out, text_err = merge(event.get("hook_event_name"), pieces_of(claude, [ticket_out, gates_out]),
                                      refusals if gates_ran else [],
                                      ticket_code if ticket_ran and ticket_code in (0, 1) else 0)

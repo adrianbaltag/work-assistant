@@ -1398,7 +1398,7 @@ def our_own_text(name):
 def test_the_plugin_has_seven_skills_each_named_after_its_folder():
     folders = sorted(path.name for path in (PLUGIN / "skills").iterdir() if path.is_dir())
     assert folders == sorted(SKILLS + MOVED + ["second-brain", "project-summary", "bring-in-repo",
-                                     "writing-for-agents", "handoff"])   # 0.2.4, 0.2.6, 0.2.10, 0.2.13, 0.2.22
+                                     "writing-for-agents"])   # 0.2.4, 0.2.6, 0.2.10, 0.2.13
     for name in folders:
         meta, _ = front_matter(skill_text(name))
         assert meta["name"] == name
@@ -1911,9 +1911,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_22():                              # 0.2.22: the new handoff (setup rethink M10)
+def test_the_plugin_version_is_0_2_21():                              # 0.2.21: group 2 review fixes
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.22"
+    assert meta["version"] == "0.2.21"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
