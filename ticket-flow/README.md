@@ -29,7 +29,7 @@ and `settings.ini` live there, not in the plugin.
 | `caveman` (skill) | Very short answers, every technical fact kept, until "normal mode". |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
-| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
+| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder. |
 
 ## The flow
@@ -316,3 +316,5 @@ The `retro`, `wait-what` and `to-questionnaire` skills are ours, based on Matt P
 repo, commit dc4eb4d, MIT license, `LICENSE-mattpocock-skills.txt`). The `caveman` skill is Julius Brussee's
 [caveman](https://github.com/JuliusBrussee/caveman) text (commit c5fea1e), less one paragraph, Apache-2.0 license
 (`skills/caveman/LICENSE`, `NOTICE`; what we changed: `CHANGES.md`).
+The `code-reviewer` agent is ours, plus two parts of Matt Pocock's `code-review` (same repo, commit dc4eb4d, MIT
+license, `LICENSE-mattpocock-skills.txt`): the spec check and three of its code smells.

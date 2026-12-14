@@ -784,7 +784,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `caveman` (skill) | Type `/ticket-flow:caveman`: very short answers, every technical fact kept, until you say "normal mode". |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
-| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). What is not fixed goes in `review-notes.md`. |
+| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder. |
 
 You don't have to remember the names: the hooks name the right skill at the right moment, and you
@@ -805,6 +805,8 @@ The `retro`, `wait-what` and `to-questionnaire` skills are ours, based on Matt P
 repo, commit dc4eb4d, MIT license, `ticket-flow\LICENSE-mattpocock-skills.txt`). The `caveman` skill is Julius
 Brussee's [caveman](https://github.com/JuliusBrussee/caveman) text (commit c5fea1e), less one paragraph, Apache-2.0
 license (`ticket-flow\skills\caveman\LICENSE`, `NOTICE`; what we changed: `CHANGES.md`).
+The `code-reviewer` agent is ours, plus two parts of Matt Pocock's `code-review` (same repo, commit dc4eb4d, MIT
+license, `ticket-flow\LICENSE-mattpocock-skills.txt`): the spec check and three of its code smells.
 
 **Used the four older skills?** Before the plugin, this repo came with four skills (`writing-plans`,
 `test-driven-development`, `verification-before-completion`, `receiving-code-review`). They are no
