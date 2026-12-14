@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -456,6 +457,7 @@ def question_folder(loop_dir, step, session_id):
 def make_prompt(texts_dir, step, loop_dir, state_path, folder):
     """The foreman's text, then the one step this session does."""
     loop_dir = Path(loop_dir)
+    mark = step.milestone.id if step.milestone else "<milestone>"
     lines = [agent_text(texts_dir, "FOREMAN.md"), "", "## Your step", f"Group: {step.group.name}",
              f"Branch: {step.group.fields.get('Branch', '')}", f"State file (read only): {state_path.as_posix()}",
              f"GOAL page (read only): {(loop_dir / 'GOAL.md').as_posix()}",
@@ -463,7 +465,9 @@ def make_prompt(texts_dir, step, loop_dir, state_path, folder):
              f"Your questions folder: {Path(folder).as_posix()}",
              "A question you cannot settle from the pages: write <folder>/<id>/question.md and foreman.md, "
              "then end the session.",
-             f"Something only he can judge by eye: add one line to {look_later_path(loop_dir, step.group).as_posix()}"]
+             f"Something only he can judge by eye: add one line to {look_later_path(loop_dir, step.group).as_posix()}"
+             f" and start it with `- {mark}:` (the milestone it belongs to).",
+             f"A live try folder goes in /tmp/m{mark}try-<anything> (the loop removes its memory folder after)."]
     if step.kind == "plan":
         lines.append(f"Plan this group. Write the plan to {plan_path(loop_dir, step.group).as_posix()}")
     elif step.kind == "review":
@@ -782,7 +786,7 @@ def run_foreman(step, run):
 BRING_IN = re.compile(r"^bring in (waiting/\S+)$")
 
 
-def bring_in_note(repo, main_branch, milestone):
+def bring_in_note(repo, main_branch, milestone, group_branch=None):
     """A reopened milestone's note "bring in <branch>" gets the one git command that brings its work back.
 
     Its work is in git's history, taken out by the loop's "Put milestone N aside" commit: undo that commit.
@@ -800,8 +804,17 @@ def bring_in_note(repo, main_branch, milestone):
     subject = f"Put milestone {milestone.id} aside (waiting), kept on {branch}"
     aside = [line.split(" ", 1)[0] for line in git(repo, "log", "--all", "--format=%h %s").splitlines()
              if line.split(" ", 1)[-1] == subject]
+    # Leftovers only from commits the main and group branches lack: a copy already brought back by an earlier
+    # reopen sits on the group branch and comes back with the revert.
+    held = [main_branch] + ([group_branch] if group_branch and git(repo, "branch", "--list", group_branch) else [])
+    left = [line.split(" ", 1)[0] for line in
+            git(repo, "log", "--reverse", "--format=%h %s", branch, "--not", *held).splitlines()
+            if line.split(" ", 1)[-1].startswith(f"Leftovers of milestone {milestone.id}:")]
     if aside:
-        return f"bring in {branch}: git revert {aside[0]}"
+        then = f", then git cherry-pick {' '.join(left)}" if left else ""
+        return f"bring in {branch}: git revert {aside[0]}{then}"
+    if left:   # only leftovers kept: the branch also holds the group's earlier milestones, pick these alone
+        return f"bring in {branch}: git cherry-pick {' '.join(left)}"
     picks = git(repo, "rev-list", "--reverse", "--abbrev-commit", f"{main_branch}..{branch}").split()
     if not picks:
         raise LoopStop("stuck", f"Milestone {milestone.id} should bring in {branch}, but that branch has no "
@@ -813,8 +826,13 @@ def bring_in_note(repo, main_branch, milestone):
 def do_step(step, run):
     """One plan or build step: the session, its questions, and what it left behind."""
     if step.milestone:
-        step.milestone.note = bring_in_note(run.repo, run.main_branch, step.milestone)
-    result, before = run_foreman(step, run)
+        step.milestone.note = bring_in_note(run.repo, run.main_branch, step.milestone,
+                                            step.group.fields.get("Branch"))
+    tries_before = try_folders(run.records_dir)
+    try:
+        result, before = run_foreman(step, run)
+    finally:   # also when the session stops the loop (a question for him): a resume can't tell it is new
+        remove_new_try_folders(run.records_dir, tries_before)
     if step.kind == "plan":
         plan = plan_path(run.loop_dir, step.group)
         if not plan.exists():
@@ -829,23 +847,85 @@ def do_step(step, run):
         milestone.status, milestone.note = "done", git(run.repo, "log", "-1", "--format=%h %s")
     else:
         milestone.status, milestone.note = "waiting", "the session made no commit"
-    if milestone.status == "waiting" and git(run.repo, "rev-parse", "HEAD") != before:
-        milestone.note += f" (its work is kept on {put_aside(run.repo, step, before)})"
+    branch = step.group.fields["Branch"]
+    left = leftovers(run.repo)
+    if milestone.status == "waiting":
+        committed = git(run.repo, "rev-parse", "HEAD") != before
+        if committed or left:
+            name = waiting_name(run.repo, step)
+            if left:
+                keep_leftovers(run.repo, branch, name, milestone)
+            if committed:
+                put_aside(run.repo, step, before, name)
+            milestone.note += f" (its work is kept on {name})"
+    elif left:
+        name = waiting_name(run.repo, step, "-leftovers")
+        keep_leftovers(run.repo, branch, name, milestone)
+        files = "1 file" if len(left) == 1 else f"{len(left)} files"
+        milestone.note += f" ({files} left uncommitted, kept on {name})"
     log.info("Milestone %s: %s (%s)", milestone.id, milestone.status, milestone.note)
 
 
-def put_aside(repo, step, before):
+TRY_FOLDER = re.compile(r"-tmp-m[0-9]+[a-z]?try-")   # /tmp/m26try-x -> memory folder -private-tmp-m26try-x
+
+
+def try_folders(records_dir):
+    """The memory folders of live tries (`/tmp/m<milestone>try-...`) in the records folder now."""
+    if not records_dir or not Path(records_dir).is_dir():
+        return set()
+    return {p.name for p in Path(records_dir).iterdir() if p.is_dir() and TRY_FOLDER.search(p.name)}
+
+
+def remove_new_try_folders(records_dir, before):
+    """Remove the try memory folders a session made. Older ones, and any other folder, are left alone.
+
+    A folder that can't be removed is one warning in the log: the loop goes on.
+    """
+    for name in sorted(try_folders(records_dir) - before):
+        try:
+            shutil.rmtree(Path(records_dir) / name)
+            log.info("Removed the try memory folder %s", name)
+        except OSError as error:
+            log.warning("Could not remove the try memory folder %s: %s. Remove it by hand.", name, error)
+
+
+def leftovers(repo):
+    """Files a session changed but never committed (staged or not, new or not). Ignored files don't count."""
+    return [line for line in git(repo, "status", "--porcelain").splitlines() if line.strip()]
+
+
+def waiting_name(repo, step, end=""):
+    """A free branch name for a milestone's kept work: waiting/group-3-m10, else ...-m10-2, -3 and on."""
+    stem = f"waiting/{group_slug(step.group)}-m{step.milestone.id}{end}"
+    name, n = stem, 2
+    while git(repo, "branch", "--list", name):
+        name, n = f"{stem}-{n}", n + 1
+    return name
+
+
+def keep_leftovers(repo, group_branch, name, milestone):
+    """A session's uncommitted files: one commit on a new branch `name`, then back to the group's branch.
+
+    Switching back takes them off the working folder, so the next session (and the merge) never carries them.
+    """
+    git(repo, "switch", "-q", "-c", name)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", f"Leftovers of milestone {milestone.id}: files its session never committed")
+    git(repo, "switch", "-q", group_branch)
+    log.warning("Milestone %s left uncommitted files; kept on %s", milestone.id, name)
+
+
+def put_aside(repo, step, before, name=None):
     """A waiting milestone's commits: kept on their own branch, then undone on the group's branch.
 
     Nothing is deleted: `git revert` adds one commit that takes the work out, so the merge carries
     only finished milestones (agreed: a waiting milestone holds back only what builds on it).
+    `name` already made (it holds the session's leftovers too): used as it is.
     """
-    name = f"waiting/{group_slug(step.group)}-m{step.milestone.id}"
-    n = 2
-    while git(repo, "branch", "--list", name):
-        name = f"waiting/{group_slug(step.group)}-m{step.milestone.id}-{n}"
-        n += 1
-    git(repo, "branch", name)
+    if name is None:
+        name = waiting_name(repo, step)
+    if not git(repo, "branch", "--list", name):
+        git(repo, "branch", name)
     git(repo, "revert", "--no-edit", "--no-commit", f"{before}..HEAD")
     git(repo, "commit", "-q", "-m", f"Put milestone {step.milestone.id} aside (waiting), kept on {name}")
     log.info("Milestone %s put aside on %s", step.milestone.id, name)
@@ -1007,6 +1087,21 @@ def finish_fix(group, run, findings):
 
 # --- 10. The merge checks, the merge, the report (answer 11) ------------------------------------
 
+DIFF_FILE = re.compile(r'^diff --git "?a/.*? "?b/(.*?)"?$')
+
+
+def added_lines(history):
+    """The added lines of a `git log -p`, in two lists: files outside `tests/`, and files inside it."""
+    added, in_tests, path = [], [], ""
+    for line in history.splitlines():
+        found = DIFF_FILE.match(line)
+        if found:
+            path = found.group(1)
+        elif line.startswith("+") and not line.startswith("+++"):
+            (in_tests if path.startswith("tests/") else added).append(line[1:])
+    return added, in_tests
+
+
 def leak_problems(run, base, branch, settings):
     """Logins or real work names in the diff, as plain sentences. Never the secret itself."""
     if str(ROOT) not in sys.path:
@@ -1017,8 +1112,12 @@ def leak_problems(run, base, branch, settings):
     problems = []
     # Every commit, not only the end result: the merge publishes the whole history of the branch.
     history = git(run.repo, "log", "-p", "--format=", f"{base}..{branch}")
-    added = "\n".join(line[1:] for line in history.splitlines() if line.startswith("+") and not line.startswith("+++"))
-    kind = second_brain.find_secret(added)
+    added, in_tests = added_lines(history)
+    # A made-up password in a test is normal (group 4 stopped on one); a token or a key shape is not.
+    kind = second_brain.find_secret("\n".join(added)) or next(
+        (kind for kind, shape in second_brain.SECRETS
+         if kind != "a password" and shape.search("\n".join(in_tests))), "")
+    added = "\n".join(added + in_tests)
     if kind:
         problems.append(f"A commit on {branch} holds what looks like {kind}, even if a later commit took it out. "
                         f"Find it with `git log -p {base[:7]}..{branch}`. Clean the history by hand (the loop "
@@ -1092,6 +1191,10 @@ def do_merge(step, run):
     try:
         git(run.repo, "merge", "-q", "--no-ff", "-m", f"Merge {branch}: {group.name}", branch)
     except LoopStop as stop:   # a clash: leave the repo as it was, not half merged
+        started = subprocess.run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], cwd=run.repo,
+                                 capture_output=True, text=True, encoding="utf-8").returncode == 0
+        if not started:        # git refused before it began: nothing to undo, git's own words say why
+            raise
         undo = subprocess.run(["git", "merge", "--abort"], cwd=run.repo, capture_output=True, text=True,
                               encoding="utf-8")
         if undo.returncode != 0:
@@ -1105,6 +1208,15 @@ def do_merge(step, run):
     fields["Merge"] = "done"
     write_report(run, group, git(run.repo, "log", "-1", "--format=%h %s"))
     log.info("%s merged and pushed", group.name)
+
+
+LOOK_LATER_MARK = re.compile(r"^-\s*M?([0-9]+[a-z]?)\s*[:,]", re.IGNORECASE)
+
+
+def look_later_milestone(line):
+    """The milestone a look-later line starts with ("- 31:", "- 31,", "- M12a:"), lower case; "" for none."""
+    found = LOOK_LATER_MARK.match(line)
+    return found.group(1).casefold() if found else ""
 
 
 def write_report(run, group, merged):
@@ -1127,10 +1239,24 @@ def write_report(run, group, merged):
             ruling = (d / "ruling.md").read_text(encoding="utf-8").strip().replace("\n", " ")
             answer = known.get(answer_key(d), "")
             lines.append(f"- {answer_key(d)}: {ruling}" + (f" | your answer: {answer}" if answer else ""))
-    lines += ["", "## Look later"]
     later = look_later_path(run.loop_dir, group)
-    lines += later.read_text(encoding="utf-8").strip().splitlines() if later.exists() else ["(nothing)"]
+    rows = [line for line in later.read_text(encoding="utf-8").splitlines()      # every line but the file's
+            if line.strip() and not line.startswith("# ")] if later.exists() else []   # own heading
+    waiting = {m.id.casefold() for m in group.milestones if m.status == "waiting"}
+    not_yet = [line for line in rows if look_later_milestone(line) in waiting]
+    if not_yet:   # a waiting milestone's work was put aside: what its lines describe is not on main
+        lines += ["", "## Not on main yet"] + not_yet
+    lines += ["", "## Look later"] + ([line for line in rows if line not in not_yet] or ["(nothing)"])
     write_file(run.loop_dir / f"report-{slug}.md", "\n".join(lines) + "\n")
+
+
+def still_waiting(state):
+    """"2 milestones still wait: 11, 12." or "None wait.": "all done" alone hid 19 waiting milestones."""
+    ids = [m.id for g in state.groups for m in g.milestones if m.status == "waiting"]
+    if not ids:
+        return "None wait."
+    return f"{len(ids)} milestone{'s' if len(ids) > 1 else ''} still wait{'' if len(ids) > 1 else 's'}: " \
+           f"{', '.join(ids)}."
 
 
 RECORDS_DIR = Path.home() / ".claude" / "projects"   # where Claude Code keeps each session's record
@@ -1154,7 +1280,7 @@ def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic, reco
             step = next_step(state)
             log.info("Next step: %s %s", step.kind, step.group.name if step.group else "")
             if step.kind == "all done":
-                raise LoopStop("all done", "Every group in the state file is merged.")
+                raise LoopStop("all done", "Every group in the state file is merged. " + still_waiting(state))
             run = Run(state, state_path, loop_dir, claude, sleep, now, lock, records_dir)
             {"plan": do_step, "build": do_step, "review": do_review, "merge": do_merge}[step.kind](step, run)
             save(state, state_path)
