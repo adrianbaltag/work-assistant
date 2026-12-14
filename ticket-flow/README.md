@@ -17,6 +17,9 @@ and `settings.ini` live there, not in the plugin.
 | `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole. Nothing else. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. |
+| `grill-me` (skill) | You type `/ticket-flow:grill-me <your plan>`: Claude starts `grilling` on it. |
+| `grilling` (skill) | Questions you hard about a plan until nothing is assumed. Each question has a recommended answer; "yes" takes it. Saves each cleared-up word with `domain-modeling`. |
+| `domain-modeling` (skill) | Keeps the word list: one `GLOSSARY.md` at the top of the work folder (a repo outside it: its own, only if needed). A hard-to-undo choice can become a decision record in `docs/decisions/`. |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
@@ -295,3 +298,7 @@ The three ticket skills are adapted from [obra/superpowers](https://github.com/o
 [mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
 (`LICENSE-mattpocock-skills.txt`). The `writing-for-agents` skill is Matt Pocock's `writing-for-agents`
 from the same repo, with a few lines of ours, MIT license (`skills/writing-for-agents/LICENSE`).
+The `grilling`, `grill-me` and `domain-modeling` skills are Matt Pocock's, from the same repo (commit
+dc4eb4d), MIT license (`LICENSE-mattpocock-skills.txt`). Ours: one line in `grilling` (save the word),
+and in `domain-modeling` the plain name "decision record" (`docs/decisions/`), where the glossary is, and
+no people's names or IDs in it.
