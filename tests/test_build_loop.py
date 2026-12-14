@@ -722,6 +722,7 @@ def test_an_ask_ruling_writes_needs_you_and_stops(setup):
     sid = sid_of(fake.calls[0]["cmd"])
     assert f"## {fake.folder.name}/d1" in needs and "Our guess: blue" in needs and "\nask " not in needs
     assert "answers.md" in stop_text(loop)
+    assert "`## <folder>/<id>`" in stop_text(loop)   # the heading needs-you.md really uses, not `## <id>`
     group = bl.read_state(loop / "state.md").groups[0]
     assert group.fields["Session"] == sid
     assert group.milestones[0].status == "open"
@@ -1322,6 +1323,29 @@ def test_the_test_command_keeps_windows_backslashes_on_windows():
     assert bl.split_command(r".venv\Scripts\python -m pytest", windows=True) == [
         r".venv\Scripts\python", "-m", "pytest"]
     assert bl.split_command(".venv/bin/python -m pytest", windows=False) == [".venv/bin/python", "-m", "pytest"]
+
+
+def test_a_quoted_windows_path_loses_its_quote_marks():
+    """Reviewer note: on Windows, shlex kept the quote marks, so the program was not found."""
+    assert bl.split_command(r'"C:\Program Files\Python310\python.exe" -m pytest -k "a or b"', windows=True) == [
+        r"C:\Program Files\Python310\python.exe", "-m", "pytest", "-k", "a or b"]
+
+
+def test_a_test_command_with_an_unclosed_quote_is_a_plain_message(tmp_path, caplog):
+    """Review finding: `pytest -k "a or b` raised ValueError past test_problem: a traceback, no log."""
+    from types import SimpleNamespace
+    run = SimpleNamespace(test_command='python -m pytest -k "a or b', repo=tmp_path)
+    with caplog.at_level("ERROR", logger="build_loop"):
+        problem = bl.test_problem(run)
+    assert "Check `Test command:` in the state file" in problem
+    assert "closing quotation" in caplog.text
+
+
+def test_windows_quotes_inside_a_word_and_single_quotes_are_taken_off():
+    """Review finding: `--x="a b"` and PowerShell's 'a or b' still reached pytest with their quote marks."""
+    assert bl.split_command(r'.venv\Scripts\python -m pytest --deselect="tests\a b.py::t" -k ' + "'a or b'",
+                            windows=True) == [r".venv\Scripts\python", "-m", "pytest", r"--deselect=tests\a b.py::t",
+                                              "-k", "a or b"]
 
 
 def test_a_failed_merge_abort_is_logged(merge_setup, monkeypatch, caplog):

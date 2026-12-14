@@ -546,7 +546,7 @@ def settle(step, state, state_path, result, ctx):
         if asks:
             write_needs_you(loop_dir, asks)
             raise LoopStop("needs you", f"{len(asks)} question(s) for you in {loop_dir / 'needs-you.md'}. "
-                                        "Add each answer under the same `## <id>` heading in "
+                                        "Add each answer under the same `## <folder>/<id>` heading in "
                                         f"{loop_dir / 'answers.md'}, then start the loop again.")
         result = ctx["session"]("foreman", rulings_prompt(decisions, loop_dir), group.fields["Session"])
         for d in decisions:
@@ -846,9 +846,19 @@ def leak_problems(run, base, branch, settings):
 
 
 def split_command(command, windows=None):
-    """The test command as a list. On Windows a backslash is part of a path, not an escape."""
+    """The test command as a list. On Windows a backslash is part of a path, not an escape.
+
+    shlex's Windows mode keeps the quote marks ("C:\\Program Files\\...", --x="a b", 'a or b'), so the program
+    or its arguments come out wrong. Instead: the normal quote rules, with the backslash as a plain letter.
+    """
     windows = os.name == "nt" if windows is None else windows
-    return shlex.split(command, posix=not windows)
+    if not windows:
+        return shlex.split(command)
+    lexer = shlex.shlex(command, posix=True)
+    lexer.whitespace_split = True
+    lexer.escape = ""          # a backslash is part of a path, never an escape
+    lexer.commenters = ""      # a # is a plain letter, as in shlex.split
+    return list(lexer)
 
 
 def test_problem(run):
@@ -856,7 +866,7 @@ def test_problem(run):
     try:
         done = subprocess.run(split_command(run.test_command), cwd=run.repo, capture_output=True, text=True,
                               encoding="utf-8", timeout=60 * 60)
-    except (OSError, subprocess.TimeoutExpired) as error:
+    except (OSError, subprocess.TimeoutExpired, ValueError) as error:   # ValueError: an unclosed quote
         log.error("The tests could not run: %s", error)
         return f"The tests could not run ({error}). Check `Test command:` in the state file."
     if done.returncode != 0:
