@@ -126,3 +126,8 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
 - Build loop leak check (`tools/build_loop.py`, `leak_problems`): it flags the fake test logins in
   `tests/` (e.g. "password: Hunter22!") and stops the merge. Group 4 was merged by hand for this (2026-12-14).
   Idea: skip fake logins in test files, without weakening the check for real code.
+- Build loop (`tools/build_loop.py`): a session that stages files but makes no commit leaves them in the
+  working tree; `put_aside` only keeps commits, so they rode along to main and blocked the group 6 merge
+  (2026-12-14, kept by hand on `waiting/group-6-m30`). Fix: after each build session, uncommitted files go on
+  the waiting branch or the loop stops. Also: the "may be half merged" message shows for any merge error, and
+  the pre-merge test run counts uncommitted files.
