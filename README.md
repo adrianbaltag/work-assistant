@@ -735,6 +735,7 @@ by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
 | `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\` in your second brain. Also by hand on an old repo. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole: every file, committed or not. Nothing else. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. A newer guard asks for it before such an edit. Works in any project. |
+| `handoff` (skill) | Keeps one handoff per project, `handoffs\HANDOFF.md`: tick boxes that carry the work from one session to the next. When every box is ticked, Claude writes the next one and, after your `yes`, the old one moves to `COMPLETED_HANDOFFS\`. The handoff stays on your laptop (a hook adds it to `.gitignore`). From ticket-flow 0.2.22, in test repos only (`"new_guards": "on"`) until the switch-over. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). What is not fixed goes in `review-notes.md`. |
@@ -748,7 +749,7 @@ The three ticket skills are adapted from [obra/superpowers](https://github.com/o
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
 (`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`). The `second-brain` skill adapts the "Remember" part of
 [mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
-(`ticket-flow\LICENSE-mattpocock-skills.txt`). The `writing-for-agents` skill is Matt Pocock's
+(`ticket-flow\LICENSE-mattpocock-skills.txt`); the `handoff` skill uses its line "True then: check the code before acting". The `writing-for-agents` skill is Matt Pocock's
 `writing-for-agents` from the same repo, with a few lines of ours, MIT license
 (`ticket-flow\skills\writing-for-agents\LICENSE`).
 
