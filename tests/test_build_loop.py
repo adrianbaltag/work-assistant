@@ -1362,7 +1362,9 @@ def test_a_failed_merge_abort_is_logged(merge_setup, monkeypatch, caplog):
     def abort_fails(cmd, **kwargs):
         if cmd[:3] == ["git", "merge", "--abort"]:
             return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="fatal: no merge to abort")
-        if cmd[:2] == ["git", "merge"]:
+        if cmd[:2] == ["git", "merge"]:    # the merge really started: git leaves MERGE_HEAD behind
+            head = real_run(["git", "rev-parse", "HEAD"], cwd=m["repo"], capture_output=True, text=True).stdout
+            (m["repo"] / ".git" / "MERGE_HEAD").write_text(head, encoding="utf-8")
             return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="CONFLICT in f1.txt")
         return real_run(cmd, **kwargs)
     monkeypatch.setattr(bl.subprocess, "run", abort_fails)
@@ -1909,3 +1911,290 @@ def test_a_kept_branch_that_is_gone_stops_with_what_to_do(merge_setup):
     assert run_main(m["loop"], following_foreman(m["repo"], [])) == "stuck"
     assert "waiting/group-3-m30" in stop_text(m["loop"]) and "--reopen" not in stop_text(m["loop"])
     assert "Take the note off" in stop_text(m["loop"])
+
+
+# --- 15. Retro fixes of 2026-12-14 -------------------------------------------------------------
+
+def test_files_left_staged_by_a_session_with_no_commit_go_onto_its_waiting_branch(setup):
+    """M30 staged 8 files and made no commit; the next session's commit carried them to main."""
+    repo, _, loop = setup
+    make_state(setup)
+
+    def stages_only(cmd, cwd, prompt):
+        if is_reviewer(cmd):
+            return 0, OK
+        (repo / "x.txt").write_text("x\n", encoding="utf-8")
+        git(repo, "add", "x.txt")
+        (repo / "y.txt").write_text("y\n", encoding="utf-8")       # never added
+        return 0, OK
+    run_main(loop, stages_only)
+    milestone = bl.read_state(loop / "state.md").groups[0].milestones[0]
+    assert milestone.status == "waiting" and "kept on waiting/group-3-m10" in milestone.note
+    assert git(repo, "show", "waiting/group-3-m10:x.txt") == "x"
+    assert git(repo, "show", "waiting/group-3-m10:y.txt") == "y"
+    assert git(repo, "status", "--porcelain") == ""
+    assert not git(repo, "ls-tree", "--name-only", "feat/g3").count("x.txt")
+
+
+def test_a_waiting_milestone_keeps_its_commits_and_its_leftovers_on_one_branch(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    refused = json.dumps({"session_id": "s1", "is_error": False, "result": "could not",
+                          "permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "rm -rf x"}}]})
+
+    def commits_and_leaves(cmd, cwd, prompt):
+        if is_reviewer(cmd):
+            return 0, OK
+        commit_file(repo, "b.txt", "b\n", "add b")
+        (repo / "c.txt").write_text("c\n", encoding="utf-8")
+        return 0, refused
+    run_main(loop, commits_and_leaves)
+    milestone = bl.read_state(loop / "state.md").groups[0].milestones[0]
+    assert milestone.status == "waiting" and milestone.note.count("kept on waiting/group-3-m10") == 1
+    assert git(repo, "show", "waiting/group-3-m10:b.txt") == "b"
+    assert git(repo, "show", "waiting/group-3-m10:c.txt") == "c"
+    assert git(repo, "status", "--porcelain") == ""
+    assert not (repo / "b.txt").exists() and not (repo / "c.txt").exists()
+    assert git(repo, "branch", "--list", "waiting/*").split() == ["waiting/group-3-m10"]
+
+
+def test_a_done_milestone_stays_done_and_its_leftovers_get_their_own_branch(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    base = committing_claude(repo, [])
+
+    def commits_and_leaves(cmd, cwd, prompt):
+        out = base(cmd, cwd, prompt)
+        if not is_reviewer(cmd):
+            (repo / "README.md").write_text("half an edit\n", encoding="utf-8")
+        return out
+    run_main(loop, commits_and_leaves)
+    milestone = bl.read_state(loop / "state.md").groups[0].milestones[0]
+    assert milestone.status == "done"
+    assert "1 file left uncommitted, kept on waiting/group-3-m10-leftovers" in milestone.note
+    assert git(repo, "show", "waiting/group-3-m10-leftovers:README.md") == "half an edit"
+    assert git(repo, "status", "--porcelain") == ""
+    assert (repo / "b.txt").exists()                                    # the done work stays
+
+
+def test_a_merge_git_refuses_before_it_starts_is_not_called_half_merged(merge_setup, monkeypatch, caplog):
+    m = merge_setup
+    l3_state(m)
+    real_run = bl.subprocess.run
+    aborts = []
+
+    def refused_at_once(cmd, **kwargs):
+        if cmd[:3] == ["git", "merge", "--abort"]:
+            aborts.append(cmd)
+            return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="fatal: no merge to abort")
+        if cmd[:2] == ["git", "merge"]:
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="error: your local changes would be "
+                                                                         "overwritten by merge")
+        return real_run(cmd, **kwargs)
+    monkeypatch.setattr(bl.subprocess, "run", refused_at_once)
+    with caplog.at_level("ERROR", logger="build_loop"):
+        assert run_main(m["loop"], Builder(m)) == "failed"
+    assert "local changes would be overwritten" in stop_text(m["loop"])
+    assert "half merged" not in stop_text(m["loop"]) and "half merged" not in caplog.text
+    assert aborts == []
+
+
+class FileBuilder(Builder):
+    """A Builder whose foreman writes one chosen file (with its folder) instead of f<n>.txt."""
+
+    def __init__(self, m, path, text):
+        super().__init__(m)
+        self.path, self.text = path, text
+
+    def __call__(self, cmd, cwd, prompt):
+        role = self.role(cmd)
+        if role == "reviewer":
+            return super().__call__(cmd, cwd, prompt)
+        self.calls.append({"role": role, "prompt": prompt, "cmd": cmd})
+        target = self.m["repo"] / self.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(self.text, encoding="utf-8")
+        git(self.m["repo"], "add", self.path)
+        git(self.m["repo"], "commit", "-q", "-m", "build")
+        return 0, reply("built")
+
+
+FAKE_TOKEN = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2"
+
+
+@pytest.mark.parametrize("path, text, end", [
+    ("tests/test_login.py", 'LOGIN = "password: Hunter22!"\n', "all done"),     # a made-up test password
+    ("app.py", 'LOGIN = "password: Hunter22!"\n', "stuck"),                     # real code: as before
+    ("tests/test_login.py", f'TOKEN = "{FAKE_TOKEN}"\n', "stuck"),              # a token stops even in tests
+    ("tests/test_login.py", 'URL = "https://bob:Hunter22@example.test/api"\n', "all done"),   # review: URL password
+])
+def test_a_password_shape_in_a_test_file_does_not_stop_the_merge(merge_setup, path, text, end):
+    m = merge_setup
+    l3_state(m)
+    assert run_main(m["loop"], FileBuilder(m, path, text)) == end
+    if end == "stuck":
+        assert "looks like" in stop_text(m["loop"])
+
+
+def test_all_done_says_how_many_milestones_still_wait(merge_setup):
+    m = merge_setup
+    l3_state(m, milestones="10 | open | first\n11 | waiting | second | refused: x\n"
+                           "12 | waiting | third | refused: y\n")
+    assert run_main(m["loop"], Builder(m)) == "all done"
+    assert "2 milestones still wait: 11, 12." in stop_text(m["loop"])
+
+
+def test_all_done_with_nothing_waiting_says_so(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    assert run_main(m["loop"], Builder(m)) == "all done"
+    assert "None wait." in stop_text(m["loop"])
+
+
+def test_the_report_puts_a_waiting_milestones_look_later_lines_under_not_on_main_yet(merge_setup):
+    m = merge_setup
+    l3_state(m, milestones="10 | open | first\n12a | waiting | second | refused: rm x\n")
+    (m["loop"] / "look-later-group-3.md").write_text(
+        "# Look later: group 3\n\n- 12a: the new guards are now on\n- M12a, the README block\n"
+        "- 10: read the card\n- the dashboard colour\n", encoding="utf-8")
+    run_main(m["loop"], Builder(m))
+    report = (m["loop"] / "report-group-3.md").read_text(encoding="utf-8")
+    not_yet = report.split("## Not on main yet", 1)[1].split("## Look later", 1)[0]
+    later = report.split("## Look later", 1)[1]
+    assert "the new guards are now on" in not_yet and "the README block" in not_yet
+    assert "read the card" not in not_yet
+    assert "read the card" in later and "the dashboard colour" in later
+    assert "the new guards" not in later
+
+
+def test_a_report_with_no_waiting_lines_has_no_not_on_main_yet_heading(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    (m["loop"] / "look-later-group-3.md").write_text("- 10: read the card\n", encoding="utf-8")
+    run_main(m["loop"], Builder(m))
+    report = (m["loop"] / "report-group-3.md").read_text(encoding="utf-8")
+    assert "Not on main yet" not in report and "read the card" in report
+
+
+def try_folder_claude(repo, records, made):
+    """A build session that commits and, like a live try, leaves memory folders behind."""
+    base = committing_claude(repo, [])
+
+    def claude(cmd, cwd, prompt):
+        if not is_reviewer(cmd):
+            for name in made:
+                (records / name).mkdir(parents=True)
+                (records / name / "s.jsonl").write_text("{}\n", encoding="utf-8")
+        return base(cmd, cwd, prompt)
+    return claude
+
+
+def test_a_try_memory_folder_made_during_a_session_is_removed(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    records = records_of(loop)
+    (records / "-private-tmp-m9try-old").mkdir(parents=True)               # there before: kept
+    made = ["-private-tmp-m10try-ab12-repo", "-private-tmp-claude-501-s-other-chat"]
+    run_main(loop, try_folder_claude(repo, records, made))
+    assert not (records / "-private-tmp-m10try-ab12-repo").exists()
+    assert (records / "-private-tmp-claude-501-s-other-chat").exists()    # maybe his other session: kept
+    assert (records / "-private-tmp-m9try-old").exists()
+
+
+def test_no_records_folder_is_nothing_to_clean(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    run_main(loop, committing_claude(repo, []))
+    assert bl.read_state(loop / "state.md").groups[0].milestones[0].status == "done"
+
+
+def test_a_try_folder_that_cannot_be_removed_is_logged_and_the_loop_goes_on(setup, monkeypatch, caplog):
+    repo, _, loop = setup
+    make_state(setup)
+
+    def locked(path, *args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(path))
+    monkeypatch.setattr(bl.shutil, "rmtree", locked)
+    with caplog.at_level("WARNING", logger="build_loop"):
+        run_main(loop, try_folder_claude(repo, records_of(loop), ["-private-tmp-m10try-ab12-repo"]))
+    assert bl.read_state(loop / "state.md").groups[0].milestones[0].status == "done"
+    assert "-private-tmp-m10try-ab12-repo" in caplog.text and "Permission denied" in caplog.text
+
+
+def test_the_build_prompt_names_the_try_folder_and_the_look_later_line_shape(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    seen = []
+    run_main(loop, committing_claude(repo, seen))
+    assert "/tmp/m10try-<anything>" in seen[0]["prompt"]
+    assert "start it with `- 10:`" in seen[0]["prompt"]
+
+
+# --- 16. Retro fixes, review round 1: one test per finding --------------------------------------
+
+def test_a_try_folder_is_removed_even_when_the_session_stops_the_loop(setup, monkeypatch):
+    """Finding 1: a session that asked him ("needs you") kept its try folder for good."""
+    repo, _, loop = setup
+    make_state(setup)
+    records = records_of(loop)
+
+    def asks_him(step, run):
+        (records / "-private-tmp-m10try-ab12-repo").mkdir(parents=True)
+        raise bl.LoopStop("needs you", "a question for him")
+    monkeypatch.setattr(bl, "run_foreman", asks_him)
+    assert run_main(loop, committing_claude(repo, [])) == "needs you"
+    assert not (records / "-private-tmp-m10try-ab12-repo").exists()
+
+
+def group_branch_with_milestone_9(repo):
+    git(repo, "switch", "-q", "-c", "feat/g3")
+    commit_file(repo, "f9.txt", "nine\n", "build 9")
+    return bl.Group("Group 3: handoff", {"Branch": "feat/g3"}, [bl.Milestone("10", "waiting", "glue")])
+
+
+def test_reopen_brings_back_the_leftovers_only_of_a_session_that_never_committed(setup):
+    """Finding 2, case B (M30): the branch also holds milestone 9; picking main..branch would pick it twice."""
+    repo, _, _ = setup
+    group = group_branch_with_milestone_9(repo)
+    (repo / "x.txt").write_text("x\n", encoding="utf-8")
+    bl.keep_leftovers(repo, "feat/g3", "waiting/group-3-m10", group.milestones[0])
+    left = git(repo, "rev-parse", "--short", "waiting/group-3-m10")
+    note = bl.bring_in_note(repo, "main", bl.Milestone("10", "open", "glue", "bring in waiting/group-3-m10"))
+    assert note == f"bring in waiting/group-3-m10: git cherry-pick {left}"
+
+
+def test_reopen_brings_back_the_commits_and_the_leftovers_of_a_waiting_milestone(setup):
+    """Finding 2, case A: the revert alone brought back the commits but not the leftovers."""
+    repo, _, _ = setup
+    group = group_branch_with_milestone_9(repo)
+    before = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "f10.txt", "ten\n", "build 10")
+    (repo / "x.txt").write_text("x\n", encoding="utf-8")
+    step = bl.Step("build", group, group.milestones[0])
+    name = bl.waiting_name(repo, step)
+    bl.keep_leftovers(repo, "feat/g3", name, group.milestones[0])
+    left = git(repo, "rev-parse", "--short", name)
+    bl.put_aside(repo, step, before, name)
+    aside = git(repo, "rev-parse", "--short", "HEAD")
+    note = bl.bring_in_note(repo, "main", bl.Milestone("10", "open", "glue", f"bring in {name}"))
+    assert note == f"bring in {name}: git revert {aside}, then git cherry-pick {left}"
+
+
+# --- 17. Retro fixes, review round 2 -------------------------------------------------------------
+
+def test_a_leftovers_commit_already_brought_back_once_is_not_picked_again(setup):
+    """Round 2 finding: the first reopen's copy of the leftovers commit sits on the group branch, is taken
+    out by the second put-aside, and comes back with its revert: picking it too was an empty cherry-pick."""
+    repo, _, _ = setup
+    group = group_branch_with_milestone_9(repo)
+    (repo / "x.txt").write_text("x\n", encoding="utf-8")
+    bl.keep_leftovers(repo, "feat/g3", "waiting/group-3-m10", group.milestones[0])    # first wait
+    before = git(repo, "rev-parse", "HEAD")
+    git(repo, "cherry-pick", git(repo, "rev-parse", "waiting/group-3-m10"))            # first reopen
+    commit_file(repo, "f10.txt", "ten\n", "build 10")
+    step = bl.Step("build", group, group.milestones[0])
+    name = bl.waiting_name(repo, step)                                                 # waits again
+    bl.put_aside(repo, step, before, name)
+    aside = git(repo, "rev-parse", "--short", "HEAD")
+    note = bl.bring_in_note(repo, "main", bl.Milestone("10", "open", "glue", f"bring in {name}"), "feat/g3")
+    assert note == f"bring in {name}: git revert {aside}"
