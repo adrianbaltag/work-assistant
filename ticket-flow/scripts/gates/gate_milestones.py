@@ -180,8 +180,9 @@ def apply_change(text, change):
     return text.replace(old, new) if change.get("replace_all") else text.replace(old, new, 1)
 
 
-def text_after(root, event):
-    """The text requirements.md would hold after this Write, Edit or MultiEdit. None if a change can't be applied.
+def text_after(root, event, name=REQUIREMENTS):
+    """The text a file (requirements.md unless named) would hold after this Write, Edit or MultiEdit. None if a
+    change can't be applied.
 
     A MultiEdit holds a list of Edit changes, applied in turn, each to the text the one before left.
     """
@@ -191,7 +192,7 @@ def text_after(root, event):
     changes = tool_input.get("edits") if event.get("tool_name") == "MultiEdit" else [tool_input]
     if not isinstance(changes, list) or not changes:
         return None
-    text = read_text(root, REQUIREMENTS) or ""
+    text = read_text(root, name) or ""
     for change in changes:
         text = apply_change(text, change) if isinstance(change, dict) else None
         if text is None:
