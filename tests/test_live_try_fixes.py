@@ -18,7 +18,7 @@ import project_note as pn
 import work_repos_hooks as hooks
 from test_project_note import history_of, projects, work_project
 from test_review_fixes import claude_lines, log_text, write_log
-from test_ticket_flow import between, section, side_file, skill_text, table_row, whole_skill
+from test_ticket_flow import between, section, skill_text, table_row, whole_skill
 from test_two_way_hooks import BLOCKER, NOTE, TODAY, ask, rule_block, send, write_in_log
 from test_work_repos_hooks import NOW, begin, ticket
 
@@ -233,8 +233,6 @@ def test_clear_ticket_no_longer_says_every_guess_is_a_question():
 def test_an_assumption_has_a_place_in_the_file_and_a_label_once_left_alone():
     clear = skill_text("clear-ticket")
     step_5 = between(clear, "## Step 5", "## Step 6")           # not section(): the layout has `## ` lines of its own
-    assert "`at-requirements.md`" in step_5                      # since M16 the layout sits there, handed by a hook
-    step_5 += side_file("clear-ticket", "at-requirements.md")
     assert "## Assumed unless someone says no" in step_5
     assert "<N> counts the real questions only" in step_5                    # the card's waiting line
     assert "`[Known] <fact> (assumed, <name> did not object, <date>)`" in between(clear, "## Step 6", "## Step 7")

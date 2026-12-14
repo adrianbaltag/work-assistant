@@ -1,7 +1,9 @@
 # Closing the ticket
 
-When the ticket is done: `at-ticket-done.md`, next to this file (the hook hands it when the engineer
-says the ticket is done).
+The ticket is done when the creator says the result solves their problem (every milestone is
+ticked, Part 1 and Part 2 below), or when the engineer tells you the ticket is done. The
+engineer can close it at any stage: before the creator's yes, before a plan, or with
+milestones still open (a dropped ticket). Then go straight to "Close the ticket" below.
 
 **Part 1: show the creator.** Write a message in `drafts/` for the engineer to paste. Short and plain:
 

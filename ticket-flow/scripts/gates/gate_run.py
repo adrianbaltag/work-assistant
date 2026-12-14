@@ -10,7 +10,6 @@ from pathlib import Path
 
 import gate_core
 import gate_edit
-import gate_hand
 import gate_milestones
 import gate_proof
 
@@ -33,8 +32,6 @@ FIXES = {
     "unfinished-session": "Write one line under '## Now working on' in handoffs/HANDOFF.md about where this stands.",
     "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
                     "test, and the user's tested ok for screen work.",
-    **{gate_hand.rule_of(moment): gate_hand.FIX for moment, (how, _) in gate_hand.MOMENTS.items()
-       if how == gate_hand.REFUSE},
 }
 
 
@@ -55,15 +52,8 @@ def write_brief(root, config, minutes):
     mode = "blocking" if config["mode"] == "block" else "watch-only"
     brief = (f"Project checks are in {mode} mode. Branch: {gate_core.branch(root) or 'unknown'}. "
              f"Test command: {config['test_command'] or 'none set'}. {gate_milestones.brief(root, minutes)}")
-    gate_core.add_text(brief)
-
-
-def write_texts(event):
-    """Every text this event collected, as ONE JSON answer: the door reads one object from each half."""
-    texts = gate_core.take_texts()
-    if texts:
-        sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": event.get("hook_event_name"),
-                                                            "additionalContext": "\n\n".join(texts)}}))
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                                        "additionalContext": brief}}))
 
 
 def typed_skill(prompt):
@@ -140,7 +130,6 @@ def handle(root, event):
             gate_proof.on_reviewer_stop(root, event)
         elif is_tool_event and tool == HANDBACK:
             gate_proof.on_reviewer_handback(root, event)
-    gate_hand.on_event(root, config, event)
 
 
 def run(event):
@@ -150,7 +139,6 @@ def run(event):
     A failure refuses nothing, even if a check had refused before it: a bug must never block a session.
     """
     root, where = None, "gates"
-    gate_core.take_texts()
     try:
         where = str(event.get("hook_event_name"))
         skill = skill_of(event)
@@ -159,12 +147,9 @@ def run(event):
         root = project_of(event)
         if root and event.get("tool_name") != SHELL:  # a shell command meets the brain guard only (7b)
             handle(root, event)
-        refused = gate_core.stop_refusing() + brain_guards(event)
-        write_texts(event)
-        return refused
+        return gate_core.stop_refusing() + brain_guards(event)
     except Exception:
         gate_core.stop_refusing()
-        gate_core.take_texts()
         gate_core.record_failure(root, where)
         return []
 

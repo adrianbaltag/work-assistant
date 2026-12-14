@@ -161,8 +161,6 @@ def test_build_milestone_closes_the_ticket_at_any_stage_when_the_engineer_says_s
     assert step_0.index(done_row) < step_0.index("`## Closed`") < step_0.index("Status is not `CONFIRMED BY CREATOR`")
 
     closing = side_file("build-milestone", "CLOSING.md")
-    assert "`at-ticket-done.md`" in closing                      # since M16 its start sits there, handed by a hook
-    closing += side_file("build-milestone", "at-ticket-done.md")
     assert not closing.split("\n", 2)[2].strip().startswith("Every milestone is ticked")
     assert "at any stage" in closing
 
@@ -188,9 +186,7 @@ def test_plan_milestones_says_how_to_reopen():
     assert "reopen" in fields["description"]
     assert "the ticket is done" in front_matter(skill_text("build-milestone"))[0]["description"]
 
-    reopening = side_file("plan-milestones", "REOPENING.md")
-    assert "`at-reopen.md`" in reopening                         # since M16 steps 1 and 2 sit there, handed by a hook
-    reopening = " ".join((reopening + side_file("plan-milestones", "at-reopen.md")).split())
+    reopening = " ".join(side_file("plan-milestones", "REOPENING.md").split())
     assert "a fault or a small change" in reopening and "new wish" in reopening       # Claude asks first
     assert "## Reopened (<date>): <what broke>" in reopening                          # the very heading the hook reads
     assert "the engineer's own words" in reopening

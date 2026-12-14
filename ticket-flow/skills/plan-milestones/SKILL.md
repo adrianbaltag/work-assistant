@@ -183,8 +183,8 @@ Rules for the lines:
 
 ## Step 5: the steps, in PLAN.md
 
-The rules for `PLAN.md`: `at-plan.md`, next to this file (the hook hands it at the first
-`PLAN.md` edit). An example section:
+Write `PLAN.md` in the project folder. One section per milestone, about one line for each test
+or function. Keep it short: say each thing once, the reason in a few words.
 
 ```markdown
 ### M2 — build the late orders report
@@ -202,6 +202,16 @@ Files: `script/late_orders.py`, `script/tests/test_late_orders.py`
 8. Test `test_writes_report`, then `write_report(rows, path)`: 2 late orders give a file with 2 rows.
 9. Test `test_missing_export_writes_nothing`: no export file, so no report file and one line in the log.
 ```
+
+A step names one of these: a test and what it checks, with exact values from
+`requirements.md`; a function with its name, inputs, output and file; or a command and the
+output that means it passed.
+
+A step that decides nothing ("handle edge cases", "add tests", "TBD") is a gap. Fix it, or
+turn it into a question.
+
+Do not write the code here. If `PLAN.md` is longer than the code it describes, you wrote the
+code: cut it back to names and tests.
 
 ## Step 6: check your own plan
 
@@ -264,7 +274,7 @@ this file.
 ## Reopening the ticket
 
 The engineer says something in a closed ticket broke, or needs a small change ("reopen: <what
-broke>"): read `at-reopen.md` (steps 1 and 2), then `REOPENING.md`, both next to this file. Its steps keep their numbers: step 5 is the fix
+broke>"): read `REOPENING.md`, next to this file. Its steps keep their numbers: step 5 is the fix
 milestone.
 
 ## Common mistakes

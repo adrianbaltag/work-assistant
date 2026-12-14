@@ -76,7 +76,7 @@ line to the engineer is enough: "I set up the folder."
 ## Step 1: read before you ask
 
 1. The ticket. If the user pasted it and `requirements.md` has no pasted part yet, add it as
-   the last part of `requirements.md`, in the layout of `at-requirements.md` (everything else you write in
+   the last part of `requirements.md`, in the layout below (everything else you write in
    `requirements.md` goes above it). Keep the `##` heading exactly as it is, wherever the ticket
    came from: the dashboard card takes its Goal from the text under it. Leave `Created by:`
    empty if the ticket does not name its creator.
@@ -199,8 +199,37 @@ Nothing is left out because it seemed small.
 
 ## Step 5: write it down, then wait
 
-Write `requirements.md` in the project folder. Its layout: `at-requirements.md`, next to this file (the
-hook hands it at the first `requirements.md` edit).
+Write `requirements.md` in the project folder with this layout. Keep the Status line exactly
+in this form: other tools read it.
+
+```markdown
+# <TICKET-KEY> — requirements
+
+**Status:** WAITING FOR CREATOR (since YYYY-MM-DD)
+
+## What the ticket says
+<the ticket in one or two plain sentences>
+
+## What exists today
+<what is already there, or "Nothing yet">
+
+## What we know
+- [Known] <fact> (<source>, <date>)
+- [Guess] <fact>
+- [Unknown] <what nobody knows>
+
+## Questions for the creator (<name>)
+1. <question>
+
+## Questions for a senior colleague
+1. <question>
+
+## Assumed unless someone says no
+- <what we assume> (for <name>)
+
+## Answers so far
+<empty until a reply is pasted>
+```
 
 In `handoffs/HANDOFF.md`, set `## Now working on` to one line that starts like this, so the
 dashboard card shows the ticket as waiting, and for what:
@@ -342,8 +371,8 @@ A starter file is missing (Step 0): read `STARTER-FILES.md`, next to this file. 
 
 ## Folder layout
 
-Which folder a file goes in, and what stays in the top folder: read `at-new-folder.md`,
-next to this file.
+Which folder a file goes in, and what stays in the top folder: read "Folder layout" in
+`STARTER-FILES.md`, next to this file.
 
 ## Common mistakes
 
