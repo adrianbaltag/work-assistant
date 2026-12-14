@@ -167,7 +167,8 @@ def session_command(role, test_command, loop_dir, resume=None, session_id=None):
     if role == "checker":
         denied.append(path_rule("Read", loop_dir / "decisions" / "**" / "foreman.md"))
     if role == "foreman":
-        allowed = [f"Bash({test_command}*)", "Bash(ruff check *)", "Bash(git add *)", "Bash(git commit *)"]
+        allowed = [f"Bash({test_command}*)", "Bash(ruff check *)", "Bash(git add *)", "Bash(git commit *)",
+                   "Bash(git cherry-pick *)", "Bash(git revert *)"]   # bring a kept milestone back (local only)
     elif role == "pacifier":
         allowed = [f"Bash({test_command}*)"]   # it may run what exists (answer 17), nothing else on the list
     else:
@@ -191,8 +192,9 @@ class Result:
     session_id: str = ""
     is_error: bool = True
     text: str = ""
-    denials: list = field(default_factory=list)   # "Tool: what it tried", one per refused call
+    denials: list = field(default_factory=list)   # "Tool: what it tried", one per call that got a "no"
     cost: float = 0.0
+    denied: list = field(default_factory=list)    # the same calls, raw: (tool name, tool input)
 
 
 def read_result(stdout):
@@ -203,13 +205,119 @@ def read_result(stdout):
         return Result(text=(stdout or "").strip()[:500])
     if not isinstance(data, dict):
         return Result(text=str(data)[:500])
-    denials = []
+    denials, denied = [], []
     for item in data.get("permission_denials") or []:
         tool_input = item.get("tool_input") or {}
         what = tool_input.get("command") or tool_input.get("file_path") or json.dumps(tool_input)
         denials.append(f"{item.get('tool_name', '?')}: {what}")
+        denied.append((item.get("tool_name", "?"), tool_input))
     return Result(data.get("session_id", ""), bool(data.get("is_error")), str(data.get("result", "")),
-                  denials, float(data.get("total_cost_usd") or 0))
+                  denials, float(data.get("total_cost_usd") or 0), denied)
+
+
+# --- 3b. Which "no" was a real one ----------------------------------------------------------------
+# `permission_denials` lists every call that came back with a "no". In auto mode a call can come back
+# once with "did not run yet ... a routine re-check": the session sends it again and it works. Only the
+# session's own record shows that. Its layout is not in the Claude Code docs (read from real records,
+# 2026-12-14), so anything this code cannot read counts as refused: the safe side.
+
+def session_record(session_id, records_dir):
+    """The record file Claude Code keeps for one session: <records_dir>/<a project folder>/<id>.jsonl, or None."""
+    if not session_id:
+        return None
+    found = sorted(Path(records_dir).glob(f"*/{session_id}.jsonl"))
+    return found[0] if found else None
+
+
+def result_text(part):
+    """A tool result's words, whether the record holds them as one text or as a list of text parts."""
+    content = part.get("content")
+    if isinstance(content, list):
+        content = "\n".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
+    return content if isinstance(content, str) else ""
+
+
+def record_calls(record):
+    """Every tool call in a session record, in order: (tool, input, worked, who said no, the result's words).
+
+    "Who said no" is the row's own mark (`hook` = one of our guards). A row with two results has one mark
+    for both, so there it is left empty: nobody can say which result it belongs to.
+    """
+    uses, calls = {}, []
+    with open(record, encoding="utf-8") as lines:
+        for line in lines:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue   # a half-written last line: the rows before it still count
+            if not isinstance(row, dict):
+                continue
+            message = row.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
+            parts = [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
+            decision = row.get("permissionDecision")
+            one_result = sum(part.get("type") == "tool_result" for part in parts) == 1
+            source = decision.get("source") if one_result and isinstance(decision, dict) else None
+            for part in parts:
+                if part.get("type") == "tool_use" and isinstance(part.get("id"), str):
+                    uses[part["id"]] = (part.get("name"), part.get("input"))
+                elif part.get("type") == "tool_result" and isinstance(part.get("tool_use_id"), str) \
+                        and part["tool_use_id"] in uses:
+                    tool, tool_input = uses[part["tool_use_id"]]
+                    calls.append((tool, tool_input, not part.get("is_error"), source, result_text(part)))
+    return calls
+
+
+def guard_reason(words):
+    """The guard's own reason, one line: the first "- name: why" line of its message, else its first line."""
+    lines = [line.strip() for line in words.splitlines() if line.strip()]
+    named = [line[2:] for line in lines if line.startswith("- ")]
+    return ((named or lines or ["a guard"])[0])[:120]
+
+
+def sort_denials(result, records_dir):
+    """Split a session's "no" calls into three lists of texts: refused, re-checks that worked on the repeat,
+    and a "no" from one of our own guards (a hook: it tells the session what to do instead)."""
+    if not result.denied:
+        return [], [], []
+    record = session_record(result.session_id, records_dir)
+    try:
+        calls = record_calls(record) if record else []
+    except (OSError, UnicodeDecodeError) as error:
+        log.warning("Cannot read the session record %s (%s): every refused call counts as refused", record, error)
+        calls = []
+    if not record:
+        log.warning("No session record for %s in %s: every refused call counts as refused",
+                    result.session_id or "(no id)", records_dir)
+    refused, rechecks, guards = [], [], []
+    for text, (tool, tool_input) in zip(result.denials, result.denied):
+        same = [call for call in calls if call[:2] == (tool, tool_input)]
+        noes = [call for call in same if not call[2]]
+        if noes and same[-1][2]:   # it got its "no" and, the last time it was sent, ran: a re-check
+            rechecks.append(text)
+        elif noes and all(call[3] == "hook" for call in noes):
+            guards.append(f"{guard_reason(noes[-1][4])} ({text[:80]})")
+        else:
+            refused.append(text)
+    return refused, rechecks, guards
+
+
+def guard_path(loop_dir, group):
+    """Each "no" a guard gave in a group's sessions, one line each: guard-no-group-3.md."""
+    return Path(loop_dir) / f"guard-no-{group_slug(group)}.md"
+
+
+def note_guards(loop_dir, group, part, guards):
+    """Add the guards' "no" lines of one session ("<milestone or step> | <the line>"). The report shows them.
+
+    A note that cannot be written is logged and the run goes on: the session's work is not lost for it.
+    """
+    path = guard_path(loop_dir, group)
+    try:
+        old = path.read_text(encoding="utf-8") if path.exists() else ""
+        path.write_text(old + "".join(f"{part} | {one_line(guard)}\n" for guard in guards), encoding="utf-8")
+    except OSError as error:
+        log.error("Could not write %s (%s). The guard lines were: %s", path, error, "; ".join(guards))
 
 
 # --- 4. The retry ------------------------------------------------------------------------------
@@ -365,6 +473,8 @@ def make_prompt(texts_dir, step, loop_dir, state_path, folder):
     else:
         lines += [f"Group plan: {step.group.fields.get('Plan', '')}",
                   f"Build milestone {step.milestone.id} {step.milestone.title}, then commit it."]
+        if step.milestone.note:
+            lines.append(f"Note: {step.milestone.note}")
     return "\n".join(lines) + "\n"
 
 
@@ -597,7 +707,7 @@ def needed(fields, key, where):
 class Run:
     """What every step needs: the repo, the test command, the texts, and one way to open a session."""
 
-    def __init__(self, state, state_path, loop_dir, claude, sleep, now, lock):
+    def __init__(self, state, state_path, loop_dir, claude, sleep, now, lock, records_dir):
         header = state.header
         self.state, self.state_path, self.loop_dir = state, Path(state_path), Path(loop_dir)
         self.claude, self.sleep, self.now, self.lock = claude, sleep, now, lock
@@ -608,17 +718,26 @@ class Run:
         if not self.repo.is_dir():
             raise LoopStop("failed", f"The repo folder {self.repo} does not exist. "
                                      "Fix `Repo:` in the state file, then start the loop again.")
+        self.records_dir = records_dir
         self.denials = []
+        self.group, self.part = None, ""   # the foreman's step: where a guard's "no" is noted
 
     def session(self, role, prompt, resume, session_id=None):
         """One session of any role, then the GOAL check. The foreman's refused calls are kept for the milestone."""
         cmd = session_command(role, self.test_command, self.loop_dir, resume, session_id)
         result = run_session(cmd, self.repo, prompt, self.claude, self.sleep, self.now)
         log.info("%s session %s ended, cost $%.2f", role, result.session_id, result.cost)
-        if result.denials:
-            log.warning("%s session was refused: %s", role, "; ".join(result.denials))
+        refused, rechecks, guards = sort_denials(result, self.records_dir)
+        if rechecks:
+            log.info("%s session: re-check, worked on the repeat: %s", role, "; ".join(rechecks))
+        if guards:
+            log.info('%s session: guard "no": %s', role, "; ".join(guards))
+        if refused:
+            log.warning("%s session was refused: %s", role, "; ".join(refused))
         if role == "foreman":
-            self.denials.extend(result.denials)
+            self.denials.extend(refused)
+            if guards and self.group:
+                note_guards(self.loop_dir, self.group, self.part, guards)
         self.lock.check(role)
         return result
 
@@ -632,6 +751,7 @@ def run_foreman(step, run):
     switch_to(run.repo, needed(fields, "Branch", step.group.name), run.main_branch)
     refused_before = fields.get("Refused", "").strip()
     run.denials = [refused_before] if refused_before else []
+    run.group, run.part = step.group, step.milestone.id if step.milestone else step_part(step)
     waiting = fields.get("Session", "").strip()   # a session that waits for rulings or your answer
     session_id = waiting or str(uuid.uuid4())
     folder = question_folder(run.loop_dir, step, session_id)
@@ -659,8 +779,41 @@ def run_foreman(step, run):
     return result, before
 
 
+BRING_IN = re.compile(r"^bring in (waiting/\S+)$")
+
+
+def bring_in_note(repo, main_branch, milestone):
+    """A reopened milestone's note "bring in <branch>" gets the one git command that brings its work back.
+
+    Its work is in git's history, taken out by the loop's "Put milestone N aside" commit: undo that commit.
+    The kept branch can't be picked from the main branch: it also holds the group's earlier milestones.
+    No such commit (work kept by hand): pick the branch's commits the main branch does not have.
+    """
+    found = BRING_IN.match(milestone.note)
+    if not found:
+        return milestone.note
+    branch = found.group(1)
+    if not git(repo, "branch", "--list", branch):
+        raise LoopStop("stuck", f"Milestone {milestone.id} should bring in {branch}, but that branch is gone. "
+                                "Take the note off its line in the state file (it is then built from the plan), "
+                                "then start the loop again.")
+    subject = f"Put milestone {milestone.id} aside (waiting), kept on {branch}"
+    aside = [line.split(" ", 1)[0] for line in git(repo, "log", "--all", "--format=%h %s").splitlines()
+             if line.split(" ", 1)[-1] == subject]
+    if aside:
+        return f"bring in {branch}: git revert {aside[0]}"
+    picks = git(repo, "rev-list", "--reverse", "--abbrev-commit", f"{main_branch}..{branch}").split()
+    if not picks:
+        raise LoopStop("stuck", f"Milestone {milestone.id} should bring in {branch}, but that branch has no "
+                                f"work the main branch lacks, and no \"Put milestone {milestone.id} aside\" commit "
+                                "was found. Take the note off its line in the state file, then start the loop again.")
+    return f"bring in {branch}: git cherry-pick {' '.join(picks)}"
+
+
 def do_step(step, run):
     """One plan or build step: the session, its questions, and what it left behind."""
+    if step.milestone:
+        step.milestone.note = bring_in_note(run.repo, run.main_branch, step.milestone)
     result, before = run_foreman(step, run)
     if step.kind == "plan":
         plan = plan_path(run.loop_dir, step.group)
@@ -697,6 +850,50 @@ def put_aside(repo, step, before):
     git(repo, "commit", "-q", "-m", f"Put milestone {step.milestone.id} aside (waiting), kept on {name}")
     log.info("Milestone %s put aside on %s", step.milestone.id, name)
     return name
+
+
+KEPT_ON = re.compile(r"kept on (waiting/\S+?)\)?$")
+REOPENED_GROUP_FIELDS = ("Review", "Merge", "Fix rounds", "Fix base")
+
+
+def reopen(state):
+    """Every waiting milestone becomes open again; its group's review and merge are open again too.
+
+    A milestone whose work was kept on a `waiting/` branch gets the note "bring in <branch>": the build
+    session brings that work in instead of building it again. Returns one line per milestone reopened.
+    """
+    reopened = []
+    for group in state.groups:
+        waiting = [m for m in group.milestones if m.status == "waiting"]
+        for m in waiting:
+            kept = KEPT_ON.search(m.note)
+            m.status, m.note = "open", f"bring in {kept.group(1)}" if kept else ""
+            reopened.append(f"{group.name}: {m.id} {m.title}" + (f" ({m.note})" if m.note else ""))
+        if waiting:
+            for key in REOPENED_GROUP_FIELDS:
+                group.fields.pop(key, None)
+    return reopened
+
+
+def reopen_command(loop_dir):
+    """--reopen: send every waiting milestone again (after his yes). Says what it did in the log."""
+    state_path = Path(loop_dir) / "state.md"
+    if not state_path.exists():
+        log.error("There is no state file at %s. Write the state file first, then run --reopen again.", state_path)
+        return
+    state = read_state(state_path)
+    reopened = reopen(state)
+    if not reopened:
+        log.info("Nothing is waiting in %s: nothing changed.", state_path)
+        return
+    try:
+        write_state(state, state_path)
+    except OSError as error:
+        log.error("Could not save the state file %s (%s). Close any program that has it open, "
+                  "then run --reopen again. Nothing was changed.", state_path, error)
+        return
+    for line in reopened:
+        log.info("Reopened: %s", line)
 
 
 AFTER = re.compile(r"\(after ([^)]*)\)\s*$")
@@ -914,7 +1111,14 @@ def write_report(run, group, merged):
     """report-group-3.md: each milestone, every ruling with your answer, the look-later list (answer 24)."""
     slug = group_slug(group)
     lines = [f"# Run report: {group.name}", "", f"Merged: {merged}", "", "## Milestones"]
-    lines += [f"{m.id} | {m.status} | {m.title}" + (f" | {m.note}" if m.note else "") for m in group.milestones]
+    noted = guard_path(run.loop_dir, group)
+    guards = [line.split(" | ", 1) for line in noted.read_text(encoding="utf-8").splitlines()
+              if " | " in line] if noted.exists() else []
+    for m in group.milestones:
+        lines.append(f"{m.id} | {m.status} | {m.title}" + (f" | {m.note}" if m.note else ""))
+        lines += [f'  guard "no": {guard}' for part, guard in guards if part == m.id]
+    known_ids = {m.id for m in group.milestones}   # a "no" in a plan or fix session: listed after the milestones
+    lines += [f'  guard "no" ({part}): {guard}' for part, guard in guards if part not in known_ids]
     lines += ["", "## Rulings"]
     known = read_answers(run.loop_dir)
     decisions = run.loop_dir / "decisions"
@@ -929,9 +1133,13 @@ def write_report(run, group, merged):
     write_file(run.loop_dir / f"report-{slug}.md", "\n".join(lines) + "\n")
 
 
-def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic):
+RECORDS_DIR = Path.home() / ".claude" / "projects"   # where Claude Code keeps each session's record
+
+
+def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic, records_dir=None):
     """Open one session after another until something stops the loop. Returns the stop reason."""
     loop_dir = Path(loop_dir)
+    records_dir = Path(records_dir) if records_dir else RECORDS_DIR
     state_path = loop_dir / "state.md"
     try:
         loop_dir.mkdir(parents=True, exist_ok=True)
@@ -947,7 +1155,7 @@ def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic):
             log.info("Next step: %s %s", step.kind, step.group.name if step.group else "")
             if step.kind == "all done":
                 raise LoopStop("all done", "Every group in the state file is merged.")
-            run = Run(state, state_path, loop_dir, claude, sleep, now, lock)
+            run = Run(state, state_path, loop_dir, claude, sleep, now, lock, records_dir)
             {"plan": do_step, "build": do_step, "review": do_review, "merge": do_merge}[step.kind](step, run)
             save(state, state_path)
     except LoopStop as stop:
@@ -966,6 +1174,8 @@ def parse_args(argv):
     parser.add_argument("--loop-dir", type=Path, default=default, help="the loop's own folder")
     parser.add_argument("--lock-goal", action="store_true",
                         help="save GOAL.md's fingerprint (after your yes on the page), then exit")
+    parser.add_argument("--reopen", action="store_true",
+                        help="make every waiting milestone open again (after your yes), then exit")
     return parser.parse_args(argv)
 
 
@@ -976,5 +1186,7 @@ if __name__ == "__main__":
     kit = JobKit("build_loop", email_on_error=False, log_dir=args.loop_dir / "logs")   # answer 28: no email
     if args.lock_goal:
         kit.run(lambda: lock_goal(args.loop_dir))
+    elif args.reopen:
+        kit.run(lambda: reopen_command(args.loop_dir))
     else:
         kit.run(lambda: main(args.loop_dir))
