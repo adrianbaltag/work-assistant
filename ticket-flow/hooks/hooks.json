@@ -9,12 +9,12 @@
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "PreToolUse": [
-      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|SubagentHandback|Bash",
+      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|SubagentHandback|Bash|Agent|Task",
         "hooks": [ { "type": "command", "timeout": 330,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "PostToolUse": [
-      { "matcher": "Write|Edit|MultiEdit|Skill|SubagentHandback",
+      { "matcher": "Write|Edit|MultiEdit|Skill|SubagentHandback|Agent|Task",
         "hooks": [ { "type": "command", "timeout": 330,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],

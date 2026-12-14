@@ -85,12 +85,13 @@ def test_every_word_the_door_passes_is_one_the_hook_file_knows(tmp_path, capsys)
 
 
 def test_the_gate_runs_before_every_tool_that_writes_a_file():
-    """Bash since 7b: the brain guard refuses a shell command that names the brain folder."""
+    """Bash since 7b: the brain guard refuses a shell command that names the brain folder. Agent|Task since M16
+    (both names: the tool's name differs by version): a reviewer's text rides on the event after it."""
     (group,) = hook_entries()["PreToolUse"]
     assert set(group["matcher"].split("|")) == {"Write", "Edit", "MultiEdit", "NotebookEdit", "SubagentHandback",
-                                                "Bash"}
+                                                "Bash", "Agent", "Task"}
     (after,) = hook_entries()["PostToolUse"]
-    assert {"Write", "Edit", "MultiEdit", "Skill", "SubagentHandback"} <= set(after["matcher"].split("|"))
+    assert {"Write", "Edit", "MultiEdit", "Skill", "SubagentHandback", "Agent", "Task"} <= set(after["matcher"].split("|"))
 
 
 def test_the_reviewer_events_are_only_for_the_code_reviewer():

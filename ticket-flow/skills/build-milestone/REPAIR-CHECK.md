@@ -36,16 +36,9 @@ What comes back:
 - Something is: tell the engineer in one message, as in "Tell the engineer" (Step 5), and
   move each finding by their answer. After `VERDICT: PASS` none of it holds the tick, and what they pick is repaired
   like any "good to know" note. After `VERDICT: FIX` it is the next round, if the stop rule
-  below allows one. Both start at step 1 of "Repair what the engineer picked".
+  allows one. Both start at step 1 of "Repair what the engineer picked".
 
-One round is: the repairs, then one repair check. So a milestone gets three reviews at most:
-the full one and two repair checks, in one session or in several. After two rounds (the
-block says `Repair checks so far: 2` or more), start no repair check on your own,
-whatever is open. If a repair check would be next, or a "must fix" is still open, stop.
-Tell the engineer plainly where things stand and ask what to do:
-another round, split the milestone, or think the approach over. If findings wait for an
-answer too, ask both in ONE message: the findings, then this question. No tick while a
-"must fix" is open. "Another round" is one round: ask again after every extra round.
+The stop rule (two rounds at most): `at-reviewer-back.md`, next to this file.
 
 **Picked up from an earlier session.** Step 0 sends you here when `review-notes.md` has a
 block for this milestone. The full review is done: do not run it again. Trust nothing an

@@ -87,7 +87,8 @@ If a "check only" milestone turns out to need code, it is a code milestone. All 
 
 ## Step 2: test first, one behaviour at a time
 
-Follow the milestone's steps in `PLAN.md`.
+Follow the milestone's steps in `PLAN.md`. The rules for tests: `at-test-file.md`, next to this file
+(the hook hands it at the first test file edit).
 
 1. **Write one test** for one behaviour, with the name from `PLAN.md` and the exact values
    from `requirements.md`. Use the real code and small made-up sample data. Fake only the
@@ -213,10 +214,8 @@ The reviewer sorts by how risky the job is. So the same weak spot can be a "must
 job that changes a live system, and "good to know" in a job that only reads. Never move a
 finding to the other list yourself.
 
-**Write it down first.** As soon as a review comes back,
-before you tell or ask the engineer anything, put what it found in `review-notes.md`, beside
-`requirements.md` (make the file if it is not there). A later session goes on from it, so a
-break loses nothing. One block per milestone, also when the review found nothing:
+**Write it down first.** The rules: `at-reviewer-back.md`, next to this file (the hook hands
+it when a review comes back). The block in `review-notes.md` has this shape:
 
    ```markdown
    # Review notes
@@ -238,17 +237,6 @@ break loses nothing. One block per milestone, also when the review found nothing
    - GOOD TO KNOW: <the finding, word for word>
    - MUST FIX: <the finding, word for word>. Reason (<engineer>): <their reason>
    ```
-
-- A new finding goes under "No answer yet", word for word, with the reviewer's heading.
-- The engineer's answer moves it: to "Open" if they picked it, to "Left as it is" if not.
-  A "must fix" goes there with their reason: if they gave none, ask for it once.
-- "Left as it is" is settled: never ask again, also when a later review reports it again.
-- A finding leaves "Open" when a repair check says `FIXED`. A small "good to know" fix that
-  needs no new review (the table below) leaves it when the whole suite passes.
-- A list with nothing in it says `none`.
-
-No finding gets its own line in `handoffs/HANDOFF.md`. The log gets one line, at the tick
-(Step 6). Never drop a finding silently.
 
 `VERDICT: PASS` and no notes: go to Step 6.
 
@@ -303,8 +291,8 @@ and checks the whole milestone: see "Picked up from an earlier session" in `REPA
 | Nothing | Go to Step 6. |
 
 **A repair check, or a milestone picked up from an earlier session:** read `REPAIR-CHECK.md`,
-next to this file. It holds the repair check, what comes back, the stop rule (two rounds at
-most) and "Picked up from an earlier session".
+next to this file. It holds the repair check, what comes back, a pointer to the stop rule (two rounds
+at most) and "Picked up from an earlier session".
 
 If the session ends with the milestone still open, add under `## Last update` in
 `handoffs/HANDOFF.md`:
@@ -353,7 +341,7 @@ In this order:
 ## Closing the ticket
 
 The last milestone is ticked, the creator replied to the result, or the engineer says the
-ticket is done: read `CLOSING.md`, next to this file. It holds Part 1 (show the creator),
+ticket is done: read `at-ticket-done.md`, then `CLOSING.md`, both next to this file. It holds Part 1 (show the creator),
 Part 2 (the reply) and "Close the ticket".
 
 ## Stop and start over when
