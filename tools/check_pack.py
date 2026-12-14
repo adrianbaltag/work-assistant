@@ -118,6 +118,18 @@ def installed_path(listing):
     return None
 
 
+def prepare_home(clone, scratch, made_up):
+    """Set the clone up like a set-up laptop: a made-up settings.ini (its folders under made_up, never your
+    real ones) and the pointer file in the scratch Claude folder, as check_setup.py writes it."""
+    projects, work_repos = Path(made_up) / "projects", Path(made_up) / "work_repos"
+    projects.mkdir(parents=True)
+    work_repos.mkdir()
+    (Path(clone) / "settings.ini").write_text(
+        f"projects_folder={projects}\nwork_repos_folder={work_repos}\n"
+        f"brain_folder={Path(made_up) / '_2nd_brain'}\n", encoding="utf-8")
+    (Path(scratch) / "ticket-flow-home.txt").write_text(str(clone), encoding="utf-8")
+
+
 def check(source, branch, claude):
     """Clone, install into a scratch Claude folder, check. Returns a list of problems (empty = OK)."""
     with tempfile.TemporaryDirectory(prefix="check-pack-", ignore_cleanup_errors=True) as temp:
@@ -137,7 +149,7 @@ def check(source, branch, claude):
             return [f"{PLUGIN_ID} is not in `claude plugin list --json`"]
         print(f"- installed at {path}")
         problems = [f"missing in the installed copy: {entry}" for entry in missing(path)]
-        (scratch / "ticket-flow-home.txt").write_text(str(clone), encoding="utf-8")   # as check_setup.py writes it
+        prepare_home(clone, scratch, Path(temp) / "made-up")
         event = {"hook_event_name": "SessionStart", "session_id": "check-pack", "cwd": str(empty),
                  "source": "startup"}
         door = Path(path) / "scripts" / "door.py"

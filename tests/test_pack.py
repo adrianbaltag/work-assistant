@@ -186,3 +186,17 @@ def test_missing_on_an_empty_folder_names_every_entry(tmp_path):
 def test_missing_on_this_repo_plugin_folder_is_empty():
     assert check_pack.missing(PLUGIN) == []
 
+
+
+def test_prepare_home_sets_up_the_clone_like_a_set_up_laptop(tmp_path):
+    """The clone has no settings.ini (gitignored): the check writes a made-up one and the pointer file."""
+    clone, claude = tmp_path / "clone", tmp_path / "claude"
+    clone.mkdir()
+    claude.mkdir()
+    check_pack.prepare_home(clone, claude, tmp_path / "made-up")
+    settings = dict(line.split("=", 1) for line in
+                    (clone / "settings.ini").read_text(encoding="utf-8").splitlines() if "=" in line)
+    assert Path(settings["projects_folder"]).is_dir() and Path(settings["work_repos_folder"]).is_dir()
+    assert Path(settings["projects_folder"]).parent == tmp_path / "made-up"
+    assert Path(settings["brain_folder"]).parent == tmp_path / "made-up"          # never the real brain
+    assert (claude / "ticket-flow-home.txt").read_text(encoding="utf-8") == str(clone)
