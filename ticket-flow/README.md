@@ -282,6 +282,13 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    after the question, counted once). Like every newer guard, it refuses only in a repo with
    `"new_guards": "on"`. In every folder: after a Write of the handoff, a hook stamps the real time and
    adds the handoff files to the folder's `.gitignore` (it never makes one); no skill adds the handoff to git.
+   From 0.2.29 start and close in a repo: session start shows the handoff's `This session:` line and its open
+   boxes (in any repo that has one), and the whole start text is at most 10,000 characters (the start-up note
+   slot first; a part that does not fit becomes "read <file> yourself"). With `"new_guards": "on"`: no handoff =
+   Claude offers 3-5 boxes; the last tick hands Claude the close (new facts for your yes, `HANDOFF-new.md`, the swap
+   after your yes, or "Is <name> finished?"); typing `done` closes early (Now working on + a dated Last update
+   line; the handoff stays while a box is open); Stop sends Claude back once while the close is unfinished; a
+   finished close writes `~/.claude/state/saved/<session id>`, which clears the status line's NOT SAVED.
    Since 0.2.15 the checks also see `MultiEdit`, and the reviewer by either name (`code-reviewer`
    or `ticket-flow:code-reviewer`). Their texts say "the user", never a name.
 

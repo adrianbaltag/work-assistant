@@ -17,9 +17,10 @@ the old one to COMPLETED_HANDOFFS/. The guard (ticket-flow/scripts/gates/gate_ha
 problems(); after a Write the ticket hook calls after_write() (real time stamp, .gitignore lines).
 Pure Python, no Flask.
 """
+import json
 import logging
 import re
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 
 import second_brain
 
@@ -203,3 +204,228 @@ def after_write(file, now):
         log.warning("Handoff .gitignore lines not added in %s: %s", file.parent.parent, err)
         return (said + IGNORES_FAILED.format(lines=", ".join(IGNORES))).strip()
     return (said + (IGNORES_ADDED.format(lines=", ".join(added)) if added else "")).strip()
+
+
+# ---------- start and close in a repo (setup rethink M11) ----------
+#
+# Session start hands what the handoff is about and its open boxes (start_part); the whole start text is put together
+# by assemble(), at most LIMIT characters. The last tick or `done` starts the close (begin_close + close_text); the
+# Stop hook asks stop_check(): it refuses once while the close is not finished, and a finished close writes the saved
+# mark (<claude folder>/state/saved/<session id>) the status line reads. The hooks call these only where the flow is on
+# (work_repos_hooks.flow_on), except start_part's summary of an existing handoff, which is only words.
+# What a close remembers lives in <claude folder>/state/handoff-close/<session id>.json, never in the repo.
+
+LIMIT = 10_000             # Claude Code cuts a hook's text at 10,000 characters per event
+CUT_LINE = "Cut to fit the {limit:,}-character limit: read {source} yourself."
+CUT_NO_FILE = "Cut to fit the {limit:,}-character limit: {count:,} more characters left out."
+DONE_WORD = re.compile(r"^done[.!]?$", re.I)
+CLOSE_FOLDER = ("state", "handoff-close")
+SAVED_FOLDER = ("state", "saved")
+CLOSE_DAYS = 2             # older close files are removed when a new one is written
+LAST_TICK, EARLY = "last-tick", "done"
+
+SHOW_START = "Open handoff, {file}. Show the user these lines first, as they are:\n{about}\n{boxes}"
+NO_OPEN_BOX = "(every box is ticked: type done to close it)"
+NO_HANDOFF = (f"This repo has no {FOLDER}/{NAME}. Ask the user what this session is for and offer 3-5 tick boxes for "
+              f"it. After his ok, write {FOLDER}/{NAME} in the handoff skill's shape (the hook stamps the time).")
+FACTS = ("New facts: show the user, in 2-3 lines, the lasting facts this session found (a server, a path, who owns "
+         "what). After his yes, save each one with brain_save.py (the ticket-flow:second-brain skill says how). "
+         "No new fact: say so in one line.")
+ENDED = "Then tell the user: Session ended, start a new one."
+LAST_TICK_CLOSE = (
+    "Every box in {file} is ticked: close this session now, in this order.\n"
+    "1. " + FACTS + "\n"
+    "2. Something left to do: write {folder}/{new} in the handoff skill's shape (what is left + new tick boxes). "
+    "Run {swap} ask swap, show the user 'This session' and the boxes of {new}, and ask for his yes. After his yes, "
+    "run {swap} swap.\n"
+    "   Nothing left: run {swap} ask finish and ask him, word for word: Is {name} finished? After his yes, run "
+    "{swap} finish.\n"
+    "3. " + ENDED)
+DONE_CLOSE = (
+    "The user typed done: close this session early, in this order.\n"
+    "1. In {file}: write where this stands under '## Now working on', and add one line under '## Last update': "
+    "`{today} — <what happened>`. Leave the boxes as they are: the handoff stays while a box is open.\n"
+    "2. " + FACTS + "\n"
+    "3. " + ENDED)
+DONE_NO_HANDOFF = (
+    "The user typed done, and this repo has no {file} yet: close this session, in this order.\n"
+    "1. Write {file} in the handoff skill's shape: what is left as tick boxes, and one line under '## Last update': "
+    "`{today} — <what happened>`. Show the user 'This session' and the boxes first, write it after his ok.\n"
+    "2. " + FACTS + "\n"
+    "3. " + ENDED)
+NOT_FINISHED = {
+    LAST_TICK: "The close is not finished: the old handoff has not moved yet ({swap} swap, or finish, after his yes).",
+    EARLY: f"The close is not finished: {FOLDER}/{NAME} has no new line under '## Last update' yet.",
+}
+NOT_FINISHED_END = " Finish it now, or tell the user in one line what it waits for (his yes)."
+
+
+def find_repo(start):
+    """The folder at or above start that holds .git (a folder, or a file in a worktree), or None."""
+    here = Path(start)
+    return next((folder for folder in [here, *here.parents] if (folder / ".git").exists()), None)
+
+
+def start_part(repo, flow_on):
+    """Session start in a repo: what the handoff is about and its open boxes. No handoff: the offer (flow on only)."""
+    file = Path(repo) / FOLDER / NAME
+    shown = f"{FOLDER}/{NAME}"
+    try:
+        text = read_text(file)
+    except FileNotFoundError:
+        return NO_HANDOFF if flow_on else ""
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Handoff %s not handed at session start: %s", file, err)
+        return f"Couldn't read {shown} ({err}). Tell the user in one line: close it in other programs, save it as UTF-8."
+    about = next((line.rstrip() for line in lines_of(text) if SESSION.match(line)), f"This session: {name_of(text)}")
+    open_ = boxes(text)[0]
+    listed = "\n".join(f"- {box}" for box in open_) if open_ else NO_OPEN_BOX
+    return SHOW_START.format(file=shown, about=about, boxes=listed)
+
+
+def assemble(parts, limit=LIMIT):
+    """One start text from (text, source) parts, in this order, at most limit characters.
+
+    Too long: whole parts are cut from the end, each leaving one line, "read <source> yourself" (source None: how
+    many characters were left out). A first part that alone is too long is cut short, with its line.
+    """
+    parts = [(text, source) for text, source in parts if text]
+    kept = [text for text, _ in parts]
+    index = len(parts) - 1
+    while index > 0 and len("\n\n".join(kept)) > limit:
+        kept[index] = cut_line(parts[index][1], len(parts[index][0]), limit)
+        index -= 1
+    if kept and len("\n\n".join(kept)) > limit:          # the first part alone is too long
+        text, source = parts[0]
+        line = cut_line(source, len(text), limit)
+        rest = "\n\n".join(kept[1:])
+        room = limit - len(line) - 2 - (len(rest) + 2 if rest else 0)
+        kept[0] = text[:max(room, 0)].rstrip() + "\n\n" + line
+    return "\n\n".join(kept)[:limit]
+
+
+def cut_line(source, count, limit):
+    return CUT_LINE.format(limit=limit, source=source) if source else CUT_NO_FILE.format(limit=limit, count=count)
+
+
+def is_done(typed):
+    """Is the whole message `done` (any capitals, one . or ! after it)?"""
+    return bool(DONE_WORD.match((typed or "").strip()))
+
+
+def safe_name(session_id):
+    """The session id as a file name, or None when it is missing or odd (it could reach outside the folder)."""
+    name = str(session_id or "")
+    return name if re.fullmatch(r"[\w-]+", name) else None
+
+
+def close_file(claude, session_id):
+    name = safe_name(session_id)
+    return Path(claude).joinpath(*CLOSE_FOLDER, f"{name}.json") if name else None
+
+
+def read_close(claude, session_id):
+    """This session's close, or None (none started, or a damaged file: logged)."""
+    file = close_file(claude, session_id)
+    if file is None or not file.is_file():
+        return None
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        log.warning("Handoff close file %s not read, the close is not checked: %s", file, err)
+        return None
+    return data if isinstance(data, dict) and data.get("kind") in NOT_FINISHED else None
+
+
+def write_close(file, data, now):
+    """Save the close, after removing close files older than CLOSE_DAYS. A problem is logged, never raised."""
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        limit = now.timestamp() - CLOSE_DAYS * 24 * 3600
+        for old in file.parent.glob("*.json"):
+            try:
+                if old != file and old.stat().st_mtime < limit:
+                    old.unlink()
+            except OSError as err:
+                log.warning("Old handoff close file %s not removed: %s", old, err)
+        file.write_text(json.dumps(data), encoding="utf-8")
+    except OSError as err:
+        log.warning("Handoff close file %s not written, Stop will not check this close: %s", file, err)
+
+
+def done_count(repo):
+    folder = Path(repo) / DONE_FOLDER
+    return len([f for f in folder.iterdir() if f.is_file()]) if folder.is_dir() else 0
+
+
+def update_lines(repo):
+    """The dated lines under ## Last update in the repo's handoff ([] when there is none, or it can't be read)."""
+    try:
+        text = read_text(Path(repo) / FOLDER / NAME)
+    except (OSError, UnicodeDecodeError):
+        return []
+    return [line.rstrip() for line in section(text, LAST_UPDATE) if DATED.match(line)]
+
+
+def begin_close(claude, session_id, repo, kind, now):
+    """Start this session's close. False when one already started (the close is handed once per session)."""
+    file = close_file(claude, session_id)
+    if file is None or read_close(claude, session_id) is not None:
+        return False
+    write_close(file, {"repo": str(repo), "kind": kind, "done_count": done_count(repo),
+                       "updates": update_lines(repo), "stop_refused": False}, now)
+    return True
+
+
+def close_text(kind, name, swap, today, has_handoff=True):
+    """What Claude does to close: the last tick's close (swap or finish), or the early close of `done`."""
+    file = f"{FOLDER}/{NAME}"
+    if kind == LAST_TICK:
+        return LAST_TICK_CLOSE.format(file=file, folder=FOLDER, new=NEW_NAME, swap=swap, name=name or "this project")
+    return (DONE_CLOSE if has_handoff else DONE_NO_HANDOFF).format(file=file, today=today)
+
+
+def close_finished(data):
+    """Last tick: the old handoff moved (one more file in COMPLETED_HANDOFFS/). done: a new dated Last update line."""
+    repo = Path(data.get("repo") or "")
+    if data["kind"] == LAST_TICK:
+        return done_count(repo) > int(data.get("done_count") or 0)
+    return bool(set(update_lines(repo)) - set(data.get("updates") or []))
+
+
+def stop_check(claude, session_id, stop_hook_active, now, swap="swap_handoff.py"):
+    """At Stop: a finished close writes the saved mark; an unfinished one is refused once. Returns the text, or ""."""
+    data = read_close(claude, session_id)
+    if data is None or data.get("saved"):
+        return ""
+    file = close_file(claude, session_id)
+    if close_finished(data):
+        if mark_saved(claude, session_id, now):
+            data["saved"] = True
+            write_close(file, data, now)
+        return ""
+    if stop_hook_active or data.get("stop_refused"):
+        return ""
+    data["stop_refused"] = True
+    write_close(file, data, now)
+    return NOT_FINISHED[data["kind"]].format(swap=swap) + NOT_FINISHED_END
+
+
+def saved_file(claude, session_id):
+    name = safe_name(session_id)
+    return Path(claude).joinpath(*SAVED_FOLDER, name) if name else None
+
+
+def mark_saved(claude, session_id, now):
+    """Write the saved mark: the status line stops showing NOT SAVED. Returns True when written (a problem is logged)."""
+    file = saved_file(claude, session_id)
+    if file is None:
+        log.warning("Saved mark not written: the session id %r can't be a file name", session_id)
+        return False
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(second_brain.stamp(now) + "\n", encoding="utf-8")
+    except OSError as err:
+        log.warning("Saved mark %s not written, the status line still says NOT SAVED: %s", file, err)
+        return False
+    return True

@@ -251,16 +251,18 @@ NOTEPAD_DAYS = 2        # notepads are deleted at a later session start (Session
 
 def stop(event, settings, now):
     """After every Claude reply. Returns (2, reminder) when Claude must keep going, else (0, "")."""
+    closing = handoff.stop_check(claude_folder(os.environ), event.get("session_id"), event.get("stop_hook_active"),
+                                 now, swap_command())     # a close started this session (setup rethink M11)
     projects, work_repos = settings_paths(settings)
     cwd = event.get("cwd") or os.getcwd()
     work = pn.work_project(work_repos, cwd)
     if work is None:
         if work_repos and pn.same_folder(Path(cwd).resolve(), Path(work_repos).resolve()):
             sync_all(projects, work_repos, now)       # whole work_repos open (old way): sync quietly, never ask
-        return 0, ""
+        return (2, closing) if closing else (0, "")
     if pn.card_file(work) is None:
-        return 0, ""                                 # still being set up: SessionStart already said what to do
-    said = [m for m in (card_check(projects, work, now), milestone_check(work, event, now),
+        return (2, closing) if closing else (0, "")  # still being set up: SessionStart already said what to do
+    said = [m for m in (closing, card_check(projects, work, now), milestone_check(work, event, now),
                         unwritten_check(work, event, now), summary_check(settings, work, event, now)) if m]
     if said and not event.get("stop_hook_active"):   # never block twice in a row (no loops)
         return 2, "\n\n".join(said)
@@ -396,18 +398,24 @@ def session_start(event, settings, now):
         forget_handed(event.get("session_id"), os.environ)
 
     cwd = event.get("cwd") or os.getcwd()
-    me = me_context(settings)                        # first everywhere, so a cut hook text never loses it (M9)
+    me = me_context(settings)                        # before the ticket's parts and the index (M9)
     brain = brain_context(settings, work_repos)      # every folder (0.2.16), not only inside work_repos
+    folder, _ = sb.brain_folder(settings)
+    me_file, index_file = (quoted(folder / sb.ME), quoted(folder / sb.INDEX)) if folder else (None, None)
     work = pn.work_project(work_repos, cwd)
-    if work is None:
-        return "\n\n".join(part for part in (me, brain) if part), for_user
-    start_notepad(work, event, now)
-    said = [me,
-            ignore_lines(work),                      # first of the ticket's parts, so its commit comes before other work
-            folder_context(work),                    # a dashboard message arrives even when PENDING
-            dashboard_messages(work, now, start=True, on_card=card_blocker(projects, work)),
-            brain]                                   # last: if the hook's text is cut, the ticket's own steps survive
-    return "\n\n".join(part for part in said if part), for_user
+    repo = work or handoff.find_repo(cwd)
+    parts = [(START_NOTE, None),                     # the start-up note slot: first, empty until milestone 15
+             (handoff.start_part(repo, flow_on(repo)) if repo else "",
+              quoted(repo / handoff.FOLDER / handoff.NAME) if repo else None),
+             (me, me_file)]
+    if work is not None:
+        start_notepad(work, event, now)
+        parts += [(ignore_lines(work), None),        # first of the ticket's parts, so its commit comes before other work
+                  (folder_context(work), None),      # a dashboard message arrives even when PENDING
+                  (dashboard_messages(work, now, start=True, on_card=card_blocker(projects, work)),
+                   quoted(inbox.inbox_folder(work)))]
+    parts.append((brain, index_file))                # last: if the text is too long, the ticket's own steps survive
+    return handoff.assemble(parts), for_user        # the door cuts the whole event's text at the same limit
 
 
 # ---------- the second brain (second_brain.py) ----------
@@ -835,10 +843,11 @@ def find_notepad(cwd, session_id):
     return None
 
 
-def prompt(event, now=None, brain=None, env=None):
-    """Every prompt you send: the one-step reminder, "start a new session" after a tick, the second brain's save
-    reminder and the pages the prompt names, new dashboard messages. env: for the Claude folder (None = os.environ)."""
-    said = [one_step(event), brain_reminder(event, brain),
+def prompt(event, now=None, brain=None, env=None, work_repos=""):
+    """Every prompt you send: the one-step reminder, "start a new session" after a tick, `done` (the early close), the
+    second brain's save reminder and the pages the prompt names, new dashboard messages. env: for the Claude folder
+    (None = os.environ). work_repos: settings.ini's work_repos_folder= ("" = none)."""
+    said = [one_step(event), close_on_done(event, now or datetime.now(), work_repos), brain_reminder(event, brain),
             brain_pages(event, brain, now or datetime.now(), os.environ if env is None else env)]
     work = find_inbox(event.get("cwd"))              # last: a message is marked seen only when nothing above failed
     if work:
@@ -866,7 +875,8 @@ def after_edit(event, now, brain=None):
         said = brain_check(brain.resolve(), path)
     ticked = tick_checklist(event, now, path)
     stamped = handoff_written(event, now, path)
-    return "\n\n".join(part for part in (ticked, said, stamped) if part)
+    closing = close_on_tick(event, now, path)
+    return "\n\n".join(part for part in (ticked, said, stamped, closing) if part)
 
 
 def handoff_written(event, now, path):
@@ -894,6 +904,104 @@ def tick_checklist(event, now, path):
     log = log_name(work)
     in_git = f"{log}, " if log == pn.TRACKING_LOG else ""    # the handoff stays on the laptop (.gitignore, M10)
     return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"), log=log, in_git=in_git)
+
+
+# ---------- start and close in a repo (setup rethink M11) ----------
+
+# The flow's texts and checks are in handoff.py. These run them where the flow is on: the repo's .claude/gates.json
+# has "new_guards": "on" (gate_core.new_guards_on, the switch every new guard asks, until milestone 31).
+START_NOTE = ""            # the start-up note slot: first in the start text, filled by milestone 15
+PLUGIN_SCRIPTS = Path(__file__).resolve().with_name("ticket-flow") / "scripts"
+SWAP_SCRIPT = PLUGIN_SCRIPTS / "swap_handoff.py"
+
+
+def plugin_gates():
+    """The plugin's gate_core and gate_proof: the running plugin's (the door puts its gates folder on the path), else
+    ticket-flow/scripts/gates next to this file. Neither = (None, None), and the flow is off."""
+    folder = str(PLUGIN_SCRIPTS / "gates")
+    try:
+        import gate_core
+        import gate_proof
+    except ImportError:
+        if folder not in sys.path:
+            sys.path.append(folder)
+        try:
+            import gate_core
+            import gate_proof
+        except ImportError as err:
+            log.info("The new handoff flow is off: the plugin's checks were not found (%s)", err)
+            return None, None
+    return gate_core, gate_proof
+
+
+def flow_on(folder):
+    """Is the new flow on for this folder? The same answer the guards and the status line get."""
+    gate_core, _ = plugin_gates()
+    if gate_core is None:
+        return False
+    root = gate_core.find_project(folder)
+    return root is not None and gate_core.new_guards_on(root)
+
+
+def swap_command():
+    """How Claude runs swap_handoff.py: this Python, the script's full path (PowerShell needs & in front)."""
+    python = quoted(Path(sys.executable))
+    amp = "& " if python.startswith('"') else ""
+    return f"`{amp}{python} {quoted(SWAP_SCRIPT)}`"
+
+
+def settings_work_repos(settings_path):
+    """settings.ini's work_repos_folder=, or "" when it can't be read (the prompt hook then knows only git repos)."""
+    try:
+        return notes.load_settings(settings_path).get("work_repos_folder", "").strip()
+    except (SystemExit, OSError) as err:
+        log.info("No work_repos folder for this hook, settings.ini %s not read: %s", settings_path, err)
+        return ""
+
+
+def close_on_tick(event, now, path):
+    """After an edit that ticked the last box of handoffs/HANDOFF.md: the close, once per session (flow on only)."""
+    if not path or not handoff.is_handoff_file(path) or PurePath(path.replace("\\", "/")).name != handoff.NAME:
+        return ""
+    repo = Path(path).parent.parent
+    if not flow_on(repo):
+        return ""
+    try:
+        text = handoff.read_text(Path(path))
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Handoff %s not read after an edit, no close check: %s", path, err)
+        return ""
+    open_, ticked = handoff.boxes(text)
+    if open_ or not ticked:
+        return ""
+    if not handoff.begin_close(claude_folder(os.environ), event.get("session_id"), repo, handoff.LAST_TICK, now):
+        return ""
+    return handoff.close_text(handoff.LAST_TICK, handoff.name_of(text), swap_command(), now.strftime("%Y-%m-%d"))
+
+
+def close_on_done(event, now, work_repos=""):
+    """The whole message is `done`, in a repo with the flow on: the close, once per session.
+    Every box ticked: the last tick's close (the handoff moves). Else the early close (it stays)."""
+    _, gate_proof = plugin_gates()
+    if gate_proof is None or not handoff.is_done(gate_proof.typed_text(event.get("prompt") or "")):
+        return ""
+    cwd = event.get("cwd") or os.getcwd()
+    repo = (pn.work_project(work_repos, cwd) if work_repos else None) or handoff.find_repo(cwd)
+    if repo is None or not flow_on(repo):
+        return ""
+    try:
+        text = handoff.read_text(repo / handoff.FOLDER / handoff.NAME)
+    except FileNotFoundError:
+        text = None
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Handoff in %s not read at done, the early close is handed: %s", repo, err)
+        text = ""
+    open_, ticked = handoff.boxes(text or "")
+    kind = handoff.LAST_TICK if text and ticked and not open_ else handoff.EARLY
+    if not handoff.begin_close(claude_folder(os.environ), event.get("session_id"), repo, kind, now):
+        return ""
+    return handoff.close_text(kind, handoff.name_of(text or ""), swap_command(), now.strftime("%Y-%m-%d"),
+                              has_handoff=text is not None)
 
 
 # ---------- messages from the dashboard: Note, Blocker, Unblock ----------
@@ -1283,7 +1391,7 @@ def milestone_main(which, event, now, settings_path=notes.SETTINGS_FILE):
         brain = settings_brain(settings_path)
         if which == "prompt":
             event_name = "UserPromptSubmit"
-            context = prompt(event, now, brain)
+            context = prompt(event, now, brain, work_repos=settings_work_repos(settings_path))
         else:
             event_name = "PostToolUse"
             context = after_edit(event, now, brain)
