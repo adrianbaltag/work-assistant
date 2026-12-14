@@ -12,7 +12,6 @@ from functools import partial
 from pathlib import Path
 
 import gate_core
-import gate_git
 import gate_proof
 
 REQUIREMENTS = "requirements.md"
@@ -181,9 +180,8 @@ def apply_change(text, change):
     return text.replace(old, new) if change.get("replace_all") else text.replace(old, new, 1)
 
 
-def text_after(root, event, name=REQUIREMENTS):
-    """The text a file (requirements.md unless named) would hold after this Write, Edit or MultiEdit. None if a
-    change can't be applied.
+def text_after(root, event):
+    """The text requirements.md would hold after this Write, Edit or MultiEdit. None if a change can't be applied.
 
     A MultiEdit holds a list of Edit changes, applied in turn, each to the text the one before left.
     """
@@ -193,7 +191,7 @@ def text_after(root, event, name=REQUIREMENTS):
     changes = tool_input.get("edits") if event.get("tool_name") == "MultiEdit" else [tool_input]
     if not isinstance(changes, list) or not changes:
         return None
-    text = read_text(root, name) or ""
+    text = read_text(root, REQUIREMENTS) or ""
     for change in changes:
         text = apply_change(text, change) if isinstance(change, dict) else None
         if text is None:
@@ -231,8 +229,7 @@ def before_edit(root, config, session_id, path, event):
         log("WOULD-BLOCK", "no-milestones", f"{path}: {missing}")
         return
     current, branch = first_open(milestones), gate_core.branch(root)
-    on_main_by_choice = (gate_git.read_git_line(root) or ("",))[0] == "main"  # `Git: main, ...` (17a)
-    if current and branch in {"main", "master", config["base_branch"]} and not on_main_by_choice:
+    if current and branch in {"main", "master", config["base_branch"]}:
         log("WOULD-BLOCK", "git", f"{path}: edit on {branch} while {current} is open")
 
 

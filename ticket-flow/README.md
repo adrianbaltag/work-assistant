@@ -266,18 +266,6 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    session. Once per session is enough.
    Since 0.2.15 the checks also see `MultiEdit`, and the reviewer by either name (`code-reviewer`
    or `ticket-flow:code-reviewer`). Their texts say "the user", never a name.
-   The git guards (0.2.25, `gates/gate_git.py`), on Claude's shell commands: no force-push in any
-   repo; no `git add .` / `-A` / `--all` / `*` and no `git commit -a` (name the files). The `Git:` line
-   at the top of the project's `CLAUDE.md` says the rest: `Git: main, no push` or `Git: branch, push`.
-   `no push`, or no line, refuses `git push`; `main` lets Claude edit code on main with a milestone open.
-   No line: at session start Claude asks you which. Claude writes or changes that line only after you
-   typed the pick yourself (`main, no push` or `branch, push`), and only as you typed it.
-   The test guards (0.2.26): before Claude's `git commit` with code staged, the test command runs on
-   `tests/e2e` (up to 300 s; red or too slow refuses the commit; a green run for the same code is not
-   run again). A shell delete of a test file (`rm`, `git rm`, `del`, `erase`, `Remove-Item`, `ri`), or a
-   commit that deletes one, is refused; your own hand-typed commit only logs it. Claude never edits
-   `.claude/gates.json` and never runs `scripts/set_test_command.py`: with no test command set, Claude
-   reads the repo and gives you one line to type, `python <plugin>/scripts/set_test_command.py "<command>"`.
 
 A crash in one half is logged in `~/.claude/state/ticket-flow-errors.log`, refuses nothing, and the
 other half still runs. Two answers become one: a refusal from either half is one "deny" with both reasons.

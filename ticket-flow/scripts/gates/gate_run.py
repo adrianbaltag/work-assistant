@@ -10,7 +10,6 @@ from pathlib import Path
 
 import gate_core
 import gate_edit
-import gate_git
 import gate_milestones
 import gate_proof
 
@@ -33,14 +32,6 @@ FIXES = {
     "unfinished-session": "Write one line under '## Now working on' in handoffs/HANDOFF.md about where this stands.",
     "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
                     "test, and the user's tested ok for screen work.",
-    "force-push": "Never force-push. Push normally, or stop and tell the user why the push was rejected.",
-    "add-all": "Name each file: git add a.py tests/test_a.py, then git commit -m \"...\" (no -a).",
-    "git-push": "Don't push here: the user pushes. Only the user changes the Git: line in CLAUDE.md.",
-    "git-line": "Ask the user to type the pick: main, no push   or   branch, push. Then write that line only.",
-    "e2e": "Make the e2e tests in tests/e2e pass, then commit again.",
-    "test-delete": "Keep the test. A wrong test is fixed, never deleted; if it truly must go, ask the user.",
-    "test-command": "Give the user this command to type themselves; Claude never runs set_test_command.py.",
-    "gates-file": "Leave .claude/gates.json as it is. Tell the user what should change; they edit it.",
 }
 
 
@@ -56,12 +47,11 @@ def project_of(event):
     return gate_core.find_project(start) if start else None
 
 
-def write_brief(root, config, minutes, session_id=None):
+def write_brief(root, config, minutes):
     """Plain facts about the project, its current milestone, and any second session. Claude sees this at the start."""
     mode = "blocking" if config["mode"] == "block" else "watch-only"
     brief = (f"Project checks are in {mode} mode. Branch: {gate_core.branch(root) or 'unknown'}. "
              f"Test command: {config['test_command'] or 'none set'}. {gate_milestones.brief(root, minutes)}")
-    brief = "\n\n".join([brief, *gate_git.start_texts(root, session_id)])
     sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                                         "additionalContext": brief}}))
 
@@ -91,8 +81,6 @@ def on_edit(root, config, event):
         gate_edit.check_test_first(root, config, session, path)
         gate_edit.check_skill(root, config, session, path)
         gate_edit.check_agent_text(root, config, session, path)
-        gate_git.check_claude_md(root, session, path, event)
-        gate_edit.check_gates_file(root, session, path)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)
@@ -127,7 +115,7 @@ def handle(root, event):
     is_tool_event = name in ("PreToolUse", "PostToolUse")
     minutes = gate_milestones.on_event(root, config, event)
     if name == "SessionStart":
-        write_brief(root, config, minutes, event.get("session_id"))
+        write_brief(root, config, minutes)
     elif name == "UserPromptSubmit":
         gate_proof.note_typed(root, config, event)
     elif name == "Stop":
@@ -157,56 +145,12 @@ def run(event):
         if skill:
             gate_edit.note_skill(event.get("session_id"), skill)
         root = project_of(event)
-        if root and event.get("tool_name") != SHELL:  # a shell command meets the shell guards only (7b, 17a)
+        if root and event.get("tool_name") != SHELL:  # a shell command meets the brain guard only (7b)
             handle(root, event)
-        elif root is None and where == "SessionStart":
-            write_outside_text(event)
-        refused = gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
-        return set_test_command_guard(root, event) + refused
+        return gate_core.stop_refusing() + brain_guards(event)
     except Exception:
         gate_core.stop_refusing()
         gate_core.record_failure(root, where)
-        return []
-
-
-def write_outside_text(event):
-    """Session start in a folder with no gates.json: a git repo gets the test command text once
-    GUARDS_EVERYWHERE is on (milestone 31). Before that, nothing."""
-    text = gate_git.start_text_outside(gate_core.start_folder(event))
-    if text:
-        sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                                            "additionalContext": text}}))
-
-
-def set_test_command_guard(root, event):
-    """Claude running set_test_command.py is refused in every folder, switch or not: the user runs it (17b).
-
-    Not switched: the script is new, so nothing that works today stops working.
-    """
-    if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") != SHELL:
-        return []
-    if not gate_git.runs_set_test_command((event.get("tool_input") or {}).get("command") or ""):
-        return []
-    rule, detail = "test-command", "Claude ran set_test_command.py: the user runs it"
-    if root is not None:
-        gate_core.record(root, "BLOCKED", rule, detail)
-    return [(rule, detail)]
-
-
-def shell_guards(root, event):
-    """Before Claude's shell command in a project: the git guards (17a). Returns the refusals.
-
-    They are new guards: gates.json's new_guards says whether they refuse or only log.
-    """
-    if root is None or event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") != SHELL:
-        return []
-    try:
-        gate_core.start_refusing(old_checks=False)
-        gate_git.check_shell(root, event.get("session_id"), event)
-        return gate_core.stop_refusing()
-    except Exception:
-        gate_core.stop_refusing()
-        gate_core.record_failure(root, "shell guard")
         return []
 
 
@@ -264,7 +208,6 @@ def run_commit():
                 gate_core.start_refusing()
             gate_proof.commit_check(root)
             gate_milestones.check_commit(root)
-            gate_git.log_staged_test_deletes(root)
             refused += gate_core.stop_refusing()
         return refused
     except Exception:
