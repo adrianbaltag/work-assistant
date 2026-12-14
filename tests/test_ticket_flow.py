@@ -1911,9 +1911,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_20():                              # 0.2.20: the notes about the user (M9)
+def test_the_plugin_version_is_0_2_21():                              # 0.2.21: group 2 review fixes
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.20"
+    assert meta["version"] == "0.2.21"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -2036,3 +2036,20 @@ def test_a_taken_page_name_is_asked_about_unless_the_ticket_was_reopened():
     assert "Is it the same project? Yes = rewrite it, no = give me a new name." in text
     assert "ticket was reopened" in text
     assert "By hand and a page of that name is already there: ask the user for a name" not in text
+
+
+@pytest.mark.parametrize("file", ["skills/project-summary/SKILL.md", "skills/plan-milestones/DOCS.md"])
+def test_skills_that_make_a_brain_page_say_how_to_name_it(file):
+    """Group 2 review: new-page takes only letters, digits, _ and - (brain_save.page_name); `ruamel.yaml` must
+    become `ruamel-yaml` first, or its index line can never be made."""
+    text = (PLUGIN / file).read_text(encoding="utf-8")
+
+    assert "ruamel-yaml" in text or "report-mover" in text
+
+
+def test_the_summary_name_rule_sits_where_name_is_defined():
+    """Group 2 review round 3: every step (the rewrite check, the draft, the save) uses the same changed name."""
+    text = (PLUGIN / "skills/project-summary/SKILL.md").read_text(encoding="utf-8")
+    first_step = text.index("\n1. ")
+
+    assert "report-mover" in text[:first_step]

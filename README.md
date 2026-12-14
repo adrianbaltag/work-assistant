@@ -467,6 +467,8 @@ Good to know:
   every session start, before anything else. A new note goes on it only after your yes, and after each
   change Claude shows you the whole page as a numbered list: to remove a note, say its number. A removed
   note stays in the file, marked removed, and Claude no longer gets it.
+  From ticket-flow 0.2.21 project summaries, library notes and screenshots are written straight into
+  their brain folders; every other brain page still goes through the save script.
   Passwords and tokens never go in: a hook stops them, and Claude saves the steps instead.
 - **Bring in an old notes folder.** Say "bring in my old notes folder `<path>`". Claude reads every
   file, shows one list (note -> page, or "not understood") and waits for your yes. Notes move into

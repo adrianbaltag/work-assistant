@@ -19,7 +19,8 @@ No path there: say "add brain_folder= to settings.ini, then start a new session"
 
 One page, `_2nd_brain/completed_projects/<name>.md`, and one line in `index.md`. No copy in the
 ticket folder. `<name>` is the ticket folder's name; summarising an old repo by hand, the repo
-folder's name.
+folder's name. It takes only letters, digits, `_` and `-`, starting with a letter or digit: turn
+any other character into `-` (`report.mover` -> `report-mover`). Every step uses this name.
 
 A page of that name is already there:
 - at a ticket close, and the ticket was reopened (its `requirements.md` has a `## Reopened`
@@ -78,9 +79,11 @@ How to write it:
    - Fix what both found, then one recheck with NEW agents (a reused agent remembers the old
      draft). At most 2 rounds. What is still open after that is shown to the user, never dropped.
      A fix keeps the story's shape: a missing branch becomes one more short sentence, not a list.
-5. **Save.** Write only the story (everything above the `---` line) as the page, add the index
-   line (a hook checks `index.md` after each edit in the brain), delete the draft, and tell the
-   user in one line: `Saved: summary of <name>, in completed_projects/<name>.md`.
+5. **Save.** A new page: first run `python3 "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py"
+   new-page completed_projects/<name> "<name>" "<index line text>"` (Windows: `python`), which makes
+   the page and its index line. Then write only the story (everything above the `---` line) over
+   that page, delete the draft, and tell the user in one line:
+   `Saved: summary of <name>, in completed_projects/<name>.md`.
 6. **Rewrite** (a reopened ticket closed again, or the user said "same project"): write the page
    again to match the code as it is now. This is the one page in the brain that is rewritten, not
-   added to: it must match the code.
+   added to: it must match the code. Its index line is already there: skip `new-page`.

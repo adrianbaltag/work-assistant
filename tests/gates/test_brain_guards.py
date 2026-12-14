@@ -276,3 +276,111 @@ def test_a_crash_in_the_brain_guard_refuses_nothing_and_is_logged(repo, brain, m
 
     assert fire(edit(repo, brain / "index.md")) == 0
     assert "brain guard failed" in log_of(repo) and gate_core.refusals is None
+
+
+# ---------- group 2 review: 3 folders skills write themselves, and quotes in a command ----------
+
+@pytest.mark.parametrize("page", ["completed_projects/rrh.md", "libraries/flask.md", "ui_references/shot.png",
+                                  ".drafts/rrh.md", "Completed_Projects/rrh.md"])
+@pytest.mark.parametrize("tool", ["Write", "Edit"])
+def test_skills_write_summaries_library_notes_and_screenshots_themselves(repo, brain, page, tool):
+    guards_on(repo)
+
+    assert fire(edit(repo, brain / page, tool)) == 0
+    assert "brain-write" not in log_of(repo)
+
+
+@pytest.mark.parametrize("page", ["index.md", "servers/lab.md", "libraries/../servers/lab.md",
+                                  "completed_projects_old/x.md"])
+def test_other_brain_files_stay_refused(repo, brain, page):
+    guards_on(repo)
+
+    assert fire(edit(repo, brain / page)) == 2
+
+
+@pytest.mark.parametrize("command", [
+    "rm {brain}/.drafts/rrh.md",
+    "rm '{brain}/.drafts/rrh.md'",
+    "cp shot.png {brain}/ui_references/shot.png",
+    "mkdir -p {brain}/.drafts",
+])
+def test_a_shell_command_on_the_open_folders_goes_through(repo, brain, command):
+    guards_on(repo)
+
+    assert fire(shell(repo, command.format(brain=brain))) == 0
+    assert "brain-shell" not in log_of(repo)
+
+
+@pytest.mark.parametrize("command", [
+    "rm {brain}/.drafts/rrh.md && rm {brain}/servers/lab.md",
+    "rm {brain}/.drafts/rrh.md {brain}/index.md",
+    "rm {brain}/libraries/../index.md",
+    "cat {brain}/completed_projects_old/x.md",
+])
+def test_an_open_folder_does_not_open_the_rest(repo, brain, command):
+    guards_on(repo)
+
+    assert fire(shell(repo, command.format(brain=brain))) == 2
+
+
+@pytest.mark.parametrize("command", [
+    'python3 /p/brain_save.py add utils/logs "usage.log: {brain}/usage.log; one line per hand"',
+    'python3 /p/brain_save.py add utils/logs "a | b & c && d: {brain}/usage.log"',
+    "python3 /p/brain_save.py new-page utils/logs \"Logs\" \"logs in {brain}\" --names 'logs|setup logs'",
+])
+def test_marks_inside_quotes_do_not_split_a_brain_save(repo, brain, command):
+    guards_on(repo)
+
+    assert fire(shell(repo, command.format(brain=brain))) == 0
+    assert "brain-shell" not in log_of(repo)
+
+
+def test_a_mark_outside_quotes_still_splits(repo, brain):
+    guards_on(repo)
+    command = f'python3 /p/brain_save.py add utils/logs "a fact; still quoted"; rm {brain}/index.md'
+
+    assert fire(shell(repo, command)) == 2
+
+
+def test_a_windows_path_into_an_open_folder_goes_through(brain):
+    windows_brain = PureWindowsPath(r"C:\Users\x\Desktop\_2nd_brain")
+    command = r"del C:\Users\x\Desktop\_2nd_brain\.drafts\rrh.md"
+
+    assert not gate_edit.names_brain(gate_edit.without_open_paths(command, windows_brain), windows_brain)
+    assert gate_edit.in_open_folder(windows_brain, windows_brain / "libraries" / "flask.md", pure=PureWindowsPath)
+
+
+@pytest.mark.parametrize("command", [
+    "cat {brain}/libraries/a.md>{brain}/index.md",
+    "cat {brain}/libraries/a.md<{brain}/index.md",
+    "echo $(cat {brain}/libraries/a.md){brain}/index.md",
+    "cd {brain}/libraries && rm ../index.md",
+    "pushd {brain}/.drafts; rm ../index.md",
+])
+def test_an_open_path_does_not_hide_the_rest(repo, brain, command):
+    guards_on(repo)
+
+    assert fire(shell(repo, command.format(brain=brain))) == 2
+
+
+@pytest.mark.parametrize("command", [
+    "(cd {brain}/libraries && rm ../index.md)",
+    'bash -c "cd {brain}/libraries && rm ../index.md"',
+    "Push-Location {brain}/libraries; rm ../index.md",
+    "x=1 cd {brain}/.drafts; rm ../index.md",
+])
+def test_a_folder_change_anywhere_is_never_open(repo, brain, command):
+    guards_on(repo)
+
+    assert fire(shell(repo, command.format(brain=brain))) == 2
+
+
+@pytest.mark.parametrize("command", [
+    "python3 -c \"import os; os.chdir('{brain}/libraries'); os.remove('../index.md')\"",
+    "git -C {brain}/libraries rm ../index.md",
+    "tar -C {brain}/.drafts -xf x.tar ../index.md",
+])
+def test_an_open_path_with_dot_dot_anywhere_in_the_command_is_not_open(repo, brain, command):
+    guards_on(repo)
+
+    assert fire(shell(repo, command.format(brain=brain))) == 2

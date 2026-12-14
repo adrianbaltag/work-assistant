@@ -14,9 +14,11 @@ existed. One short note from the official docs fixes that, and later tickets can
 4. **Yes.** Start a background agent with the Agent tool. Tell it the name, the version, what
    the plan needs from the library, and these rules: first-hand docs only (the official site,
    the project's own repo), never blogs or memory; a link next to each fact; the note is
-   under one page. It writes `libraries/<name>.md` in the second brain (give it the path) and
-   adds its line under `## libraries` in the brain's `index.md`
-   (`- [<name>](libraries/<name>.md): <what it is for>`). A note for another version is there:
+   under one page. A new note: it first runs `python3 "<script>" new-page libraries/<name>
+   "<name>" "<what it is for>"` (give it the full path of `${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py`;
+   Windows: `python`), which makes the page and its index line (a page name takes only letters,
+   digits, `_` and `-`: `ruamel.yaml` -> `ruamel-yaml`), then writes `libraries/<name>.md`
+   in the second brain (give it the path). A note for another version is there:
    it is never written over. The agent adds a new dated block for this version at the end,
    marks the old facts that changed `(replaced <date>)`, and the page keeps its one line in
    `index.md`. A new note has this shape:

@@ -96,6 +96,10 @@ after each change Claude shows the whole page as a numbered list: to remove a no
 `brain_save.py remove` marks that line `(removed <stamp>)`: it stays as history, and lines marked
 removed or replaced are never handed.
 
+From 0.2.21 skills write summaries, library notes and screenshots themselves: the brain guard
+lets `completed_projects/`, `libraries/`, `ui_references/` and `.drafts/` through (their index lines still
+go through `brain_save.py new-page`). Marks inside quotes no longer split a command for the guard.
+
 Have an old notes folder? Say "bring in my old notes folder `<path>`". Claude reads every file,
 shows one list (each note and the page it goes to, or "not understood") and writes nothing before
 your yes. Notes move into pages; a code file stays where it is and gets a page that says what it

@@ -31,7 +31,9 @@ Each folder's `Holds:` line in `index.md` says what goes in it. `utils/` holds t
   then save it again without the value.
 - **Files: only `${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py` writes them**: pages, index lines
   and new categories. Read brain files with the Read tool. A hook refuses any other write, and any
-  shell command that names the brain folder.
+  shell command that names the brain folder. Open to other skills: `completed_projects/`,
+  `libraries/`, `ui_references/` and `.drafts/` (summaries, library notes, screenshots); their
+  index lines still go through the script (`new-page`).
 - **History, not the present.** The script stamps every fact. A fact that changed gets a new line,
   and the old line stays, marked `(replaced <stamp>)`; a taken-back one is marked `(removed <stamp>)`.
   A line or page is never deleted or moved.

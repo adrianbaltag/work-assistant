@@ -37,7 +37,12 @@ SELECTOR = re.compile(r"""[^;{}"'<]*\{""")
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 BRAIN_SAVE = PLUGIN_ROOT / "scripts" / "brain_save.py"
 BRAIN_SETTING = "brain_folder"
-SHELL_PARTS = re.compile(r"&&|\|\||[;|&\n]")  # one command line split into the commands it runs
+SHELL_MARKS = ("&&", "||", ";", "|", "&", "\n")  # where one command line splits into the commands it runs
+# Brain folders skills write themselves (group 2 review, his answer B): summaries and their drafts, library notes,
+# screenshots. Every other brain file goes through brain_save.py.
+OPEN_FOLDERS = ("completed_projects", "libraries", "ui_references", ".drafts")
+# A folder change anywhere in a command: `(cd x`, `bash -c "cd x"`, `Push-Location x`.
+MOVE_INTO = re.compile(r"(?<![\w.-])(?:cd|pushd|chdir|set-location|push-location|sl)(?![\w.-])", re.I)
 NOT_A_COLOUR_BEFORE = re.compile(r"""(?:href|src|action|for|data-[\w-]+)\s*=\s*["']?$|url\(\s*["']?$""", re.I)
 
 
@@ -307,22 +312,81 @@ def names_brain(command, brain):
     return False
 
 
+def in_open_folder(brain, file_path, pure=PurePath):
+    """Is this brain file inside one of OPEN_FOLDERS (capitals don't count)?"""
+    root, file = pure(brain), pure(file_path)
+    rest = file.parts[len(root.parts):]
+    return len(rest) > 1 and rest[0].casefold() in OPEN_FOLDERS
+
+
+def split_commands(command):
+    """One command line split into the commands it runs, at SHELL_MARKS outside quotes only.
+    `brain_save.py add x "a; b"` stays one command. A backslash outside single quotes escapes the next mark."""
+    parts, current, quote, i = [], [], None, 0
+    while i < len(command):
+        char = command[i]
+        if quote:
+            if char == "\\" and quote == '"' and i + 1 < len(command):
+                current.append(command[i:i + 2])
+                i += 2
+                continue
+            if char == quote:
+                quote = None
+            current.append(char)
+            i += 1
+            continue
+        if char in "'\"":
+            quote = char
+        elif char == "\\" and i + 1 < len(command):
+            current.append(command[i:i + 2])
+            i += 2
+            continue
+        mark = next((m for m in SHELL_MARKS if command.startswith(m, i)), None)
+        if mark:
+            parts.append("".join(current))
+            current = []
+            i += len(mark)
+            continue
+        current.append(char)
+        i += 1
+    parts.append("".join(current))
+    return parts
+
+
+def without_open_paths(command, brain):
+    """The command with every path into an OPEN_FOLDERS folder taken out, so only other brain paths are left.
+    A path with `..` in it is kept: `libraries/../index.md` is not inside libraries."""
+    text = command.replace("\\ ", " ").replace("\\", "/")
+    names = [re.escape(form) for form in brain_forms(brain)] + [re.escape(PurePath(brain).name)]
+    folders = "|".join(re.escape(folder) for folder in OPEN_FOLDERS)
+    path = re.compile(rf"(?:{'|'.join(names)})/(?:{folders})(?![\w.-])(?:/[^\s'\"<>()`$]*)?", re.I)
+    return path.sub(lambda found: found.group(0) if ".." in found.group(0) else " ", text)
+
+
 def check_brain_edit(root, session_id, event, brain):
-    """A Write, Edit, MultiEdit or NotebookEdit on a brain file: refused, brain_save.py writes it instead."""
+    """A Write, Edit, MultiEdit or NotebookEdit on a brain file: refused, brain_save.py writes it instead.
+    Files in OPEN_FOLDERS go through: skills write those pages themselves."""
     tool_input = event.get("tool_input") or {}
     path = tool_input.get("file_path") or tool_input.get("notebook_path")
-    if path and is_brain_file(Path(brain).resolve(), Path(path).resolve()):
+    brain_path = Path(brain).resolve()
+    file = Path(path).resolve() if path else None
+    if file and is_brain_file(brain_path, file) and not in_open_folder(brain_path, file):
         gate_core.guard(root, session_id, "brain-write", f"{path}: brain files are written only by {BRAIN_SAVE}")
 
 
 def check_brain_shell(root, session_id, event, brain):
-    """A shell command that names the brain folder: refused, unless that part of it runs brain_save.py.
+    """A shell command that names the brain folder: refused, unless that part of it runs brain_save.py, or names
+    the brain only inside OPEN_FOLDERS (`rm <brain>/.drafts/x.md`).
 
     Each command of a chain is judged on its own, so `brain_save.py ... && rm <brain>/x` is still refused.
     """
     command = (event.get("tool_input") or {}).get("command") or ""
-    for part in SHELL_PARTS.split(command):
-        if names_brain(part, brain) and BRAIN_SAVE.name not in part:
+    for part in split_commands(command):
+        # An open path counts only in a command with no folder change and no `..` anywhere: `cd <brain>/libraries
+        # && rm ../index.md`, `os.chdir(...)`, `git -C <brain>/libraries rm ../index.md` are judged whole.
+        tricky = MOVE_INTO.search(part) or ".." in part
+        judged = part if tricky else without_open_paths(part, brain)
+        if names_brain(judged, brain) and BRAIN_SAVE.name not in part:
             gate_core.guard(root, session_id, "brain-shell",     # never the command: it may hold a secret
                             f"a shell command named the brain folder: the brain is changed only by {BRAIN_SAVE}")
             return
