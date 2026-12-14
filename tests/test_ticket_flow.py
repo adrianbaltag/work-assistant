@@ -706,7 +706,7 @@ def test_a_picked_up_session_asks_about_unanswered_findings_before_it_repairs_an
     ask = item(picked_up, "1. ")
     assert '"No answer yet"' in ask and "Tell the engineer" in ask
     assert "Never repair a finding the engineer did not pick" in ask
-    assert "repair it now" in item(picked_up, "2. ")             # the repairs come second
+    assert "repair it now" in item(picked_up, "3. ")             # the repairs come after the answers (M29: item 3)
 
 
 def test_no_session_trusts_what_an_earlier_session_staged():
@@ -718,9 +718,12 @@ def test_no_session_trusts_what_an_earlier_session_staged():
 
     assert "Staged since the last review" not in whole_skill("build-milestone")        # nothing about files is remembered across sessions
     assert "stage" not in row.lower()                            # Step 0 stages nothing
-    assert "Stage nothing" in item(picked_up, "2. ")
-    always = item(picked_up, "3. ")
-    assert "whatever the table in Step 5 says" in always and "`none`" in always  # at least one check before the tick...
+    assert "Stage nothing" in item(picked_up, "3. ")
+    # M29 (fault SH L707-709): the check runs whenever a finding is open, not when "Open" says `none`
+    assert '"Open" says `none`' in item(picked_up, "2. ") and "no repair check" in item(picked_up, "2. ")
+    assert 'A finding is under "Open"' in item(picked_up, "3. ")
+    always = item(picked_up, "4. ")
+    assert "whatever the table in Step 5 says" in always          # a finding open: a check before the tick...
     assert "by hand" in always and "Step 3" in always            # ...because the code may have changed since the last one
     whole = picked_up[picked_up.index("Every repair check in this session"):]
     assert "the first one too" in whole and "WHOLE milestone" in whole
@@ -1036,7 +1039,7 @@ def test_after_two_rounds_the_findings_and_the_round_question_come_in_one_messag
     stop_rule = one_line(between(repairs, "One round is:", "**Picked up from an earlier session.**"))
 
     assert "in ONE message" in stop_rule
-    ask = one_line(item(picked_up_part(), "1. "))                # a picked-up session always has a repair check next
+    ask = one_line(item(picked_up_part(), "1. "))                # a repair may follow the answers: the round question rides along
     assert "2 or more" in ask and "same message" in ask
 
 
@@ -1328,17 +1331,16 @@ def test_one_word_list_for_all_of_work_repos_is_read_first_and_written_by_clear_
         assert "WORD-LIST.md" not in whole_skill(name)                   # these two never write it
 
 
-def test_closing_writes_a_short_flow_feedback_note_before_telling_the_engineer():
-    """Item 9 (Q3): 2-3 lines in drafts/ (out of git), no question to the engineer, nobody named."""
+def test_closing_names_retro_as_the_one_way_to_give_flow_feedback():
+    """M29 (SH L818-820, his "the file goes, retro covers it"): drafts/flow-feedback.md goes; the close ends with
+    one line naming /retro, asks the engineer nothing, and stops."""
     close = one_line(side_file("build-milestone", "CLOSING.md").split("**Close the ticket:**")[1])
-    assert close.index("Write `drafts/flow-feedback.md`") < close.index("Tell the engineer the ticket is closed")
-    feedback = close[close.index("Write `drafts/flow-feedback.md`"):]
-    assert "2 or 3 lines" in feedback and "slowed the engineer" in feedback
-    assert "`handoffs/HANDOFF.md`" in feedback and "`review-notes.md`" in feedback
-    assert "Ask the engineer nothing" in feedback
-    assert "the colleague who looks after ticket-flow" in feedback
-    assert "new dated block at the end" in feedback                     # reopened and closed again
-    assert "not committed" in feedback                                   # drafts/ stays out of git
+    assert "flow-feedback" not in close
+    told = close[close.index("Tell the engineer the ticket is closed"):]
+    assert "in one line that `/retro` is the way to say what to change in this flow" in told
+    assert told.rstrip().endswith("Stop.") and "?" not in told
+    meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert meta["version"] == "0.2.32"
 
 
 def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
@@ -1951,9 +1953,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_27():                              # 0.2.27: one strict reviewer (M22)
+def test_the_plugin_version_is_0_2_32():                              # 0.2.32: build-milestone (M29)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.27"
+    assert meta["version"] == "0.2.32"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -1964,12 +1966,14 @@ def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
         assert trigger in meta["description"], trigger
 
 
-def test_closing_writes_the_summary_after_the_commit_and_before_the_flow_feedback():
+def test_closing_writes_the_summary_after_the_commit_and_before_the_last_message():
     close = side_file("build-milestone", "CLOSING.md")
-    commit, summary, feedback = (close.index(words) for words in
-                                 ('git commit -m "Ticket closed"', "ticket-flow:project-summary", "flow-feedback.md`:"))
-    assert commit < summary < feedback
-    assert "dropped ticket" in one_line(between(close, "ticket-flow:project-summary", "flow-feedback.md`:"))
+    commit, summary, told = (close.index(words) for words in
+                             ('git commit -m "Ticket closed"', "ticket-flow:project-summary",
+                              "Tell the engineer the ticket is closed"))
+    assert commit < summary < told
+    assert "dropped ticket" in one_line(between(close, "ticket-flow:project-summary",
+                                                "Tell the engineer the ticket is closed"))
 
 
 def test_the_summary_goes_into_the_brain_with_an_index_line_and_the_brain_skill_says_so():

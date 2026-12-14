@@ -46,8 +46,9 @@ and `settings.ini` live there, not in the plugin.
    tokens), and saves a short note in your second brain, `libraries\`.
 3. **build-milestone.** One milestone per session: test first, code, proof, an independent strict
    review, the tick. Then a new session (or `/clear`) for the next one. After the last one, the creator's yes
-   closes the ticket. Claude then writes `drafts/flow-feedback.md`: 2 or 3 lines on what
-   slowed you in the flow.
+   closes the ticket. Something in the flow slowed you? `/retro` lists what to change.
+   Notes from the review (GOOD TO KNOW) come to you before the tick: you pick which to fix.
+   After the last milestone Claude writes the message for the creator in the same session.
 
 ## The gate
 

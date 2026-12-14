@@ -497,8 +497,10 @@ def move_project_page(folder, name, done, where="", now=None):
     (done=False): back. `where` = the project folder's new place: a dated `where it is` line, the old one marked
     `(replaced <stamp>)`, never deleted. Returns "" (moved, or nothing to move) or one sentence for the person.
 
-    No brain (None, or a folder that is not there) or no page: nothing moves, one log line. A page already in the
-    other folder is never overwritten. A locked file: nothing moves (a half move is put back), the sentence says why.
+    Capitals in the page name are ignored. The other folder already has the page (project-summary wrote the story
+    at the close): the facts join it, below the story, under that page's own index line (SH L45-47: one page).
+    No brain (None, or a folder that is not there) or no page: nothing moves, one log line. A locked file: nothing
+    moves (a half move is put back), the sentence says why.
     """
     if folder is None or not Path(folder).is_dir():
         log.info("Project page for %s not moved: no brain folder", name)
@@ -506,46 +508,69 @@ def move_project_page(folder, name, done, where="", now=None):
     folder = Path(folder)
     old, new = (OPEN_PAGES, DONE_PAGES) if done else (DONE_PAGES, OPEN_PAGES)
     file = f"{name.lower()}.md"
-    page, target = folder / old / file, folder / new / file
-    if not page.is_file():
+    page = find_page(folder / old, file)
+    if page is None:
         log.info("Project page not moved: no %s/%s in the brain", old, file)
         return ""
+    there = find_page(folder / new, file)
+    target = there or folder / new / page.name
     try:
         text = page.read_bytes().decode("utf-8")
-        index = moved_index(read_text(folder), f"{old}/{file}", f"{new}/{file}", new)
-        if target.exists():
-            raise BrainError(f"{new}/{file} is already there")
+        before = there.read_bytes().decode("utf-8") if there else None
+        index_text = read_text(folder)
+        index = moved_index(index_text, f"{old}/{page.name}", f"{new}/{target.name}", new, drop=there is not None)
         target.parent.mkdir(exist_ok=True)
-        os.replace(page, target)                 # a locked page fails here, before anything changed
+        aside = page.with_name(page.name + ".moving") if there else target
+        os.replace(page, aside)                  # a locked page fails here, before anything changed
         try:
-            write_whole(target, with_place(text, where, now))
+            write_whole(target, with_place(joined(before, text), where, now))
             write_whole(folder / INDEX, index)
         except OSError:
-            put_back(target, page, text)
+            put_back(aside, page, text, target, before)
             raise
+        if there:
+            aside.unlink()
     except (OSError, UnicodeDecodeError, BrainError) as err:
         why = getattr(err, "strerror", None) or str(err)
-        log.warning("Project page %s/%s not moved to %s/: %s", old, file, new, why)
+        log.warning("Project page %s/%s not moved to %s/: %s", old, page.name, new, why)
         return PAGE_NOT_MOVED.format(link=f"{old}/{file}", to=new, why=why)
-    log_use(folder, "moved", f"{new}/{file}", now)
+    log_use(folder, "moved", f"{new}/{target.name}", now)
     return ""
 
 
-def moved_index(text, old_link, new_link, new_heading):
+def find_page(category, file):
+    """The page in this category folder whose name is `file`, capitals ignored, or None."""
+    if not category.is_dir():
+        return None
+    return next((p for p in category.iterdir() if p.is_file() and p.name.casefold() == file.casefold()), None)
+
+
+def joined(story, text):
+    """The page text after a move: the moved page alone, or below the story page already there (its title off)."""
+    if story is None:
+        return text
+    lines = [line for line in text.splitlines() if not line.startswith("# ")]
+    return story.rstrip("\n") + "\n" + "\n".join(lines) + "\n"
+
+
+def moved_index(text, old_link, new_link, new_heading, drop=False):
     """index.md with the page's line taken from its category and put last under new_heading, its link changed.
-    No line for the page: index.md as it is. BrainError when new_heading is missing."""
+    drop=True: the line only goes (the page joined one that has its own line). No line for the page: index.md as
+    it is. BrainError when new_heading is missing."""
     lines = text.splitlines()
+    if f"## {new_heading}" not in lines:
+        raise BrainError(f"index.md has no ## {new_heading} heading")
     found = [n for n, line in enumerate(lines)
              if (m := PAGE_LINE.match(line.rstrip())) and m["link"].casefold() == old_link.casefold()]
     if not found:
         return text
     moved = lines.pop(found[0])
-    at = lines.index(f"## {new_heading}") if f"## {new_heading}" in lines else None
-    if at is None:
-        raise BrainError(f"index.md has no ## {new_heading} heading")
-    end = next((n for n in range(at + 1, len(lines)) if HEADING.match(lines[n])), len(lines))
-    last = max(n for n in range(at, end) if lines[n].strip())
-    lines.insert(last + 1, re.sub(r"\]\([^)\s]+\)", f"]({new_link})", moved, count=1))
+    if not drop or not any((m := PAGE_LINE.match(line.rstrip())) and m["link"].casefold() == new_link.casefold()
+                           for line in lines):
+        at = lines.index(f"## {new_heading}")
+        end = next((n for n in range(at + 1, len(lines)) if HEADING.match(lines[n])), len(lines))
+        last = max(n for n in range(at, end) if lines[n].strip())
+        lines.insert(last + 1, re.sub(r"\]\([^)\s]+\)", f"]({new_link})", moved, count=1))
     return "\n".join(lines) + "\n"
 
 
@@ -578,10 +603,13 @@ def write_whole(path, text):
         raise
 
 
-def put_back(target, page, text):
-    """Undo a half move: the old text, then the page back where it was. A failure here is logged."""
+def put_back(aside, page, text, target, before):
+    """Undo a half move: the page back where it was with its old text, the story page as it was. Logged on failure."""
     try:
-        write_whole(target, text)
-        os.replace(target, page)
+        if before is not None:
+            write_whole(target, before)
+        else:
+            write_whole(aside, text)
+        os.replace(aside, page)
     except OSError as err:
-        log.error("Project page %s could not be put back to %s: %s", target, page, err)
+        log.error("Project page %s could not be put back to %s: %s", aside, page, err)

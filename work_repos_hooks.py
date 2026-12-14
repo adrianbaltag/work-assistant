@@ -88,7 +88,7 @@ milestone under ## Now working on and the one after it under ## Next up.
 2. If this folder has .git: git add by name the reviewed files, requirements.md, {log}, PLAN.md, \
 review-notes.md if it is there and new charts in docs/diagrams/ and new .sql in queries/ (never every file at once), then git commit -m "{ids} — <what it delivers>". \
 Never push.
-3. Tell the user what's next, then STOP. One milestone per session: do not start the next one.
+3. {last}
 A code milestone is ticked only after a ticket-flow:code-reviewer review passed, or every "must fix" is fixed, \
 or is in review-notes.md with the user's reason. And only when the user has answered every finding: "No answer yet" \
 and "Open" in the milestone's block in review-notes.md both say none. \
@@ -96,6 +96,10 @@ A milestone with a user check in its "Done when" is ticked only after the user s
 matched. A "yes" to an answer you said first does not count. Output in the chat (from a `!` command, or pasted) is \
 shown, not checked: it does not count either. If either is missing, untick it and do that first.
 For the rest of this session only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written in this ticket folder."""
+# Step 3 of TICKED. After the last milestone the skill's Step 6 does part 1 of the close first (setup rethink M29).
+NEXT_THEN_STOP = "Tell the user what's next, then STOP. One milestone per session: do not start the next one."
+LAST_THEN_STOP = ('That was the last milestone: do part 1 of "Closing the ticket" in ticket-flow:build-milestone now '
+                  "(the message for the creator, a draft in drafts/, not a milestone), tell the user, then STOP.")
 
 SUMMARY_MISSING = ("This ticket is closed, but its project summary is not written yet ({page} in the second brain). "
                    "Write it now with the ticket-flow:project-summary skill, then tell the user in one line.")
@@ -310,7 +314,7 @@ def milestone_check(work, event, now):
     todo = []
     for m in new:
         if not any(re.search(rf"\b{m}\b.*\b(ticked|done)\b", text, re.I) for text in todays):
-            todo.append(f"under ## Last update add `{today} — {m} ticked, <proof>`")
+            todo.append(f"under ## Last update add `{today} — {m} ticked, <proof>, <review>`")
         if names(log["now"], m):
             todo.append(f"## Now working on still names {m}: put {after[0] if after else 'what comes next'} there "
                         "and the one after it under ## Next up")
@@ -875,7 +879,9 @@ def tick_checklist(event, now, path):
     data["told"] += new
     write_notepad(file, data)
     log = log_name(work)            # committed, as the skills say; it goes out of git with milestone 10 (all places at once)
-    return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"), log=log)
+    milestones = pn.folder_milestones(work)
+    last = LAST_THEN_STOP if milestones and all(milestones.values()) else NEXT_THEN_STOP
+    return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"), log=log, last=last)
 
 
 # ---------- messages from the dashboard: Note, Blocker, Unblock ----------

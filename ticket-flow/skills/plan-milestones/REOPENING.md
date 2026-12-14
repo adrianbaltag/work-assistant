@@ -28,7 +28,11 @@ The engineer says something in a closed ticket broke, or needs a small change:
    push. Why first: a later session comes back at step 5 and must find the reopen done.
 5. **The fix milestone.** A ticket closed before it had a plan, or with milestones still
    open, gets no new milestone: Step 0 of `SKILL.md` names its next step. Every milestone
-   ticked: code waits for a new one. Propose it by "Changing the plan later"
+   ticked: code waits for a new one. **Is this risky?** Ask it again for the fix, whatever the
+   first version was: would the fix change, delete, close or send anything in a live system?
+   Yes, and `requirements.md` has no `RISKY:` line: say so; the engineer decides, by the row
+   "The job turned out risky" in `PLAN-CHANGES.md`, and the fix gets its dry run first.
+   Then propose it by "Changing the plan later"
    (`PLAN-CHANGES.md`): the next free number, its "Done when", and the price. After the engineer's yes: add it as a milestone line under
    the `## Reopened` heading (the hooks look for it there: until then a session is sent back
    to this step, never to closing), put it under `## Now working on` in `handoffs/HANDOFF.md`, and
