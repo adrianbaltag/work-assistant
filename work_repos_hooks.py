@@ -85,7 +85,7 @@ TICKED = """{ids} ticked in requirements.md. Finish this milestone now, as Step 
 ticket-flow:build-milestone skill says, in this order:
 1. {log}: under ## Last update add `{today} — {ids} ticked, <proof>, <review>`; put the next unticked \
 milestone under ## Now working on and the one after it under ## Next up.
-2. If this folder has .git: git add by name the reviewed files, requirements.md, {log_git}PLAN.md, \
+2. If this folder has .git: git add by name the reviewed files, requirements.md, {log}, PLAN.md, \
 review-notes.md if it is there and new charts in docs/diagrams/ and new .sql in queries/ (never every file at once), then git commit -m "{ids} — <what it delivers>". \
 Never push.
 3. Tell the user what's next, then STOP. One milestone per session: do not start the next one.
@@ -874,9 +874,8 @@ def tick_checklist(event, now, path):
         return ""
     data["told"] += new
     write_notepad(file, data)
-    log = log_name(work)            # handoffs/HANDOFF.md is kept out of git (private); an older tracking_log.md is not
-    return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"), log=log,
-                         log_git=f"{log}, " if log == pn.TRACKING_LOG else "")
+    log = log_name(work)            # committed, as the skills say; it goes out of git with milestone 10 (all places at once)
+    return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"), log=log)
 
 
 # ---------- messages from the dashboard: Note, Blocker, Unblock ----------

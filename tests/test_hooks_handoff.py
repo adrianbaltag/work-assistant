@@ -105,6 +105,17 @@ def test_the_tick_text_names_the_handoff(tmp_path):
     assert "handoffs/HANDOFF.md: under ## Last update" in said and "tracking_log.md" not in said
 
 
+def test_the_tick_text_commits_the_handoff_as_the_skills_do(tmp_path):
+    """Group 3 review 2026-12-14: the skills git add handoffs/HANDOFF.md, so the tick text does too. Left out, the
+    handoff edit stays uncommitted and the next session finds it as a leftover change. (Out of git comes with M10.)"""
+    settings, work = handoff_ticket(tmp_path)
+    begin(settings, work)
+    said = hooks.after_edit({"session_id": SESSION, "cwd": str(work), "tool_name": "Edit",
+                             "tool_input": {"file_path": str(tick(work))}}, NOW)
+    commit = said[said.index("git add"):said.index("git commit")]
+    assert "handoffs/HANDOFF.md" in commit
+
+
 def test_a_pending_handoff_pauses_the_next_step(tmp_path):
     settings, work = handoff_ticket(tmp_path, log=LOG.replace("M2 — parse the alarm file\nand write its tests.",
                                                               "PENDING (user, 2026-10-22): waiting for the lab."))

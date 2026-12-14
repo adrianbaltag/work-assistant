@@ -1468,6 +1468,42 @@ def test_the_flowchart_has_no_draw_io_part():
         assert "draw.io" not in text and "drawio" not in text
 
 
+def fences(text):
+    """Every fenced block as (opening line number, its lines). A fence that opens inside another is an error."""
+    blocks, inside, start, body = [], False, 0, []
+    for number, line in enumerate(text.splitlines(), 1):
+        mark = line.strip()
+        if not mark.startswith("```"):
+            if inside:
+                body.append(line)
+            continue
+        if not inside:
+            inside, start, body = True, number, []
+        elif mark == "```":
+            blocks.append((start, body))
+            inside = False
+        else:
+            raise AssertionError(f"line {number}: {mark} opens inside the block from line {start}")
+    assert not inside, f"the block from line {start} never closes"
+    return blocks
+
+
+@pytest.mark.parametrize("readme", ["README.md", "ticket-flow/README.md"])
+def test_no_readme_block_opens_another_block_inside_it(readme):
+    """Group 3 review 2026-12-14: the status line's json block sat inside step 8's markdown block (pasted into
+    work_repos/CLAUDE.md), so it closed that block early and the rest dropped out of it."""
+    fences((PLUGIN.parent / readme).read_text(encoding="utf-8"))
+
+
+def test_the_status_line_steps_are_not_in_the_block_people_paste_into_claude_md():
+    main = (PLUGIN.parent / "README.md").read_text(encoding="utf-8")
+    for _, body in fences(main):
+        assert not any(line.startswith("### The status line") for line in body)
+    assert "### The status line" in main
+    step_8 = main[main.index("**8. Add these lines to `work_repos\\CLAUDE.md`:**"):main.index("**9. Trust the folder once.**")]
+    assert "statusline.py" not in step_8 and "## Dashboard sync" in step_8
+
+
 def test_both_readmes_list_every_skill_folder_and_credit_the_catalog():
     """Review 2026-12-05: both READMEs get every ticket-flow change (CLAUDE.md). The list comes from the
     folders, so a new skill fails here until both tables have its row."""
