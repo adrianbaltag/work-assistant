@@ -5,9 +5,11 @@ Work Claude runs it (when a hook asks), and the hooks in work_repos_hooks.py cal
     python project_note.py create ABC-123 --title "Alarm update" --goal "One or two lines"
     python project_note.py sync   ABC-123
 
-Each work_repos project folder has a tracking_log.md with three sections:
+Each work_repos project folder has a card file with three sections (see card_file): handoffs/HANDOFF.md,
+else the newest handoff in COMPLETED_HANDOFFS/, else the old tracking_log.md:
     ## Now working on   -> status (PENDING ... = pending + blocked_by); working_on: when there is no checklist
     ## Next up          -> next: when the checklist has no milestone after the current one
+                           (tick boxes: the open ones only, joined by "; ")
     ## Last update      -> "date · Claude · text" history line(s) from the newest-dated line(s)
                            (not Claude's copy of a dashboard message: the card has the user's own line)
 An empty ## Goal on the card is filled once from ticket.md's description.
@@ -23,7 +25,9 @@ from pathlib import Path
 import dashboard_inbox
 import notes
 
-TRACKING_LOG = "tracking_log.md"
+TRACKING_LOG = "tracking_log.md"     # the old card file: read when the folder has no handoff yet
+HANDOFF = "handoffs/HANDOFF.md"      # the handoff (the handoff skill writes it): the card reads it first
+COMPLETED_HANDOFFS = "COMPLETED_HANDOFFS"   # finished handoffs, named handoff-YYYYMMDD-HHMM.md (newest name = newest)
 REQUIREMENTS = "requirements.md"     # its "- [x] M1 — ..." lines are the milestones (the hooks check them)
 TICKET = "ticket.md"                 # made by the app's + New project: the Jira description the person pasted
 DESCRIPTION_HEADING = "## Description (pasted from Jira)"
@@ -31,7 +35,7 @@ GOAL_HEADING = "## Goal"
 GOAL_CHARS = 300                     # an empty Goal gets at most this much of the description
 SOURCE = notes.WORK_SOURCE   # source: work_repos = this card follows a work_repos folder (and may be auto-archived)
 WHO = "Claude"
-STAMP_FIELD = "sync_stamp"  # card field: mtime_ns-size of tracking_log.md and requirements.md at the last sync
+STAMP_FIELD = "sync_stamp"  # card field: mtime_ns-size of the card file and requirements.md at the last sync
 MOVED_TO_PROD = "Folder left work_repos (moved to prod): archived automatically"
 BACK_FROM_PROD = "Folder back in work_repos: restored automatically"
 # The same two lines as written before the rename (work_jira): read as the new ones, never written.
@@ -46,25 +50,54 @@ ENDED = {COMPLETED_CLOSED: "Ticket closed", notes.COMPLETED: "Completed", MARKED
          MOVED_TO_PROD: "Moved to prod"}
 SECTIONS = {"now working on": "now", "next up": "next", "last update": "last"}
 HEADINGS = {"now": "## Now working on", "next": "## Next up", "last": "## Last update"}
+BOX = re.compile(r"[-*]\s+\[([ xX])\]\s*(.*)")     # a tick box line under ## Next up: "- [ ] email it"
 
 
 class SyncError(Exception):
-    """tracking_log.md is missing or does not have the three headings. The message says what to fix."""
+    """The card file is missing or does not have the three headings. The message says what to fix."""
 
 
 class NoCard(Exception):
     """The project has no open dashboard card yet."""
 
 
-# ---------- reading tracking_log.md ----------
+# ---------- reading the card file (handoffs/HANDOFF.md or tracking_log.md) ----------
 
-def read_tracking_log(text):
-    """The sections of tracking_log.md: {"now": one line, "next": one line, "last": [lines]}.
+def card_file(work_folder):
+    """The file the card reads, or None when there is none:
+    1. handoffs/HANDOFF.md,
+    2. else the newest handoff in COMPLETED_HANDOFFS/ (a finished project keeps its card): newest = the last name,
+       because the move names it handoff-YYYYMMDD-HHMM.md (a file's time can change when it is copied),
+    3. else the old tracking_log.md.
+    """
+    work = Path(work_folder)
+    if (work / HANDOFF).is_file():
+        return work / HANDOFF
+    try:
+        finished = [f for f in (work / COMPLETED_HANDOFFS).iterdir() if f.suffix.lower() == ".md" and f.is_file()]
+    except OSError:                     # no COMPLETED_HANDOFFS/ (or it can't be opened): no finished handoff
+        finished = []
+    if finished:
+        return max(finished, key=lambda f: f.name.casefold())
+    return work / TRACKING_LOG if (work / TRACKING_LOG).is_file() else None
+
+
+def shown_name(work_folder, file):
+    """The card file's name as people see it in messages: "handoffs/HANDOFF.md", "tracking_log.md"."""
+    try:
+        return Path(file).relative_to(work_folder).as_posix()
+    except ValueError:
+        return Path(file).name
+
+
+def read_tracking_log(text, name=TRACKING_LOG):
+    """The sections of a card file: {"now": one line, "next": one line, "last": [lines]}. name = for the errors.
 
     Only "# " and "## " lines are headings: "### Phase 2" or "#42 needs review" are part of the section.
     "last" = the entry(ies) with the newest "YYYY-MM-DD — " date, wherever they are in the section
     (Claude may add new entries at the top or the bottom). An entry = a dated line plus the undated lines
     after it (see last_entries). No dated line = the first line. Empty = [].
+    "next" with tick boxes = the open boxes only, in order, joined by "; " (see open_boxes).
     """
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)       # the rules comment at the top is not content
     found, key = {}, None
@@ -77,14 +110,34 @@ def read_tracking_log(text):
             found[key].append(line.strip())
     missing = [HEADINGS[k] for k in HEADINGS if k not in found]
     if missing:
-        raise SyncError(f"tracking_log.md has no {', '.join(missing)} heading. "
-                        "Put the headings back (as in _templates), then run project_note.py sync again.")
+        raise SyncError(f"{name} has no {', '.join(missing)} heading. "
+                        "Put the headings back, then run project_note.py sync again.")
     log = {k: " ".join(part for part in lines if part) for k, lines in found.items()}
+    boxes = open_boxes(found["next"])
+    if boxes is not None:
+        log["next"] = "; ".join(boxes)
     lines = [part for part in found["last"] if plain(part)]      # "**" or "- **" alone: nothing once cleaned
     entries = last_entries(lines)
     newest = max((last_update(e, None)[0] for e in entries), default=None)     # "YYYY-MM-DD" sorts like a date
     log["last"] = [e for e in entries if last_update(e, None)[0] == newest] if newest else lines[:1]
     return log
+
+
+def open_boxes(lines):
+    """The open tick boxes' text under ## Next up, in order, or None when the section has no box at all.
+
+    A box = its "- [ ] " line plus the plain lines after it (a box may run on). "- [x]" boxes are done: left out.
+    """
+    if not any(BOX.fullmatch(line) for line in lines):
+        return None
+    boxes = []                          # [ticked, text] for each box
+    for line in lines:
+        match = BOX.fullmatch(line)
+        if match:
+            boxes.append([match[1] != " ", match[2].strip()])
+        elif line and boxes:
+            boxes[-1][1] = f"{boxes[-1][1]} {line}".strip()
+    return [text for ticked, text in boxes if not ticked and text]
 
 
 def last_entries(lines):
@@ -101,12 +154,16 @@ def last_entries(lines):
     return [e for e in entries if last_update(e, None)[1]]
 
 
-def read_log_file(log_file):
-    """read_tracking_log of a tracking_log.md file. A file that is not UTF-8 (Notepad's ANSI) is a SyncError."""
+def read_log_file(log_file, name=None):
+    """read_tracking_log of a card file. A file that is not UTF-8 (Notepad's ANSI) is a SyncError.
+
+    name = the file as the errors call it (default: the file's own name).
+    """
+    name = name or Path(log_file).name
     try:
-        return read_tracking_log(Path(log_file).read_text(encoding="utf-8-sig"))
+        return read_tracking_log(Path(log_file).read_text(encoding="utf-8-sig"), name)
     except UnicodeDecodeError:
-        raise SyncError(f"{TRACKING_LOG} is not saved as UTF-8, so it can't be read. Open it in Notepad, choose "
+        raise SyncError(f"{name} is not saved as UTF-8, so it can't be read. Open it in Notepad, choose "
                         "File > Save As, set Encoding to UTF-8, save it over the same file, then try again.") from None
 
 
@@ -241,18 +298,19 @@ def work_project(work_repos_folder, cwd):
     return None
 
 
-# ---------- sync: tracking_log.md -> dashboard card ----------
+# ---------- sync: the card file -> dashboard card ----------
 
 def sync(projects_folder, work_folder, now):
     """Copy working_on / next / status / blocked_by and a new history line into the card.
 
     working_on / next come from requirements.md's checklist when it has one (see steps).
     """
-    log_file = Path(work_folder) / TRACKING_LOG
-    if not log_file.is_file():
-        raise SyncError(f"No {TRACKING_LOG} in {work_folder}. Create it from _templates first.")
+    log_file = card_file(work_folder)
+    if log_file is None:
+        raise SyncError(f"No {HANDOFF} or {TRACKING_LOG} in {work_folder}. Write {HANDOFF} first, "
+                        "then run project_note.py sync again.")
     stamp = work_stamp(work_folder)         # before reading: a file saved while we read is synced again next time
-    log = read_log_file(log_file)
+    log = read_log_file(log_file, shown_name(work_folder, log_file))
     card = notes.find_project(projects_folder, Path(work_folder).name)
     if card is None:
         raise NoCard(Path(work_folder).name)
@@ -267,7 +325,7 @@ def sync(projects_folder, work_folder, now):
     entries = [last_update(line, now) for line in log["last"]]
     entries = [e for e in entries if not dashboard_inbox.is_echo(e[1])]      # the user's own line is there already
     in_log = {" ".join(said.split()) for _, said in entries}      # their own History lines: never replaced
-    for date, said in reversed(entries):      # each goes on top, so reversed keeps tracking_log's order
+    for date, said in reversed(entries):      # each goes on top, so reversed keeps the file's order
         if not already_in_history(text, date, said):
             day = date or now.strftime("%Y-%m-%d")                 # an entry without a date is today's
             text = grown_entry(text, day, said, in_log) or notes.add_history(text, said, day, who=WHO)
@@ -312,7 +370,7 @@ def already_in_history(text, date, said):
 def grown_entry(text, date, said, in_log=()):
     """The note text with Claude's History line for this log entry replaced by its text of now, or None.
 
-    Grown: an entry that got more words in tracking_log.md starts with the words the card already has.
+    Grown: an entry that got more words in the card file starts with the words the card already has.
     Shrunk: the card's line starts with the words the entry has now (the card follows the log).
     Either way the card keeps one line for it, not two (see starts_entry for "starts with").
     Only Claude's own line of the same day (date) is ever replaced, never the line of another entry that
@@ -345,26 +403,26 @@ def starts_entry(start, whole):
 
 
 def work_stamp(work_folder):
-    """The changed time and size of tracking_log.md and requirements.md, as text ("none" = no such file).
+    """The changed time and size of the card file (see card_file) and requirements.md, as text ("none" = no such file).
 
     The card keeps it (STAMP_FIELD) from the last sync: a different stamp now = the files changed since.
     """
     parts = []
-    for name in (TRACKING_LOG, REQUIREMENTS):
+    for file in (card_file(work_folder) or Path(work_folder) / TRACKING_LOG, Path(work_folder) / REQUIREMENTS):
         try:
-            parts.append(notes.file_stamp(Path(work_folder) / name))
+            parts.append(notes.file_stamp(file))
         except OSError:
             parts.append("none")
     return " ".join(parts)
 
 
 def needs_sync(card, work_folder):
-    """True when tracking_log.md or requirements.md is not as it was at the card's last sync (see work_stamp),
+    """True when the card file or requirements.md is not as it was at the card's last sync (see work_stamp),
     or when the card's folder: line names another place (work_jira renamed to work_repos by hand, for example).
 
     A card that was never synced has no stamp: it needs one sync.
     """
-    if not (Path(work_folder) / TRACKING_LOG).is_file():
+    if card_file(work_folder) is None:
         return False
     fields = notes.parse_note((Path(card) / notes.NOTE_FILE).read_text(encoding="utf-8-sig"))[0]
     return (fields.get(STAMP_FIELD, "") != work_stamp(work_folder)
@@ -425,7 +483,7 @@ def create(projects_folder, work_folder, title, goal, now):
             notes.safe_write(note, text.replace("## Goal\n", f"## Goal\n{goal.strip()}\n", 1))
 
     fill_jira(card, name)
-    if (Path(work_folder) / TRACKING_LOG).is_file():
+    if card_file(work_folder):
         sync(projects_folder, work_folder, now)
     else:                                   # created before the md set exists: just link the card
         link_card(card, work_folder)
@@ -636,7 +694,7 @@ def import_missing(projects_folder, work_repos_folder, now):
 
     Rule: every folder in work_repos has a card, on the Dashboard or on the Completed tab.
     A card you archived yourself stays archived; one archived because the folder left (prod) comes back.
-    No tracking_log.md yet = a bare card (title = folder name), filled in once Claude works in the folder.
+    No card file yet (see card_file) = a bare card (title = folder name), filled in once Claude works in the folder.
     A card that can't be made (a stray file has the name, a file is open) is skipped: tried again next session.
     """
     if not str(work_repos_folder).strip():
@@ -654,7 +712,7 @@ def import_missing(projects_folder, work_repos_folder, now):
             if archived and last_event(archived / notes.NOTE_FILE) != MOVED_TO_PROD:
                 continue                                    # you archived it yourself
             create(projects_folder, folder, "", "", now)
-        except SyncError:                                   # bad tracking_log.md headings: the card is made, link it
+        except SyncError:                                   # bad card file headings: the card is made, link it
             try:
                 card = notes.find_project(projects_folder, folder.name)
                 link_card(card, folder)
@@ -696,15 +754,17 @@ def main(argv, settings_path=notes.SETTINGS_FILE, now=None):
         return fail(f"{args.name} is not a project folder (names starting with _ or . are skipped). "
                     "Use a project folder's name.")
 
+    source = card_file(work)
+    source = shown_name(work, source) if source else TRACKING_LOG
     try:
         if args.action == "create":
             card, what = create(projects_folder, work, args.title, args.goal, now)
-            print({"created": f"Dashboard card {args.name} created and filled from {TRACKING_LOG}.",
+            print({"created": f"Dashboard card {args.name} created and filled from {source}.",
                    "restored": f"Dashboard card {args.name} brought back from the Completed tab and updated.",
                    "exists": f"Dashboard card {args.name} already existed: updated it."}[what])
         else:
             sync(projects_folder, work, now)
-            print(f"Dashboard card {args.name} updated from {TRACKING_LOG}.")
+            print(f"Dashboard card {args.name} updated from {source}.")
     except NoCard:
         return fail(f"{args.name} has no dashboard card yet. Run: project_note.py create {args.name} "
                     '--title "short name" --goal "one or two lines"')

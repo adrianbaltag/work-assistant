@@ -54,6 +54,47 @@ def test_a_card_follows_its_work_folder_after_a_change_by_hand(dash, folders):
     assert history[0]["text"] == "M2 ticked" and history[0]["who"] == pn.WHO
 
 
+HANDOFF = """# HANDOFF: DEMO-7
+Written 11/18/2026 09:30 EST. True then: check the code before acting.
+This session: built the report parser.
+
+## Now working on
+M2 — the weekly report
+
+## Next up
+- [x] Parse the report file
+- [ ] Email the report
+- [ ] Schedule it at 6:00
+
+## Last update
+2026-11-17 — M1 ticked, 6 tests green.
+
+## Watch out
+- None.
+
+## Files that matter
+- report.py
+
+## Open, Claude's ideas
+- None.
+"""
+
+
+def test_a_card_made_from_a_handoff_folder_shows_its_now_open_boxes_and_last_update(dash, folders):
+    """Setup rethink M12a: a folder with handoffs/HANDOFF.md (and no tracking_log.md) fills its card."""
+    projects, work_repos = folders
+    work = work_repos / "DEMO-7"
+    (work / "handoffs").mkdir(parents=True)
+    (work / "handoffs" / "HANDOFF.md").write_text(HANDOFF, encoding="utf-8")
+    pn.create(projects, work, "Weekly report", "", NOW)
+    dash.reload()
+    expect(row(dash, "DEMO-7")).to_contain_text("M2 — the weekly report")
+    expect(row(dash, "DEMO-7")).to_contain_text("Email the report; Schedule it at 6:00")       # open boxes only
+    expect(row(dash, "DEMO-7")).not_to_contain_text("Parse the report file")      # a ticked box never shows
+    open_card(dash, "DEMO-7")
+    expect(dash.locator("#v-log li").first).to_contain_text("M1 ticked, 6 tests green.")
+
+
 # ---------- the card ----------
 
 def test_the_box_sends_a_note_and_the_history_shows_it(dash, folders):
