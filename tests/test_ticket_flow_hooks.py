@@ -85,11 +85,10 @@ def test_every_word_the_door_passes_is_one_the_hook_file_knows(tmp_path, capsys)
 
 
 def test_the_gate_runs_before_every_tool_that_writes_a_file():
-    """Bash since 7b: the brain guard refuses a shell command that names the brain folder.
-    Agent and Task since 18a: no third repair round refuses a reviewer start (both names, by version)."""
+    """Bash since 7b: the brain guard refuses a shell command that names the brain folder."""
     (group,) = hook_entries()["PreToolUse"]
     assert set(group["matcher"].split("|")) == {"Write", "Edit", "MultiEdit", "NotebookEdit", "SubagentHandback",
-                                                "Bash", "Agent", "Task"}
+                                                "Bash"}
     (after,) = hook_entries()["PostToolUse"]
     assert {"Write", "Edit", "MultiEdit", "Skill", "SubagentHandback"} <= set(after["matcher"].split("|"))
 

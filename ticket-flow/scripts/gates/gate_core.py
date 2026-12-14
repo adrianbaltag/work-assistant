@@ -208,22 +208,6 @@ def guard(root, session_id, rule, detail):
     finding(root, session_id, "WOULD-BLOCK", rule, detail, may_refuse=new_guards_on(root))
 
 
-# ---------- texts for Claude ----------
-
-texts = []  # What this event hands Claude (the session brief, a rule text). gate_run prints them as one answer.
-
-
-def add_text(text):
-    texts.append(text)
-
-
-def take_texts():
-    """The texts this event collected, and an empty list for the next one."""
-    global texts
-    taken, texts = texts, []
-    return taken
-
-
 def log_problem(root, message, *args):
     """Log something that went wrong in the checks, as opposed to a finding about the project."""
     open_log(project_log(root))

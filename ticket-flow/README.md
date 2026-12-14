@@ -17,7 +17,6 @@ and `settings.ini` live there, not in the plugin.
 | `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole. Nothing else. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. |
-| `wait-what` (skill) | Explains the last message again in simple words. A hook hands its steps when you type `?` or "I don't understand". Based on Matt Pocock's skill (MIT). |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
@@ -181,7 +180,6 @@ The hooks hand it over; no skill is needed.
 | The next session starts and the words are still not there | The message is handed over again. |
 | Every session start while your blocker is on | Claude is told the blocker is still on. |
 
-The how-to for each kind travels with the message (0.2.27): `work_repos_rules.md` no longer holds it.
 Claude writes each message into `handoffs/HANDOFF.md` as one dated line. A note is answered with one line:
 `Got your dashboard note: <your text>. Written to the log.` A blocker makes Claude ask once: stop,
 or work on what the blocker does not touch? Only your Unblock lifts it. The gate stays as it is:
@@ -268,21 +266,6 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    session. Once per session is enough.
    Since 0.2.15 the checks also see `MultiEdit`, and the reviewer by either name (`code-reviewer`
    or `ticket-flow:code-reviewer`). Their texts say "the user", never a name.
-   Since 0.2.27 (setup rethink M18), also behind `"new_guards": "on"`:
-   - `gate_review.py`: no tick while `review-notes.md` holds a finding under "No answer yet" or
-     "Open"; after 2 repair checks no reviewer starts (`Agent` or `Task`) until the user types
-     `another round` (one per time typed); "Repair checks so far" never goes down, and a block with a
-     count keeps its number (a Tidy stops and asks first).
-   - `gate_laptop.py`: `machine=work|personal` in the app's `settings.ini` (missing = work).
-     Personal: a `.py` file importing `loguru`, `structlog`, `logbook`, `logzero` or `eliot` is
-     refused. Work: a file in a ticket-flow plugin folder is never edited (findings go to the
-     brain's `retro_issues/`). The logging rules for that laptop are handed at the first `.py` write
-     (`skills/build-milestone/at-python-*.md`).
-   - `gate_words.py`: a typed `?`, `??` or "don't understand" (loosely spelled) hands the steps of
-     `skills/wait-what/SKILL.md`, every time; a `GLOSSARY.md` with a web address or a login is
-     refused; a new file in `docs/decisions/` hands "add its brain line, after the user's yes".
-   Texts ride on the event (`gate_late.py`), only where the switch is on; elsewhere `gates.log` gets
-   a `would-hand` line.
 
 A crash in one half is logged in `~/.claude/state/ticket-flow-errors.log`, refuses nothing, and the
 other half still runs. Two answers become one: a refusal from either half is one "deny" with both reasons.

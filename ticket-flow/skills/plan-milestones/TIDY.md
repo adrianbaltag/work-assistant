@@ -45,8 +45,7 @@ Yes or no."
      milestone after it moves up one (M5 becomes M6) in every file that names it: its line in
      `requirements.md`, its `### M5` section in `PLAN.md`, the IDs under `## Now working on`
      and `## Next up` in `handoffs/HANDOFF.md`, and its block in `review-notes.md`. Ticked
-     milestones keep their numbers. A block to move has `Repair checks so far` above 0: stop and
-     ask the engineer before moving anything (a hook refuses that move).
+     milestones keep their numbers.
    - Every milestone ticked: Tidy takes the next free number.
    Example: `- [ ] M5 — tidy the folder into the new layout · Done when: test_report_runs
    passes before and after the move · user check — the engineer looks at the folder against
