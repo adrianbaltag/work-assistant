@@ -24,7 +24,6 @@ Review the session, not the code. The goal: fewer mistakes and fewer tokens next
 | Wasted tokens | Was a tool call or a loaded file much bigger than it needed to be? |
 | Rules that did nothing | Which lines did not change what I did? |
 | Missing information | What did I need and could not see (a log, a doc, a read-only login)? |
-| Skills that ran | Did one need a fix that is forever? Run `python3 "${CLAUDE_SKILL_DIR}/scripts/skill_runs.py" report`. |
 
 4. Show me the list, worst first. For each: what happened, the change you suggest, and where it goes
    (the next table).
@@ -59,13 +58,3 @@ findings go into the second brain, one file per retro:
 3. Tell me the file name, and to take a screenshot of it for the Mac.
 
 Never type a time stamp yourself: the script makes every one.
-
-## Skill fixes
-
-`skill_runs.py` (in `scripts/` here) logs each skill run; the Stop hook asks you to record each one.
-
-- The user corrects a skill's work: `note <skill> "<what was corrected>"` right away. No correction: `clean <skill>`.
-- After a note, ask "one-time, or every time?" and record `answer <skill> one-time|every-time`.
-- Every time: show the one line for that skill and where it goes. After the user's OK, add it with a dated
-  comment beside it, like `<!-- 2026-12-14 fix: the time stamp was missing -->`, then `fixed <skill> "<the line>"`.
-- A fix is one line and keeps every safety rule, deny rule and gate. A bigger fix is a normal retro finding.

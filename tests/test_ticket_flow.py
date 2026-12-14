@@ -1951,9 +1951,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_29():                              # 0.2.29: small helpers, the hooks (M26)
+def test_the_plugin_version_is_0_2_27():                              # 0.2.27: one strict reviewer (M22)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.29"
+    assert meta["version"] == "0.2.27"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

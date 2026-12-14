@@ -9,7 +9,3 @@
 "tools/convert_ticket_folder.py" = ["T201"]
 "tools/live_try_log.py" = ["T201"]
 "ticket-flow/skills/ui-standards/scripts/*.py" = ["T201"]   # third-party search tool (MIT), copied unchanged
-"mac-only/skills/decide/scripts/decide.py" = ["T201"]   # command-line tool: its printed lines are its output
-"ticket-flow/skills/writing-for-agents/scripts/check_labels.py" = ["T201"]   # command-line tool
-"ticket-flow/skills/retro/scripts/skill_runs.py" = ["T201"]               # command-line tool
-"ticket-flow/scripts/doctor_due.py" = ["T201"]                            # command-line tool

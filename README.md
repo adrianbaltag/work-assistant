@@ -771,22 +771,21 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in your second brain (`brain_folder=`) and finds them later. |
 | `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\` in your second brain. Also by hand on an old repo. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole: every file, committed or not. Nothing else. |
-| `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. A newer guard asks for it before such an edit. Works in any project. Its `check_labels.py` checks every skill's label (description, name, fields): `python ticket-flow\skills\writing-for-agents\scripts\check_labels.py`. |
+| `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. A newer guard asks for it before such an edit. Works in any project. |
 | `grill-me` (skill) | Type `/ticket-flow:grill-me <your plan>`. Claude questions you hard about the plan (`grilling`) until nothing is assumed; each question has a recommended answer and "yes" takes it. |
 | `grilling` (skill) | The questioning itself (from Matt Pocock's skills). Each word you clear up is saved in the word list. |
 | `domain-modeling` (skill) | The word list: one `GLOSSARY.md` at the top of your work folder for every repo in it (a repo outside it gets its own, only if it needs one). A hard-to-undo choice can be saved as a decision record in `docs/decisions/`. |
 | `systematic-debugging` (skill) | Finds a bug step by step: one command that fails on it, then causes with predictions, one test at a time, the fix test first. Stops after 3 failed fixes. Never touches live systems. |
 | `tdd` (skill) | How to write a good test, one at a time, before the code: agreed test points, fakes only for the outside world (and only doing what the real thing does). |
 | `research` (skill) | A helper reads a tool's official docs in the background and saves one short note, a source beside each fact. |
-| `retro` (skill) | Type `/ticket-flow:retro`. Looks back at the session and lists what to change in the setup, worst first, and where each fix goes. Changes nothing until you pick. At work, a plugin finding is saved in your second brain's `retro_issues\` (one file per retro) to build on the Mac. Its `skill_runs.py` remembers each skill run and each correction: a fix you want every time becomes one line in that skill, after your OK. |
+| `retro` (skill) | Type `/ticket-flow:retro`. Looks back at the session and lists what to change in the setup, worst first, and where each fix goes. Changes nothing until you pick. At work, a plugin finding is saved in your second brain's `retro_issues\` (one file per retro) to build on the Mac. |
 | `wait-what` (skill) | Say "wait what": Claude explains its last message again, in simple words, with one example. |
 | `to-questionnaire` (skill) | A question only someone else can answer: Claude asks you who gets it and what you need back, then writes a question sheet for them. |
 | `caveman` (skill) | Type `/ticket-flow:caveman`: very short answers, every technical fact kept, until you say "normal mode". |
-| `doctor_due.py` (script) | Reminds you, once a day at most, when a setup checkup is due: run `/doctor`, say no to every fix, save the reports in `doctor-reports\` in Claude Code's folder. Due 30 days after the last one, or sooner when skills, hooks, plugins or settings changed. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. |
-| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder, and in every folder: the `/doctor` reminder, the skill label check after a `SKILL.md` edit, and each skill run logged (with the new guards on, Claude records each run as clean or a correction before it stops). |
+| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder. |
 
 You don't have to remember the names: the hooks name the right skill at the right moment, and you
 can also just say "clear this ticket", "plan the milestones" or "build the next milestone".
