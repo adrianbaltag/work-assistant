@@ -262,10 +262,15 @@ SESSION_TIMEOUT = 3 * 60 * 60   # a session still running after 3 hours counts a
 
 
 def run_claude(cmd, cwd, prompt):
-    """Start one real `claude -p` session, its prompt sent on stdin, and wait for it."""
+    """Start one real `claude -p` session, its prompt sent on stdin, and wait for it.
+
+    The claude.ai connectors are off: a live try (2026-12-13) showed them load mid-session, and a role with a
+    fixed tool list (no tool search) took in all 410 of their tools, about $9 a session.
+    """
+    env = {**os.environ, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
     try:
         done = subprocess.run(cmd, cwd=cwd, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                              timeout=SESSION_TIMEOUT)
+                              timeout=SESSION_TIMEOUT, env=env)
     except subprocess.TimeoutExpired:
         log.error("Session still running after 3 hours: stopped")
         return 1, "the session ran for 3 hours and was stopped"

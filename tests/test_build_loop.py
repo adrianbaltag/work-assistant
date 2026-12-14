@@ -506,6 +506,20 @@ def test_run_claude_sends_the_prompt_on_stdin(monkeypatch):
     assert seen["input"] == "---\nhi"
 
 
+def test_run_claude_turns_the_claude_ai_connectors_off(monkeypatch):
+    """Live try 2026-12-13: 410 connector tools loaded mid-session cost ~$9 per checker/pacifier."""
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(cmd, 0, stdout=OK, stderr="")
+    monkeypatch.setattr(bl.subprocess, "run", fake_run)
+    monkeypatch.setenv("SOME_LOGIN", "kept")
+    bl.run_claude(["claude", "-p"], Path("."), "go")
+    assert seen["env"]["ENABLE_CLAUDEAI_MCP_SERVERS"] == "false"
+    assert seen["env"]["SOME_LOGIN"] == "kept"   # the rest of the environment still goes through
+
+
 def test_a_session_that_hangs_3_hours_counts_as_dead(monkeypatch):
     """Finding 6: the timeout path had no test."""
     def fake_run(cmd, **kwargs):
