@@ -775,6 +775,9 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `grill-me` (skill) | Type `/ticket-flow:grill-me <your plan>`. Claude questions you hard about the plan (`grilling`) until nothing is assumed; each question has a recommended answer and "yes" takes it. |
 | `grilling` (skill) | The questioning itself (from Matt Pocock's skills). Each word you clear up is saved in the word list. |
 | `domain-modeling` (skill) | The word list: one `GLOSSARY.md` at the top of your work folder for every repo in it (a repo outside it gets its own, only if it needs one). A hard-to-undo choice can be saved as a decision record in `docs/decisions/`. |
+| `systematic-debugging` (skill) | Finds a bug step by step: one command that fails on it, then causes with predictions, one test at a time, the fix test first. Stops after 3 failed fixes. Never touches live systems. |
+| `tdd` (skill) | How to write a good test, one at a time, before the code: agreed test points, fakes only for the outside world (and only doing what the real thing does). |
+| `research` (skill) | A helper reads a tool's official docs in the background and saves one short note, a source beside each fact. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). What is not fixed goes in `review-notes.md`. |
@@ -791,6 +794,9 @@ The three ticket skills are adapted from [obra/superpowers](https://github.com/o
 (`ticket-flow\LICENSE-mattpocock-skills.txt`). The `writing-for-agents` skill is Matt Pocock's
 `writing-for-agents` from the same repo, with a few lines of ours, MIT license
 (`ticket-flow\skills\writing-for-agents\LICENSE`).
+The `systematic-debugging`, `tdd` and `research` skills are ours, based on Matt Pocock's `diagnosing-bugs`, `tdd`
+and `research` (same repo, commit dc4eb4d, MIT license, `ticket-flow\LICENSE-mattpocock-skills.txt`);
+`systematic-debugging` also keeps three steps from obra/superpowers (`ticket-flow\LICENSE-superpowers.txt`).
 
 **Used the four older skills?** Before the plugin, this repo came with four skills (`writing-plans`,
 `test-driven-development`, `verification-before-completion`, `receiving-code-review`). They are no

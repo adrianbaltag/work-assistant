@@ -20,6 +20,9 @@ and `settings.ini` live there, not in the plugin.
 | `grill-me` (skill) | You type `/ticket-flow:grill-me <your plan>`: Claude starts `grilling` on it. |
 | `grilling` (skill) | Questions you hard about a plan until nothing is assumed. Each question has a recommended answer; "yes" takes it. Saves each cleared-up word with `domain-modeling`. |
 | `domain-modeling` (skill) | Keeps the word list: one `GLOSSARY.md` at the top of the work folder (a repo outside it: its own, only if needed). A hard-to-undo choice can become a decision record in `docs/decisions/`. |
+| `systematic-debugging` (skill) | Finds a bug step by step: a failing command first, ranked causes, the fix test first, stop after 3 failed fixes. |
+| `tdd` (skill) | How to write a good test, one at a time, before the code. |
+| `research` (skill) | A background helper reads a tool's official docs and saves one short note with sources. |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
@@ -302,3 +305,6 @@ The `grilling`, `grill-me` and `domain-modeling` skills are Matt Pocock's, from 
 dc4eb4d), MIT license (`LICENSE-mattpocock-skills.txt`). Ours: one line in `grilling` (save the word),
 and in `domain-modeling` the plain name "decision record" (`docs/decisions/`), where the glossary is, and
 no people's names or IDs in it.
+The `systematic-debugging`, `tdd` and `research` skills are ours, based on Matt Pocock's `diagnosing-bugs`, `tdd`
+and `research` (same repo, commit dc4eb4d, MIT license, `LICENSE-mattpocock-skills.txt`); `systematic-debugging`
+also keeps three steps from obra/superpowers (`LICENSE-superpowers.txt`).

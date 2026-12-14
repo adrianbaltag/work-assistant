@@ -162,3 +162,117 @@ def test_domain_modeling_keeps_the_glossary_map_part():
 
 def test_grill_with_docs_is_not_shipped():
     assert not (SKILLS / "grill-with-docs").exists()
+
+
+# --- milestone 20: best of both, part 1 (systematic-debugging, tdd, research) -----------------
+
+M20_SKILLS = ["systematic-debugging", "tdd", "research"]
+
+
+@pytest.mark.parametrize("name", M20_SKILLS)
+def test_m20_frontmatter_name_is_the_folder(name):
+    assert frontmatter(read(name))["name"] == name
+
+
+@pytest.mark.parametrize("name", M20_SKILLS)
+def test_m20_description_triggers(name):
+    description = frontmatter(read(name))["description"]
+    assert 0 < len(description) <= 1024
+    assert "Use when" in description or "Use for" in description
+
+
+@pytest.mark.parametrize("name", M20_SKILLS)
+def test_m20_skill_is_short_enough(name):
+    assert len(read(name).splitlines()) <= 500
+
+
+@pytest.mark.parametrize("name", M20_SKILLS)
+def test_m20_credit_line_names_the_commit_read(name):
+    lines = credit_lines(read(name))
+    assert len(lines) == 1
+    assert MATT_COMMIT in lines[0]
+    assert "LICENSE-mattpocock-skills.txt" in lines[0]
+    assert "72188b2" not in read(name)
+
+
+def m20_files(name):
+    return sorted((SKILLS / name).glob("*.md"))
+
+
+# The company's name, as a fingerprint, so this public repo does not spell it.
+COMPANY_FINGERPRINT = "aacca8bcb37aefa0c533aaf84f4bcdb9c15dfbf7175da4c6c1ce9d3ec5ba4a02"
+
+
+@pytest.mark.parametrize("name", M20_SKILLS)
+def test_m20_no_company_name(name):
+    for path in m20_files(name):
+        words = set(re.findall(r"[a-z]+", path.read_text(encoding="utf-8").lower()))
+        assert COMPANY_FINGERPRINT not in {hashlib.sha256(w.encode("utf-8")).hexdigest() for w in words}, path.name
+
+
+# systematic-debugging = ours + Matt's diagnosing-bugs lines (SH L455-456).
+
+DEBUG_MERGED = [
+    "Tighten the loop",          # his: make the loop tight
+    "random inputs",             # his: the fuzz loop
+    "old version and the new version",   # his: the old-vs-new loop
+    "Debugger first",            # his: debugger before logs
+    "commit message",            # his: the cause in the commit message
+]
+DEBUG_KEPT = [
+    "Never touch live systems",          # ours: the live-systems rule, no company name
+    "After 3 failed fixes: stop.",       # ours
+    "the same thing working somewhere else",  # ours: compare with working code
+    "tracing.md",                        # ours: trace a bad value back
+]
+
+
+@pytest.mark.parametrize("marker", DEBUG_MERGED + DEBUG_KEPT)
+def test_debugging_has_the_agreed_line(marker):
+    assert marker in read("systematic-debugging")
+
+
+def test_debugging_superpowers_credit_and_python_tracing():
+    text = read("systematic-debugging")
+    assert "LICENSE-superpowers.txt" in text
+    tracing = read("systematic-debugging", "tracing.md")
+    assert "```python" in tracing
+
+
+# tdd = ours + Matt's "mock drift" line and his decision-records line (SH L457).
+
+TDD_MERGED = [
+    "mock drift",
+    "Respect the decision records in `docs/decisions/`",
+]
+TDD_KEPT = [
+    "Agree the test points with me",
+    "a missing folder and a locked file",
+    "tests on both sides",
+    "Read it back through the code",     # examples.md
+]
+
+
+@pytest.mark.parametrize("marker", TDD_MERGED + TDD_KEPT)
+def test_tdd_has_the_agreed_line(marker):
+    text = read("tdd") + read("tdd", "examples.md")
+    assert marker in text
+
+
+@pytest.mark.parametrize("file", ["SKILL.md", "examples.md"])
+def test_tdd_has_no_javascript_example(file):
+    text = read("tdd", file)
+    for sign in ["```js", "```ts", "```javascript", "expect(", "toBe(", "const ", "=>"]:
+        assert sign not in text, sign
+
+
+def test_tdd_examples_are_python():
+    assert read("tdd", "examples.md").count("```python") >= 5
+
+
+# research = ours as it is; only the credit line changes (SH L438, L981).
+
+def test_research_is_ours_as_it_is():
+    lines = his_lines(read("research"), set())
+    assert len(lines) == 36
+    assert fingerprint(lines) == "2f67ad58f2c1a3d52f72b49a8f0c8ea5efd8823350c7e68f1777476346cb79ff"
