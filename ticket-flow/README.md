@@ -70,12 +70,7 @@ layout"); a hook adds those lines to an older `.gitignore`. An old ticket with c
 gets one offer of a Tidy milestone. Say "this ticket is done" and Claude
 closes it at any stage. Something broke after the close: say `reopen: <what broke>`; Claude adds
 `## Reopened` under `## Closed`, and the fix is a new milestone. A new wish is a new ticket with
-its own folder.
-From 0.2.31 a `reopen:` prompt gets 3 parts from the prompt hook (the Status line, the newest
-`## Reopened` part, the project's brain page), and the gate checks a plan: the milestone line's shape,
-no `TBD` in `PLAN.md`, and on a `RISKY:` ticket a dry run, `Undo:` steps and a `Change approved by:`
-line before `Plan approved by`. These refuse only where the ticket's `.claude/gates.json` says
-`"new_guards": "on"`; elsewhere they log WOULD-BLOCK. Limits, and what to do when a write is stopped:
+its own folder. Limits, and what to do when a write is stopped:
 the app's README.md, "The gate: no code before the yes".
 
 ## The second brain
