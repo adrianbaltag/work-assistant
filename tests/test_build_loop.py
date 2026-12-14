@@ -311,7 +311,12 @@ def committing_claude(repo, seen):
 
 def run_main(loop, claude):
     clock = FakeClock()
-    return bl.main(loop, claude=claude, sleep=clock.sleep, now=clock.now)
+    return bl.main(loop, claude=claude, sleep=clock.sleep, now=clock.now, records_dir=records_of(loop))
+
+
+def records_of(loop):
+    """The made-up folder of session records for a test (the real one is ~/.claude/projects)."""
+    return Path(loop).parent / "records"
 
 
 def stop_text(loop):
@@ -1425,3 +1430,482 @@ def test_a_real_folder_name_with_an_accent_in_a_file_path_means_no_merge(merge_s
             return out
     assert run_main(m["loop"], AccentPath(m)) == "stuck"
     assert "zébra project" in stop_text(m["loop"]).lower()
+
+
+# --- 13. Refused calls, sorted by the session's own record ----------------------------------------
+# permission_denials lists every call that came back with a "no", also an auto mode re-check that
+# worked on the repeat (seen 2026-12-14: 10 finished milestones were put aside for it).
+
+RECHECK_TEXT = ("Write did not run yet. The server-side auto mode classifier expected this call not to need a "
+                "review, but it needs one. This is a routine re-check, not an error and not a refusal. "
+                "Issue the action again once, as-is, in your next response.")
+GUARD_TEXT = ("PreToolUse:Bash hook error: The project checks refused this (.claude/gates.json):\n"
+              "- brain-shell: a shell command named the brain folder: the brain is changed only by brain_save.py\n"
+              "  Fix: read brain files with the Read tool.\n"
+              "If a check is wrong, stop and tell the user. Don't work around it.")
+OUTCOMES = {   # what the record row of a tool result carries, as read from real records on 2026-12-14
+    "ok": {},
+    "recheck": {"toolDenialKind": "automode-unavailable",
+                "permissionDecision": {"decision": "reject", "source": "config", "reasonType": "classifier",
+                                       "reasonCode": "classifier:auto-mode:unavailable"}},
+    "guard": {"toolDenialKind": "permission-rule",
+              "permissionDecision": {"decision": "reject", "source": "hook", "reasonType": "hook",
+                                     "reasonCode": "hook:PreToolUse"}},
+    "no": {"toolDenialKind": "permission-rule",
+           "permissionDecision": {"decision": "reject", "source": "config", "reasonType": "rule"}},
+}
+RESULT_TEXT = {"ok": "File created successfully", "recheck": RECHECK_TEXT, "guard": GUARD_TEXT,
+               "no": "Permission to use Bash has been denied."}
+GATE_WRITE = ("Write", {"file_path": "/made-up/repo/gate_git.py", "content": "x = 1\n"})
+BRAIN_CAT = ("Bash", {"command": "cat /made-up/brain/page.md"})
+
+
+def record_rows(calls):
+    """The rows a session record holds for these calls. One call = (tool, input, outcome)."""
+    rows = []
+    for n, (tool, tool_input, outcome) in enumerate(calls):
+        use = {"type": "tool_use", "id": f"toolu_{n}", "name": tool, "input": tool_input}
+        rows.append({"type": "assistant", "message": {"role": "assistant", "content": [use]}})
+        result = {"type": "tool_result", "tool_use_id": f"toolu_{n}", "content": RESULT_TEXT[outcome]}
+        if outcome != "ok":
+            result["is_error"] = True
+        rows.append({"type": "user", "message": {"role": "user", "content": [result]}, **OUTCOMES[outcome]})
+    return rows
+
+
+def write_record(loop, sid, rows):
+    folder = records_of(loop) / "-made-up-repo"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{sid}.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+def recorded_claude(repo, loop, calls, commit=True, record=True):
+    """A fake build session that made these calls: it commits, leaves its record, and its result lists
+    every call that came back with a "no", the way the real `permission_denials` does."""
+    def claude(cmd, cwd, prompt):
+        if is_reviewer(cmd):
+            return 0, OK
+        if commit:
+            (repo / "b.txt").write_text("b\n", encoding="utf-8")
+            git(repo, "add", "b.txt")
+            git(repo, "commit", "-q", "-m", "add b")
+        if record:
+            write_record(loop, "s1", record_rows(calls))
+        denied = [{"tool_name": tool, "tool_input": tool_input} for tool, tool_input, outcome in calls
+                  if outcome != "ok"]
+        return 0, json.dumps({"session_id": "s1", "is_error": False, "result": "built",
+                              "permission_denials": denied})
+    return claude
+
+
+def first_milestone(loop):
+    return bl.read_state(loop / "state.md").groups[0].milestones[0]
+
+
+def test_a_re_check_that_worked_on_the_repeat_does_not_make_the_milestone_wait(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    run_main(loop, recorded_claude(repo, loop, [(*GATE_WRITE, "recheck"), (*GATE_WRITE, "ok")]))
+    milestone = first_milestone(loop)
+    assert (milestone.status, milestone.note) == ("done", f"{git(repo, 'rev-parse', '--short', 'HEAD')} add b")
+
+
+OTHER_WRITE = ("Write", {"file_path": "/made-up/repo/gate_git.py", "content": "x = 2\n"})
+
+
+@pytest.mark.parametrize("calls", [
+    [(*GATE_WRITE, "recheck")],                                            # never sent again
+    [(*GATE_WRITE, "recheck"), (*GATE_WRITE, "recheck")],                  # the repeat got a "no" too
+    [(*GATE_WRITE, "recheck"), (*GATE_WRITE, "ok"), (*GATE_WRITE, "recheck")],   # worked once, then a new "no"
+    [(*GATE_WRITE, "ok"), (*GATE_WRITE, "recheck")],                       # it only worked before the "no"
+    [(*GATE_WRITE, "recheck"), (*OTHER_WRITE, "ok")],                      # what worked later was another call
+    [(*BRAIN_CAT, "no")],                                                  # a plain "no"
+], ids=["not sent again", "repeat refused", "refused again later", "worked only before", "another call worked",
+        "a plain no"])
+def test_a_call_that_never_worked_after_its_no_still_makes_the_milestone_wait(setup, calls):
+    repo, _, loop = setup
+    make_state(setup)
+    run_main(loop, recorded_claude(repo, loop, calls))
+    milestone = first_milestone(loop)
+    assert milestone.status == "waiting"
+    assert "refused" in milestone.note and ("gate_git.py" in milestone.note or "cat /made-up" in milestone.note)
+    assert "waiting/group-3-m10" in milestone.note        # its commit is still put aside
+
+
+def test_no_session_record_means_every_refused_call_counts(setup, caplog):
+    repo, _, loop = setup
+    make_state(setup)
+    with caplog.at_level("WARNING", logger="build_loop"):
+        run_main(loop, recorded_claude(repo, loop, [(*GATE_WRITE, "recheck"), (*GATE_WRITE, "ok")], record=False))
+    assert first_milestone(loop).status == "waiting"
+    assert "No session record for s1" in caplog.text and "counts as refused" in caplog.text
+
+
+def test_a_session_record_that_cannot_be_read_means_every_refused_call_counts(setup, caplog):
+    repo, _, loop = setup
+    make_state(setup)
+    (records_of(loop) / "-made-up-repo" / "s1.jsonl").mkdir(parents=True)     # a folder where the file should be
+    with caplog.at_level("WARNING", logger="build_loop"):
+        run_main(loop, recorded_claude(repo, loop, [(*GATE_WRITE, "recheck"), (*GATE_WRITE, "ok")], record=False))
+    assert first_milestone(loop).status == "waiting"
+    assert "Cannot read the session record" in caplog.text and "counts as refused" in caplog.text
+
+
+def test_a_session_record_with_rows_of_another_shape_means_every_refused_call_counts(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    odd = ['"just a text"', "[1, 2]", '{"message": "text"}', '{"message": {"content": "text"}}',
+           '{"message": {"content": ["text", {"type": "tool_result", "tool_use_id": "never-seen"}]}}', "{half"]
+    folder = records_of(loop) / "-made-up-repo"
+    folder.mkdir(parents=True)
+    (folder / "s1.jsonl").write_text("\n".join(odd) + "\n", encoding="utf-8")
+    run_main(loop, recorded_claude(repo, loop, [(*GATE_WRITE, "recheck"), (*GATE_WRITE, "ok")], record=False))
+    assert first_milestone(loop).status == "waiting"
+
+
+def test_the_log_says_re_check_and_never_refused_for_it(setup, caplog):
+    repo, _, loop = setup
+    make_state(setup)
+    with caplog.at_level("INFO", logger="build_loop"):
+        run_main(loop, recorded_claude(repo, loop, [(*GATE_WRITE, "recheck"), (*GATE_WRITE, "ok")]))
+    assert "re-check, worked on the repeat: Write: /made-up/repo/gate_git.py" in caplog.text
+    assert "refused" not in caplog.text
+
+
+# --- 14. A "no" from one of our own guards (a hook) -----------------------------------------------
+
+def test_a_no_from_our_own_guard_does_not_make_the_milestone_wait(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    run_main(loop, recorded_claude(repo, loop, [(*BRAIN_CAT, "guard")]))
+    assert first_milestone(loop).status == "done"
+
+
+def test_a_call_a_guard_and_auto_mode_both_refused_still_makes_the_milestone_wait(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    run_main(loop, recorded_claude(repo, loop, [(*BRAIN_CAT, "guard"), (*BRAIN_CAT, "no")]))
+    assert first_milestone(loop).status == "waiting"
+
+
+def test_a_guard_no_in_a_row_with_two_results_counts_as_refused(setup):
+    """The row's mark belongs to one result; with two results in the row nobody can say which."""
+    repo, _, loop = setup
+    make_state(setup)
+    rows = record_rows([(*BRAIN_CAT, "guard"), (*GATE_WRITE, "ok")])
+    rows[1]["message"]["content"].append(rows[3]["message"]["content"][0])      # both results in one row
+    del rows[3]
+
+    def claude(cmd, cwd, prompt):
+        code, out = recorded_claude(repo, loop, [(*BRAIN_CAT, "guard")], record=False)(cmd, cwd, prompt)
+        write_record(loop, "s1", rows)
+        return code, out
+    run_main(loop, claude)
+    assert first_milestone(loop).status == "waiting"
+
+
+class RecordedBuilder(Builder):
+    """Builder, and the foreman session whose prompt holds `when` made these calls (record + refused list)."""
+
+    def __init__(self, m, when, calls, **kwargs):
+        super().__init__(m, **kwargs)
+        self.when, self.session_calls = when, calls
+
+    def __call__(self, cmd, cwd, prompt):
+        code, out = super().__call__(cmd, cwd, prompt)
+        if self.role(cmd) == "foreman" and self.when in prompt:
+            write_record(self.m["loop"], "s1", record_rows(self.session_calls))
+            data = json.loads(out)
+            data["permission_denials"] = [{"tool_name": tool, "tool_input": tool_input}
+                                          for tool, tool_input, outcome in self.session_calls if outcome != "ok"]
+            out = json.dumps(data)
+        return code, out
+
+
+def test_the_run_report_shows_a_guard_no_under_its_milestone(merge_setup):
+    m = merge_setup
+    l3_state(m, milestones="10 | open | first\n11 | open | second\n")
+    fake = RecordedBuilder(m, "Build milestone 10", [(*BRAIN_CAT, "guard")])
+    assert run_main(m["loop"], fake) == "all done"
+    report = (m["loop"] / "report-group-3.md").read_text(encoding="utf-8").splitlines()
+    line = next(n for n, text in enumerate(report) if text.startswith("10 | done | first"))
+    assert report[line + 1] == ('  guard "no": brain-shell: a shell command named the brain folder: the brain is '
+                                "changed only by brain_save.py (Bash: cat /made-up/brain/page.md)")
+    assert report[line + 2].startswith("11 | done | second")
+    assert sum('guard "no"' in text for text in report) == 1
+
+
+def test_a_report_with_no_guard_no_has_no_guard_line(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    assert run_main(m["loop"], Builder(m)) == "all done"
+    assert "guard" not in (m["loop"] / "report-group-3.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("calls", [[(*GATE_WRITE, "recheck"), (*GATE_WRITE, "ok")], [(*BRAIN_CAT, "guard")]],
+                         ids=["re-check", "guard"])
+def test_a_fix_session_is_not_stopped_by_a_re_check_or_a_guard_no(merge_setup, calls):
+    m = merge_setup
+    l3_state(m)
+    fake = RecordedBuilder(m, "review findings", calls, verdicts=("VERDICT: FIX", "VERDICT: PASS"))
+    assert run_main(m["loop"], fake) == "all done"
+
+
+def test_a_fix_session_with_a_real_no_still_stops_the_loop(merge_setup):
+    m = merge_setup
+    l3_state(m)
+    fake = RecordedBuilder(m, "review findings", [(*BRAIN_CAT, "no")], verdicts=("VERDICT: FIX", "VERDICT: PASS"))
+    assert run_main(m["loop"], fake) == "stuck"
+    assert "was refused" in stop_text(m["loop"]) and "cat /made-up/brain/page.md" in stop_text(m["loop"])
+
+
+@pytest.mark.parametrize("error", [PermissionError("locked"), FileNotFoundError("no such folder")],
+                         ids=["locked file", "missing folder"])
+def test_a_guard_note_that_cannot_be_written_is_logged_and_the_milestone_stays_done(setup, monkeypatch, caplog,
+                                                                                    error):
+    repo, _, loop = setup
+    make_state(setup)
+    real_write = bl.Path.write_text
+
+    def broken(self, *args, **kwargs):
+        if self.name.startswith("guard-no-"):
+            raise error
+        return real_write(self, *args, **kwargs)
+    monkeypatch.setattr(bl.Path, "write_text", broken)
+    with caplog.at_level("ERROR", logger="build_loop"):
+        run_main(loop, recorded_claude(repo, loop, [(*BRAIN_CAT, "guard")]))
+    assert first_milestone(loop).status == "done"
+    assert "guard-no-group-3.md" in caplog.text and "brain-shell" in caplog.text
+
+
+# --- 15. --reopen: waiting milestones are sent again ------------------------------------------------
+
+PARKED = """# Build loop state
+
+Repo: {repo}
+Main branch: main
+Test command: pytest
+Texts: {texts}
+Reviewer text: {texts}/code-reviewer.md
+
+## Group 3: handoff
+Plan: plan-3.md
+Branch: feat/g3
+Review: done
+Merge: done
+10 | done | the new handoff | de0c2e8 the new handoff
+11 | waiting | start and close | the session made no commit
+
+## Group 4: rules
+Plan: plan-4.md
+Branch: feat/g4
+Review: done
+Merge: done
+Fix rounds: 1
+Fix base: abc1234
+17 | waiting | git hooks | refused: Write: /made-up/gate_git.py (its work is kept on waiting/group-4-m17)
+18 | waiting | the rest | refused: Edit: /made-up/TIDY.md (its work is kept on waiting/group-4-m18-2)
+15 | waiting | the global file (after 17) | held back: builds on 17
+
+## Group 5: skills
+Plan: plan-5.md
+Branch: feat/g5
+Review: done
+Merge: done
+19 | done | grilling | 38bcb91 grilling
+"""
+
+
+def parked_state(tmp_path):
+    return write_state(tmp_path / "loop", body=PARKED)
+
+
+def lines_of(group):
+    return [(m.id, m.status, m.note) for m in group.milestones]
+
+
+def test_reopen_makes_every_waiting_milestone_open_and_keeps_its_branch_name(tmp_path):
+    state = bl.read_state(parked_state(tmp_path))
+    bl.reopen(state)
+    g3, g4, _ = state.groups
+    assert lines_of(g3) == [("10", "done", "de0c2e8 the new handoff"), ("11", "open", "")]
+    assert lines_of(g4) == [("17", "open", "bring in waiting/group-4-m17"),
+                            ("18", "open", "bring in waiting/group-4-m18-2"), ("15", "open", "")]
+
+
+def test_reopen_opens_the_review_and_the_merge_of_a_group_it_touched_only(tmp_path):
+    state = bl.read_state(parked_state(tmp_path))
+    bl.reopen(state)
+    g3, g4, g5 = state.groups
+    assert g3.fields == {"Plan": "plan-3.md", "Branch": "feat/g3"}
+    assert g4.fields == {"Plan": "plan-4.md", "Branch": "feat/g4"}
+    assert g5.fields == {"Plan": "plan-5.md", "Branch": "feat/g5", "Review": "done", "Merge": "done"}
+    assert lines_of(g5) == [("19", "done", "38bcb91 grilling")]
+
+
+def test_reopen_says_what_it_reopened_and_a_second_time_changes_nothing(tmp_path):
+    state = bl.read_state(parked_state(tmp_path))
+    assert bl.reopen(state) == ["Group 3: handoff: 11 start and close",
+                                "Group 4: rules: 17 git hooks (bring in waiting/group-4-m17)",
+                                "Group 4: rules: 18 the rest (bring in waiting/group-4-m18-2)",
+                                "Group 4: rules: 15 the global file (after 17)"]
+    before = bl.render_state(state)
+    assert bl.reopen(state) == []
+    assert bl.render_state(state) == before
+
+
+def test_after_reopen_the_loop_builds_the_first_reopened_milestone_next(tmp_path):
+    state = bl.read_state(parked_state(tmp_path))
+    bl.reopen(state)
+    step = bl.next_step(state)
+    assert (step.kind, step.group.name, step.milestone.id) == ("build", "Group 3: handoff", "11")
+
+
+def test_reopen_is_a_command_line_choice_that_saves_the_state_file(tmp_path, caplog):
+    path = parked_state(tmp_path)
+    assert bl.parse_args(["--reopen", "--loop-dir", str(tmp_path)]).reopen is True
+    assert bl.parse_args([]).reopen is False
+    with caplog.at_level("INFO", logger="build_loop"):
+        bl.reopen_command(path.parent)
+    assert [m.status for g in bl.read_state(path).groups for m in g.milestones] == ["done", "open", "open", "open",
+                                                                                    "open", "done"]
+    assert "Reopened: Group 4: rules: 17 git hooks (bring in waiting/group-4-m17)" in caplog.text
+
+
+def test_reopen_with_nothing_waiting_says_so_and_leaves_the_file_alone(tmp_path, caplog):
+    path = write_state(tmp_path / "loop")
+    before = path.read_bytes()
+    with caplog.at_level("INFO", logger="build_loop"):
+        bl.reopen_command(path.parent)
+    assert path.read_bytes() == before
+    assert "Nothing is waiting" in caplog.text
+
+
+def test_reopen_with_no_state_file_says_to_write_it_first(tmp_path, caplog):
+    with caplog.at_level("ERROR", logger="build_loop"):
+        bl.reopen_command(tmp_path / "no-such-loop")
+    assert "There is no state file" in caplog.text and "Write the state file first" in caplog.text
+
+
+def test_reopen_on_a_locked_state_file_says_what_to_do(tmp_path, caplog, monkeypatch):
+    path = parked_state(tmp_path)
+    before = path.read_bytes()
+
+    def locked(*args, **kwargs):
+        raise PermissionError("locked")
+    monkeypatch.setattr(bl.os, "replace", locked)
+    with caplog.at_level("ERROR", logger="build_loop"):
+        bl.reopen_command(path.parent)
+    assert path.read_bytes() == before
+    assert "Close any program that has it open" in caplog.text
+
+
+def test_the_build_prompt_carries_the_milestones_note(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    path = loop / "state.md"
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "10 | open | the new handoff", "10 | open | the new handoff | left: 12a only"), encoding="utf-8")
+    seen = []
+    run_main(loop, committing_claude(repo, seen))
+    assert "Note: left: 12a only" in seen[0]["prompt"]
+
+
+def test_a_build_prompt_without_a_note_has_no_note_line(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    seen = []
+    run_main(loop, committing_claude(repo, seen))
+    assert "Note:" not in seen[0]["prompt"]
+
+
+def test_the_foreman_may_cherry_pick_and_revert_but_still_not_merge_or_push(tmp_path):
+    cmd = bl.session_command("foreman", "pytest", tmp_path)
+    assert {"Bash(git cherry-pick *)", "Bash(git revert *)"} <= set(flag_values(cmd, "--allowedTools"))
+    denied = flag_values(cmd, "--disallowedTools")
+    assert "Bash(git merge *)" in denied and "Bash(git push *)" in denied
+    assert "Bash(git cherry-pick *)" not in flag_values(bl.session_command("pacifier", "pytest", tmp_path),
+                                                        "--allowedTools")
+
+
+# --- 16. Review round 1: one test per finding -------------------------------------------------------
+
+@pytest.mark.parametrize("bad", [
+    b'{"message": {"content": [{"type": "tool_use", "id": "x"}]}}\n{"caf\xc3',          # cut in a character
+    b'{"message": {"content": [{"type": "tool_use", "id": ["x"], "name": "Write"}]}}\n',
+    b'{"message": {"content": [{"type": "tool_result", "tool_use_id": {"a": 1}}]}}\n',
+], ids=["not utf-8", "a list as id", "a dict as result id"])
+def test_a_session_record_with_a_broken_byte_or_id_still_parks_and_never_crashes(setup, bad, caplog):
+    repo, _, loop = setup
+    make_state(setup)
+    folder = records_of(loop) / "-made-up-repo"
+    folder.mkdir(parents=True)
+    (folder / "s1.jsonl").write_bytes(bad)
+    with caplog.at_level("WARNING", logger="build_loop"):
+        reason = run_main(loop, recorded_claude(repo, loop, [(*GATE_WRITE, "recheck"), (*GATE_WRITE, "ok")],
+                                                record=False))
+    assert reason != "failed"
+    assert first_milestone(loop).status == "waiting"
+
+
+def commit_file(repo, name, text, message):
+    (repo / name).write_text(text, encoding="utf-8")
+    git(repo, "add", name)
+    git(repo, "commit", "-q", "-m", message)
+
+
+def following_foreman(repo, seen):
+    """A foreman that runs the git command its note names, then commits; the reviewer passes."""
+    def claude(cmd, cwd, prompt):
+        if is_reviewer(cmd):
+            return 0, reply("VERDICT: PASS", "r1")
+        seen.append(prompt)
+        found = re.search(r"^Note: bring in \S+?: (git .+)$", prompt, re.MULTILINE)
+        if found:
+            subprocess.run(found.group(1).split() + ["--no-edit"], cwd=repo, check=True, capture_output=True)
+        return 0, reply("built")
+    return claude
+
+
+def test_a_kept_milestone_of_a_group_not_merged_yet_comes_back_once(merge_setup):
+    """Finding 2: its waiting branch also holds the group's earlier milestones. Picking `main..<branch>`
+    would bring those in twice; undoing the "put aside" commit brings back only this one."""
+    m = merge_setup
+    repo = m["repo"]
+    git(repo, "switch", "-q", "-c", "feat/g3")
+    commit_file(repo, "f16.txt", "sixteen\n", "build 16")
+    before = git(repo, "rev-parse", "HEAD")
+    commit_file(repo, "f17.txt", "seventeen\n", "build 17")
+    group = bl.Group("Group 3: handoff", {}, [bl.Milestone("17", "waiting", "git hooks")])
+    kept = bl.put_aside(repo, bl.Step("build", group, group.milestones[0]), before)
+    git(repo, "switch", "-q", "main")
+    l3_state(m, milestones=f"16 | done | lazy | x build 16\n17 | open | git hooks | bring in {kept}\n")
+    seen = []
+    assert run_main(m["loop"], following_foreman(repo, seen)) == "all done"
+    aside = git(repo, "log", "--all", "--format=%h", "--grep", "^Put milestone 17 aside")
+    assert f"Note: bring in {kept}: git revert {aside}" in seen[0]
+    assert (repo / "f17.txt").read_text(encoding="utf-8") == "seventeen\n"
+    assert git(repo, "log", "main", "--format=%s").splitlines().count("build 16") == 1
+
+
+def test_a_kept_milestone_with_no_put_aside_commit_is_picked_from_its_branch(merge_setup):
+    """The by-hand case (milestone 30): its work is a commit on the kept branch only."""
+    m = merge_setup
+    repo = m["repo"]
+    git(repo, "switch", "-q", "-c", "waiting/group-3-m30")
+    commit_file(repo, "glue.txt", "glue\n", "Milestone 30, kept aside")
+    pick = git(repo, "rev-parse", "--short", "HEAD")
+    git(repo, "switch", "-q", "main")
+    l3_state(m, milestones="30 | open | glue | bring in waiting/group-3-m30\n")
+    seen = []
+    assert run_main(m["loop"], following_foreman(repo, seen)) == "all done"
+    assert f"Note: bring in waiting/group-3-m30: git cherry-pick {pick}" in seen[0]
+    assert (repo / "glue.txt").read_text(encoding="utf-8") == "glue\n"
+
+
+def test_a_kept_branch_that_is_gone_stops_with_what_to_do(merge_setup):
+    m = merge_setup
+    l3_state(m, milestones="30 | open | glue | bring in waiting/group-3-m30\n")
+    assert run_main(m["loop"], following_foreman(m["repo"], [])) == "stuck"
+    assert "waiting/group-3-m30" in stop_text(m["loop"]) and "--reopen" not in stop_text(m["loop"])
+    assert "Take the note off" in stop_text(m["loop"])
