@@ -102,9 +102,6 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   always shows **✓ Complete**: you decide.
   Every click asks "Move to Completed?" first. The card leaves the dashboard, and a ticket's work
   folder moves from `work_repos` to your folder for completed projects (both move, or neither does).
-  Its page in your second brain (`projects\<ticket>.md`) moves to `completed_projects\` with its
-  `index.md` line and gets a dated line with the new folder; **Restore** moves it back. No page: nothing moves.
-  A page open in another program: the card still moves, and a note says to move the page by hand.
   The line under the title counts the closed tickets waiting: "N ready to complete".
 - **Folder for completed projects:** the first time, the pop-up asks where it is (it starts with
   `Documents\PROD_SCRIPTS\` and makes it if it is missing). It must be inside your user folder (or on work_repos's drive, if
@@ -426,7 +423,7 @@ Folders in a ticket (the clear-ticket skill makes them in a new ticket):
 | `queries/` | look-up `.sql` you run by hand (the script never reads it) | yes |
 | `docs/diagrams/` | charts | yes |
 | `meetings/` | your meeting notes | no |
-| `drafts/` | messages Claude writes for you to send (questions for the creator or a colleague, the result for the creator) | no |
+| `drafts/` | messages Claude writes for you to send (questions for the creator or a colleague), and `flow-feedback.md` at the close | no |
 | `data/` | exports and samples you put there | no |
 
 An older ticket with code in its top folder: Claude offers once to tidy it, as a milestone of its
@@ -505,8 +502,8 @@ Good to know:
   background agent reads its official docs (extra tokens). The short note lands in
   your second brain, `libraries\<name>.md`. Library notes in the older
   shared folder (from plugin 0.2.3)? Claude offers to move them there.
-- **Flow feedback.** Something in the flow slowed you? Type `/retro`: it lists what to change. At the
-  close Claude reminds you in one line.
+- **Flow feedback.** At the close Claude writes `drafts\flow-feedback.md`: 2 or 3 lines on what
+  slowed you in the flow. Pass it to the colleague who looks after ticket-flow, if you like.
 - **An older ticket** (no `Status` line) is closed too. Claude asks you everything in one message:
   did the creator confirm it, was there a "but", who is the creator, and do you approve the
   milestones. Your one answer opens it.
