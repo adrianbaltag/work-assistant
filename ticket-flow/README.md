@@ -158,6 +158,12 @@ After the join:
 
 Delete the backup yourself, once you are sure nothing is missing.
 
+From 0.2.29 two guards keep the move in one piece, where the session's project has `"new_guards": "on"` in
+`.claude/gates.json` (logged as `WOULD-BLOCK` elsewhere): a shell move or copy of a folder from outside
+`work_repos` into it (`mv`, `cp`, `robocopy`, or the PowerShell move and copy) is refused, and after a bring-in,
+an edit inside the folder brought in is refused for the rest of that session ("Open Claude in that folder
+to start work on it"). The bring-in script's own run passes. `scripts/gates/gate_bring_in.py`.
+
 ## The project summary
 
 When a ticket closes, Claude writes its project summary: what the code does, A to Z, as one short
