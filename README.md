@@ -370,7 +370,7 @@ With this set up, the dashboard follows that work by itself:
 | When | What happens | Tokens? |
 |---|---|---|
 | You click **+ New project** with the box **Work project** ticked | The app makes the card and `work_repos\<ID>\`, with your Jira description and "Created by" as the last part of `requirements.md` (under `## The ticket, as pasted (never change)`). If that folder already exists, the app leaves it as it was and tells you for 5 seconds that the description was not saved. | none |
-| You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `requirements.md`, runs a script that makes the missing starter files (`CLAUDE.md`, `handoffs/HANDOFF.md`, `.gitignore`), folders and the project's page in your second brain, and gets the ticket clear with you. | Claude's normal work |
+| You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `requirements.md`, makes the starter files (`CLAUDE.md`, `handoffs/HANDOFF.md`, `.gitignore`) and folders, and gets the ticket clear with you. | Claude's normal work |
 | You start Claude in a set-up project that is not PENDING | A hook reads `requirements.md` and names the next step: **clear-ticket** (no creator's yes yet), **plan-milestones** (yes, but no approved plan), **build-milestone** (an open milestone; or all ticked: close the ticket). A ticket from before the plugin (no `Status` line): Claude asks you everything once, in one message: did the creator confirm it, was there a "but", who is the creator, and do you approve the milestones? | a few |
 | Claude is about to write a file inside a project folder | A hook (the gate) checks where the ticket stands, and stops code that comes too early. See [The gate](#the-gate-no-code-before-the-yes) below. | none, unless a write is stopped |
 | You start Claude in a set-up project (it has `handoffs/HANDOFF.md`) that is not PENDING and has no `.git` folder | Before anything else, a hook tells Claude to offer you local git (see "Local git in each ticket folder" below). Yes = Claude writes the `.gitignore` if there is none and makes the first commit. No = it asks again next session. | a few |
@@ -445,8 +445,7 @@ Good to know:
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its
   own folder. Claude can read the old folder's code from there.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
-  `work_repos\GLOSSARY.md` (the domain-modeling skill writes it, for clear-ticket and second-brain). Every
-  ticket reads it first: a new ticket's `CLAUDE.md` points to it.
+  `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or
   folder is, who owns what, how to call a service) is saved right away in your second brain, the
   folder `brain_folder=` in `settings.ini` names (for example `Desktop\_2nd_brain`): one page per
@@ -764,7 +763,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 
 | Part | What it does |
 |---|---|
-| `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. A script sets the folder up (starter files, folders, the project's page in your second brain). You answer the four pillars first; "I don't know" is fine. Then one grill message: team defaults and Claude's checks, a recommended answer on each. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". The questions go first, the contract only after the answers. Hooks check `requirements.md` (Status line, headings) and that a "Confirmed" has the creator's yes under it (only where `.claude/gates.json` has `"new_guards": "on"`, until the switch-on milestone). |
+| `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. You answer four questions first; "I don't know" is fine. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". |
 | `plan-milestones` (skill) | Cuts the confirmed ticket into as few milestones as the work needs, each with a proof. Says the price (sessions and reviews) before you approve. Lines in `requirements.md`, short steps in `PLAN.md`. You approve the plan. |
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |

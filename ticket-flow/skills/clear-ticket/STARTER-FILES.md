@@ -1,11 +1,8 @@
 # Starter files
 
-The shapes `scripts/run_ticket_start.py` writes at Step 0, each only when it is missing. Claude
-never copies them by hand: change a shape here and the script writes the new one. The script puts
-the ticket key, the time and today's date in place of `<TICKET-KEY>`, `<MM/DD/YYYY HH:MM> EST`
-and `YYYY-MM-DD`. Keep the `##` headings of `handoffs/HANDOFF.md` exactly as they are: the
-dashboard reads the first three. Keep `Git: main, no push` at the start of its own line: the git
-hook reads it there.
+Step 0 writes these when they are missing. Put the real ticket key and today's date in place
+of the `<...>` parts. Keep the `##` headings of `handoffs/HANDOFF.md` exactly as they are:
+the dashboard reads the first three.
 
 `CLAUDE.md`:
 
@@ -14,9 +11,6 @@ hook reads it there.
 
 - What was agreed with the creator: `requirements.md`
 - Where the work stands: `handoffs/HANDOFF.md` (the dashboard card is filled from it)
-- Team words: `../GLOSSARY.md`, one word list for all work: read it first
-
-Git: main, no push
 ```
 
 `handoffs/HANDOFF.md`:

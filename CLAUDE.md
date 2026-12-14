@@ -31,8 +31,6 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   Restore (`app.py`) moves it back: only a folder Complete moved; an old "Marked done" card comes back card-only.
 - `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy); the plugin's
   `scripts/run_bring_in.py` starts it for the bring-in-repo skill. Pure Python, no Flask.
-- `ticket_start.py`: a ticket folder's missing starter files (shapes in clear-ticket's `STARTER-FILES.md`), folders and
-  brain page `projects/<key>.md` (through `brain_save.py`); the plugin's `scripts/run_ticket_start.py` starts it.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
