@@ -289,6 +289,8 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    after your yes, or "Is <name> finished?"); typing `done` closes early (Now working on + a dated Last update
    line; the handoff stays while a box is open); Stop sends Claude back once while the close is unfinished; a
    finished close writes `~/.claude/state/saved/<session id>`, which clears the status line's NOT SAVED.
+   From 0.2.30 the swap (and `finish`) first syncs the project's dashboard card from the old handoff, so its
+   Last update lines reach the card's History; a card that can't be written (note.md open elsewhere) = nothing moved.
    Since 0.2.15 the checks also see `MultiEdit`, and the reviewer by either name (`code-reviewer`
    or `ticket-flow:code-reviewer`). Their texts say "the user", never a name.
 

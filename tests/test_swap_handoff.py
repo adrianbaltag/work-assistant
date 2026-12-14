@@ -8,6 +8,7 @@ Made-up repo in tmp_path, with "new_guards": "on" (the switch, until milestone 3
 """
 import importlib.util
 import json
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -45,7 +46,8 @@ def repo(tmp_path):
 
 
 def run(repo, *argv, cwd=None):
-    return swap.main(list(argv), cwd=cwd or repo, now=NOW)
+    """settings.ini next to the repo: missing (no dashboard) unless a test writes one. The real one is never read."""
+    return swap.main(list(argv), cwd=cwd or repo, now=NOW, settings_file=repo.parent / "settings.ini")
 
 
 def his_yes_given(monkeypatch, answer=True):
@@ -236,3 +238,84 @@ def test_a_failed_put_back_is_one_plain_sentence(repo, monkeypatch, capsys):
     assert run(repo, "swap") == 1
     err = capsys.readouterr().err
     assert err.count("\n") == 1 and "COMPLETED_HANDOFFS" in err
+
+
+# ---------- the card syncs before the move (M12a: "sync before the move", design review finding 6) ----------
+
+import notes  # noqa: E402
+import project_note as pn  # noqa: E402
+
+EARLIER = "- 2026-12-14 — the plant list read from the CSV\n"      # same day, not carried to the new handoff
+
+
+@pytest.fixture
+def carded(tmp_path, repo):
+    """The repo as work_repos/garden, with a dashboard card not synced since the old handoff's last lines.
+
+    The old handoff has two Last update lines of the newest day; the new one carries only one of them.
+    The card reads the newest day's lines of HANDOFF.md: the earlier one reaches it only from the old handoff.
+    """
+    work_repos = tmp_path / "work_repos"
+    work_repos.mkdir()
+    work = work_repos / "garden"
+    repo.rename(work)
+    projects = tmp_path / "projects"
+    projects.mkdir()
+    settings = f"projects_folder={projects}\nwork_repos_folder={work_repos}\n"
+    (work_repos / "settings.ini").write_text(settings, encoding="utf-8")       # run() reads it: next to the repo
+    notes.new_project(projects, "garden")
+    old = ALL_TICKED.replace("## Last update\n", "## Last update\n" + EARLIER)
+    (work / "handoffs" / "HANDOFF.md").write_text(old, encoding="utf-8")
+    return work, projects
+
+
+def history(projects):
+    text = (notes.find_project(projects, "garden") / notes.NOTE_FILE).read_text(encoding="utf-8")
+    return [(h["date"], h["text"]) for h in notes.read_history(text)]
+
+
+def test_the_real_swap_syncs_the_card_before_the_old_handoff_moves(carded, tmp_path):
+    """The whole flow, his yes typed for real. The earlier line is only in the old handoff: the card has it only
+    when the sync ran before the move."""
+    work, projects = carded
+    talk = tmp_path / "talk.jsonl"
+    talk.write_text(json.dumps({"promptId": "p1", "origin": {"kind": "human"}}) + "\n", encoding="utf-8")
+    assert run(work, "ask", "swap") == 0
+    swap.his_yes.note({"prompt": "yes", "cwd": str(work), "prompt_id": "p1", "transcript_path": str(talk)})
+    assert run(work, "swap") == 0
+    assert done_file(work).is_file()
+    said = [text for _, text in history(projects)]
+    assert any(text.startswith("the plant list read from the CSV") for text in said)
+    assert sum(text.startswith("watering list drawn") for text in said) == 1
+
+
+def test_finish_syncs_the_card_before_the_handoff_moves(carded, monkeypatch):
+    work, projects = carded
+    his_yes_given(monkeypatch)
+    assert run(work, "finish") == 0
+    assert any(text.startswith("the plant list read from the CSV") for _, text in history(projects)), history(projects)
+
+
+def test_a_card_that_cannot_be_written_moves_nothing(carded, monkeypatch, capsys):
+    """The card stays the only copy of the older lines once the handoff moves: no sync = no move."""
+    work, projects = carded
+    his_yes_given(monkeypatch)
+
+    def locked(path, text):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(notes, "safe_write", locked)
+    assert run(work, "swap") == 1
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1 and "dashboard card" in err and "Nothing was moved" in err
+    assert (work / "handoffs" / "HANDOFF.md").read_text(encoding="utf-8").count(EARLIER) == 1
+    assert not (work / "COMPLETED_HANDOFFS").exists()
+
+
+def test_a_repo_without_a_card_still_swaps(carded, monkeypatch):
+    """A repo in work_repos with no dashboard card (or no settings.ini, as in the tests above): nothing to sync."""
+    work, projects = carded
+    shutil.rmtree(notes.find_project(projects, "garden"))
+    his_yes_given(monkeypatch)
+    assert run(work, "swap") == 0
+    assert done_file(work).is_file()
