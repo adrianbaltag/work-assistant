@@ -15,16 +15,12 @@ import project_note as pn
 NOW = datetime(2026, 11, 18, 9, 30, 0)
 
 
-def write_log(work, text="## Now working on\nM1\n"):
-    (work / inbox.LOG_FILE).write_text(text, encoding="utf-8")
+LOG = "## Now working on\nM1\n\n## Next up\n- [ ] M2\n\n## Last update\n2026-11-17 — M0 ticked.\n"
 
 
-def change_log(work):
-    """The log gets a new entry: a different size, and a later time."""
-    file = work / inbox.LOG_FILE
-    file.write_text(file.read_text(encoding="utf-8") + "one more line\n", encoding="utf-8")
-    later = file.stat().st_mtime + 5
-    os.utime(file, (later, later))
+def logged(*lines):
+    """The card file's text with these lines added under ## Last update."""
+    return LOG + "".join(line + "\n" for line in lines)
 
 
 # ---------- add (the app) ----------
@@ -38,7 +34,7 @@ def test_add_makes_one_file_per_message(tmp_path):
     assert first["id"] != second["id"]
     saved = json.loads(files[0].read_text(encoding="utf-8"))
     assert saved == {"id": first["id"], "kind": "note", "text": "Dana wants the csv by Friday",
-                     "sent": "2026-11-18 09:30:00", "seen": "", "log_stamp": "", "reminded": False}
+                     "sent": "2026-11-18 09:30:00", "seen": "", "reminded": False}
 
 
 def test_add_keeps_the_text_on_one_line(tmp_path):
@@ -117,45 +113,35 @@ def test_read_all_skips_a_broken_file_and_logs_it(tmp_path, caplog):
     assert "20261118-093001-000000-bad.json" in caplog.text
 
 
-# ---------- the log stamp ----------
+# ---------- the card file's text ----------
 
-def test_the_log_file_name_is_the_one_the_sync_reads():
-    assert inbox.LOG_FILE == pn.TRACKING_LOG
-
-
-def test_log_stamp_is_empty_without_a_log(tmp_path):
-    assert inbox.log_stamp(tmp_path) == ""
-
-
-def test_log_stamp_changes_when_the_log_changes(tmp_path):
-    write_log(tmp_path)
-    before = inbox.log_stamp(tmp_path)
-    assert before
-    change_log(tmp_path)
-    assert inbox.log_stamp(tmp_path) != before
+def test_log_text_is_the_file_or_empty(tmp_path):
+    file = tmp_path / "HANDOFF.md"
+    assert inbox.log_text(None) == "" and inbox.log_text(file) == ""        # no card file yet
+    file.write_text(LOG, encoding="utf-8")
+    assert inbox.log_text(file) == LOG
+    file.write_bytes("caf\u00e9".encode("cp1252"))                          # saved as ANSI: read, never an error
+    assert inbox.log_text(file).startswith("caf")
 
 
 # ---------- mark_seen and what is still open (the hooks) ----------
 
 def test_a_new_message_is_unseen_and_waiting(tmp_path):
-    write_log(tmp_path)
     message = inbox.add(tmp_path, "note", "hello", NOW)
 
     messages = inbox.read_all(tmp_path)
     assert inbox.unseen(messages) == messages
-    assert inbox.not_written(messages, inbox.log_stamp(tmp_path)) == []
+    assert inbox.not_written(messages, LOG) == []
     assert inbox.status_text(message) == "waiting for Claude"
 
 
-def test_mark_seen_writes_the_date_and_the_log_stamp(tmp_path):
-    write_log(tmp_path)
+def test_mark_seen_writes_the_date(tmp_path):
     message = inbox.add(tmp_path, "note", "hello", NOW)
 
     inbox.mark_seen(tmp_path, [message["id"]], NOW + timedelta(days=1))
 
     seen = inbox.read_all(tmp_path)[0]
     assert seen["seen"] == "2026-11-19"
-    assert seen["log_stamp"] == inbox.log_stamp(tmp_path)
     assert seen["text"] == "hello" and seen["sent"] == message["sent"]
     assert inbox.unseen([seen]) == []
     assert inbox.status_text(seen) == "seen by Claude 2026-11-19"
@@ -170,38 +156,69 @@ def test_mark_seen_touches_only_the_named_messages(tmp_path):
     assert [m["seen"] for m in inbox.read_all(tmp_path)] == ["2026-11-18", ""]
 
 
-def test_seen_but_log_unchanged_is_not_written_yet(tmp_path):
-    write_log(tmp_path)
-    message = inbox.add(tmp_path, "note", "hello", NOW)
+def test_seen_but_not_in_the_log_is_not_written_yet(tmp_path):
+    """Setup rethink M12b ("messages by text"): another change to the file does not count, only the words do."""
+    message = inbox.add(tmp_path, "note", "Dana wants the csv by Friday", NOW)
     inbox.mark_seen(tmp_path, [message["id"]], NOW)
 
     messages = inbox.read_all(tmp_path)
-    assert inbox.not_written(messages, inbox.log_stamp(tmp_path)) == messages
+    assert inbox.not_written(messages, LOG) == messages
+    assert inbox.not_written(messages, logged("2026-11-18 — M1 ticked, 4 tests green.")) == messages
+    assert inbox.not_written(messages, "") == messages                    # no card file yet
 
 
-def test_seen_and_log_changed_is_done(tmp_path):
-    write_log(tmp_path)
-    message = inbox.add(tmp_path, "note", "hello", NOW)
+def test_seen_and_its_words_in_the_log_is_done(tmp_path):
+    message = inbox.add(tmp_path, "note", "Dana wants the csv by Friday", NOW)
     inbox.mark_seen(tmp_path, [message["id"]], NOW)
-    change_log(tmp_path)
 
     messages = inbox.read_all(tmp_path)
-    assert inbox.not_written(messages, inbox.log_stamp(tmp_path)) == []
+    assert inbox.not_written(messages, logged("2026-11-18 — Dashboard note: Dana wants the csv by Friday")) == []
+    assert inbox.not_written(messages, logged("- **2026-11-18** — dashboard note:  Dana wants\n  the CSV by Friday.")) == []
     assert inbox.unseen(messages) == []
 
 
-def test_a_log_made_after_the_handover_counts_as_changed(tmp_path):
-    message = inbox.add(tmp_path, "note", "hello", NOW)
-    inbox.mark_seen(tmp_path, [message["id"]], NOW)          # no tracking_log.md yet: the stamp is ""
-    assert inbox.not_written(inbox.read_all(tmp_path), inbox.log_stamp(tmp_path)) != []
+def test_the_words_must_follow_the_kinds_own_start(tmp_path):
+    """A short note ("ok") must not count as written because the word is somewhere else in the file."""
+    note = inbox.add(tmp_path, "note", "ok", NOW)
+    blocker = inbox.add(tmp_path, "blocker", "waiting for the key", NOW + timedelta(seconds=1))
+    inbox.mark_seen(tmp_path, [note["id"], blocker["id"]], NOW)
 
-    write_log(tmp_path)
+    messages = inbox.read_all(tmp_path)
+    text = logged("2026-11-18 — the parser looks ok", "2026-11-18 — Dashboard note: waiting for the key")
+    assert inbox.not_written(messages, text) == messages
+    text = logged("2026-11-18 — Dashboard note: ok", "2026-11-18 — Dashboard blocker: waiting for the key")
+    assert inbox.not_written(messages, text) == []
 
-    assert inbox.not_written(inbox.read_all(tmp_path), inbox.log_stamp(tmp_path)) == []
+
+def test_a_long_message_counts_when_its_start_is_written(tmp_path):
+    """The hand-over cuts a long message (Claude may write the cut words): its start is enough."""
+    words = "word " * 300
+    message = inbox.add(tmp_path, "note", words, NOW)
+    inbox.mark_seen(tmp_path, [message["id"]], NOW)
+    start = " ".join(words.split())[:inbox.WORDS_CHARS]
+    assert inbox.not_written(inbox.read_all(tmp_path), logged(f"2026-11-18 — Dashboard note: {start} …")) == []
+
+
+def test_an_unblock_without_words_needs_its_line_dated_on_or_after_the_handover(tmp_path):
+    message = inbox.add(tmp_path, "unblock", "", NOW)
+    inbox.mark_seen(tmp_path, [message["id"]], NOW + timedelta(days=1))   # handed over on 2026-11-19
+
+    messages = inbox.read_all(tmp_path)
+    assert inbox.not_written(messages, logged("2026-11-02 — Dashboard unblock")) == messages    # an older one
+    assert inbox.not_written(messages, logged("2026-11-19 — Dashboard unblock")) == []
+    assert inbox.not_written(messages, logged("2026-11-20 — dashboard unblock.")) == []
+
+
+def test_an_unblock_with_words_needs_its_words(tmp_path):
+    message = inbox.add(tmp_path, "unblock", "the key came", NOW)
+    inbox.mark_seen(tmp_path, [message["id"]], NOW)
+
+    messages = inbox.read_all(tmp_path)
+    assert inbox.not_written(messages, logged("2026-11-18 — Dashboard unblock")) == messages
+    assert inbox.not_written(messages, logged("2026-11-18 — Dashboard unblock: the key came")) == []
 
 
 def test_mark_reminded_is_kept_until_the_next_handover(tmp_path):
-    write_log(tmp_path)
     message = inbox.add(tmp_path, "note", "hello", NOW)
     inbox.mark_seen(tmp_path, [message["id"]], NOW)
 

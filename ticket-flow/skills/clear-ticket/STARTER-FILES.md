@@ -1,8 +1,8 @@
 # Starter files
 
 Step 0 writes these when they are missing. Put the real ticket key and today's date in place
-of the `<...>` parts. Keep the three `##` headings of `tracking_log.md` exactly as they are:
-the dashboard reads them.
+of the `<...>` parts. Keep the `##` headings of `handoffs/HANDOFF.md` exactly as they are:
+the dashboard reads the first three.
 
 `CLAUDE.md`:
 
@@ -10,22 +10,33 @@ the dashboard reads them.
 # <TICKET-KEY>
 
 - What was agreed with the creator: `requirements.md`
-- Where the work stands: `tracking_log.md` (the dashboard card is filled from it)
+- Where the work stands: `handoffs/HANDOFF.md` (the dashboard card is filled from it)
 ```
 
-`tracking_log.md`:
+`handoffs/HANDOFF.md`:
 
 ```markdown
-# <TICKET-KEY> — tracking log
+# HANDOFF: <TICKET-KEY>
+Written <MM/DD/YYYY HH:MM> EST. True then: check the code before acting.
+This session: folder set up, ticket read.
 
 ## Now working on
 Understand the ticket
 
 ## Next up
-Get the creator's yes on the real issue
+- [ ] Get the creator's yes on the real issue
 
 ## Last update
 YYYY-MM-DD — folder set up, ticket read
+
+## Watch out
+- Nothing yet.
+
+## Files that matter
+- requirements.md
+
+## Open, Claude's ideas
+- None yet.
 ```
 
 `.gitignore`:
@@ -73,5 +84,5 @@ old/
 | `drafts/` | Messages Claude writes for people: questions for the creator or a colleague | no |
 | `data/` | Exports and samples the engineer puts there | no |
 
-The notes (`ticket.md`, `CLAUDE.md`, `requirements.md`, `PLAN.md`, `tracking_log.md`,
-`review-notes.md`) and `.gitignore` stay in the top folder: the dashboard and the hooks read them there.
+The notes (`CLAUDE.md`, `requirements.md`, `PLAN.md`, `review-notes.md`) and `.gitignore` stay in the top
+folder, and the handoff in `handoffs/HANDOFF.md`: the dashboard and the hooks read them there.

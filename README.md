@@ -128,7 +128,7 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   Your blocker is its own line in note.md (`my_blocker:`); the sync never touches it.
 - **A project that follows a Claude project folder:** Claude also gets your message
   (see "Messages from the dashboard to Claude"). Status, Working on, Next step and Blocked by
-  are shown as text under *Filled in by Claude's files*: change them in `tracking_log.md` or
+  are shown as text under *Filled in by Claude's files*: change them in `handoffs/HANDOFF.md` or
   `requirements.md`. **Save changes** only writes the boxes you changed.
 - **Nothing is ever deleted.** A deleted file moves to the card's own `archive\` folder (put it
   back by hand there). A completed project moves to `projects\_archive\`; **Restore** on the
@@ -148,7 +148,8 @@ the old tab saves nothing: the page says so and shows the fresh list.
 ### Ask Claude
 
 Claude reads the project's files (note.md, sessions, raw) and answers your question. For a work project
-it also reads `ticket.md`, `requirements.md` and `tracking_log.md` from its work_repos folder. In a project card
+it also reads `requirements.md` and `handoffs/HANDOFF.md` from its work_repos folder (an older folder: `ticket.md`
+and `tracking_log.md`). In a project card
 it can also **suggest** changes (fields, a History line, a session note). You see them first;
 nothing is saved until you click **Approve**. The **Ask Claude** page asks about all your open
 projects at once (answers only, no changes).
@@ -368,19 +369,19 @@ With this set up, the dashboard follows that work by itself:
 
 | When | What happens | Tokens? |
 |---|---|---|
-| You click **+ New project** with the box **Work project** ticked | The app makes the card and `work_repos\<ID>\`, with your Jira description and "Created by" in `ticket.md`. If that folder already exists, the app leaves it as it was and tells you for 5 seconds that the description was not saved. | none |
-| You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `ticket.md`, makes the starter files (`CLAUDE.md`, `tracking_log.md`, `.gitignore`) and folders, and gets the ticket clear with you. | Claude's normal work |
+| You click **+ New project** with the box **Work project** ticked | The app makes the card and `work_repos\<ID>\`, with your Jira description and "Created by" as the last part of `requirements.md` (under `## The ticket, as pasted (never change)`). If that folder already exists, the app leaves it as it was and tells you for 5 seconds that the description was not saved. | none |
+| You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `requirements.md`, makes the starter files (`CLAUDE.md`, `handoffs/HANDOFF.md`, `.gitignore`) and folders, and gets the ticket clear with you. | Claude's normal work |
 | You start Claude in a set-up project that is not PENDING | A hook reads `requirements.md` and names the next step: **clear-ticket** (no creator's yes yet), **plan-milestones** (yes, but no approved plan), **build-milestone** (an open milestone; or all ticked: close the ticket). A ticket from before the plugin (no `Status` line): Claude asks you everything once, in one message: did the creator confirm it, was there a "but", who is the creator, and do you approve the milestones? | a few |
 | Claude is about to write a file inside a project folder | A hook (the gate) checks where the ticket stands, and stops code that comes too early. See [The gate](#the-gate-no-code-before-the-yes) below. | none, unless a write is stopped |
-| You start Claude in a set-up project (it has `tracking_log.md`) that is not PENDING and has no `.git` folder | Before anything else, a hook tells Claude to offer you local git (see "Local git in each ticket folder" below). Yes = Claude writes the `.gitignore` if there is none and makes the first commit. No = it asks again next session. | a few |
+| You start Claude in a set-up project (it has `handoffs/HANDOFF.md`) that is not PENDING and has no `.git` folder | Before anything else, a hook tells Claude to offer you local git (see "Local git in each ticket folder" below). Yes = Claude writes the `.gitignore` if there is none and makes the first commit. No = it asks again next session. | a few |
 | You start Claude in an open ticket whose `.gitignore` is from before the folder layout | A hook adds the missing lines (`meetings/`, `drafts/`, `data/`, `old/`), once. On `main` or `master` Claude commits `.gitignore` by name; on another branch it only tells you. | a few |
-| A folder in `work_repos` has no card (an older folder, or one you made by hand) | The next time Claude Code starts, a hook makes a card, named after the folder. If the folder has a `tracking_log.md`, the card is filled from it at once; if not, it fills in once Claude works in that folder. Type a better name on the card any time: the sync never changes it. | none |
-| The folder has a `tracking_log.md` but still no card (rare: the start-up hook could not make it) | After Claude's reply, a hook asks Claude to run one `project_note.py create` command. | a few |
-| Claude updates `tracking_log.md` | After Claude's reply, a hook copies it to the card. The same copy also runs when Claude Code starts and every 30 seconds while the dashboard is open, so a session you ended with Esc, or a line you typed in the log by hand, still reaches the card. What is copied: *Next up* → `next:`, *Last update* → a History line, *Now working on* starting with `PENDING (who, date): reason` → status pending + `blocked_by:`. If `requirements.md` has milestones, they win: first unticked → `working_on:` (e.g. `M8 of 12 · hourly job runs`), the one after it → `next:` (e.g. `M9 · email the report`; short name = text before "· Done when"; a line with a `<placeholder>` is template text and not counted, unless the `<...>` sits inside a `code` quote). Last milestone or all done: `next:` from *Next up*. No milestones: `working_on:` = *Now working on* (when PENDING, only the text after the reason). The dashboard re-reads the cards every 30 seconds, fits the window width, and cuts long text with "…" (hover for all). | none |
+| A folder in `work_repos` has no card (an older folder, or one you made by hand) | The next time Claude Code starts, a hook makes a card, named after the folder. If the folder has a `handoffs/HANDOFF.md`, the card is filled from it at once; if not, it fills in once Claude works in that folder. Type a better name on the card any time: the sync never changes it. | none |
+| The folder has a `handoffs/HANDOFF.md` but still no card (rare: the start-up hook could not make it) | After Claude's reply, a hook asks Claude to run one `project_note.py create` command. | a few |
+| Claude updates `handoffs/HANDOFF.md` | After Claude's reply, a hook copies it to the card. The same copy also runs when Claude Code starts and every 30 seconds while the dashboard is open, so a session you ended with Esc, or a line you typed in the log by hand, still reaches the card. What is copied: *Next up* → `next:`, *Last update* → a History line, *Now working on* starting with `PENDING (who, date): reason` → status pending + `blocked_by:`. If `requirements.md` has milestones, they win: first unticked → `working_on:` (e.g. `M8 of 12 · hourly job runs`), the one after it → `next:` (e.g. `M9 · email the report`; short name = text before "· Done when"; a line with a `<placeholder>` is template text and not counted, unless the `<...>` sits inside a `code` quote). Last milestone or all done: `next:` from *Next up*. No milestones: `working_on:` = *Now working on* (when PENDING, only the text after the reason). The dashboard re-reads the cards every 30 seconds, fits the window width, and cuts long text with "…" (hover for all). | none |
 | You send any message to Claude, in any folder | A hook reminds Claude: when you must do something, give you ONE step, then wait for your result. | ~25 per message |
-| Claude ticks a milestone (`- [x] M2 …`) in the project's `requirements.md` | Right after that edit, a hook gives Claude the end-of-milestone checklist: update `tracking_log.md`, one local git commit of the reviewed files (if the folder has git; never pushed), tell you what's next, then stop. A code milestone is ticked only after the plugin's strict reviewer looked at it. Every later message in that session reminds Claude: one milestone per session, start a new session (or `/clear`). Until then Claude can only write notes in that folder. | ~80 once, then ~40 per message |
-| Claude ticked a milestone but did not update `tracking_log.md` | After Claude's reply, a hook asks Claude once to add today's *Last update* line and move the next milestone up. | a few |
-| You send a **Note**, a **Blocker** or an **Unblock** from a project's card | A hook hands it to Claude when a session starts in that project, or with your next message in a running session. Claude writes it into `tracking_log.md`. See [Messages from the dashboard to Claude](#messages-from-the-dashboard-to-claude) below. | ~200 once per message |
+| Claude ticks a milestone (`- [x] M2 …`) in the project's `requirements.md` | Right after that edit, a hook gives Claude the end-of-milestone checklist: update `handoffs/HANDOFF.md`, one local git commit of the reviewed files (if the folder has git; never pushed), tell you what's next, then stop. A code milestone is ticked only after the plugin's strict reviewer looked at it. Every later message in that session reminds Claude: one milestone per session, start a new session (or `/clear`). Until then Claude can only write notes in that folder. | ~80 once, then ~40 per message |
+| Claude ticked a milestone but did not update `handoffs/HANDOFF.md` | After Claude's reply, a hook asks Claude once to add today's *Last update* line and move the next milestone up. | a few |
+| You send a **Note**, a **Blocker** or an **Unblock** from a project's card | A hook hands it to Claude when a session starts in that project, or with your next message in a running session. Claude writes it into `handoffs/HANDOFF.md`. See [Messages from the dashboard to Claude](#messages-from-the-dashboard-to-claude) below. | ~200 once per message |
 | You close the session | Nothing runs (no hook since 0.2.9). The session's small notepad file in the project's `.claude` folder (it remembers which milestones were ticked when the session started) stays, so `claude --resume` of the same session still knows them. Notepads older than 2 days are deleted at a later start. | none |
 | You move a finished folder out of `work_repos` (for example to your prod folder) | The next time Claude Code starts, a hook moves the card to the Completed tab (how it ended: Moved to prod). **Restore** brings it back. | none |
 
@@ -469,6 +470,8 @@ Good to know:
   note stays in the file, marked removed, and Claude no longer gets it.
   From ticket-flow 0.2.21 project summaries, library notes and screenshots are written straight into
   their brain folders; every other brain page still goes through the save script.
+  From ticket-flow 0.2.22 a ticket folder uses `handoffs/HANDOFF.md` instead of `tracking_log.md`, and the
+  pasted ticket sits at the end of `requirements.md` (see "The handoff headings the hooks read").
   Passwords and tokens never go in: a hook stops them, and Claude saves the steps instead.
 - **Bring in an old notes folder.** Say "bring in my old notes folder `<path>`". Claude reads every
   file, shows one list (note -> page, or "not understood") and waits for your yes. Notes move into
@@ -525,7 +528,7 @@ a **Note**, a **Blocker** and an **Unblock**.
 |---|---|
 | You send it | The app saves it as a small file in the project folder, in `.claude\dashboard-inbox`. The card shows **waiting for Claude**. |
 | Claude gets it | A hook hands it to Claude when a session starts in that folder, or with your next message in a running session. The card then shows **seen by Claude** and the date. |
-| Claude writes it down | Claude adds one line to `tracking_log.md`, for example `2026-11-18 — Dashboard note: <your text>`. That line stays in the log: the card's History already has your own line for the message, so you see it once. |
+| Claude writes it down | Claude adds one line to `handoffs/HANDOFF.md`, for example `2026-11-18 — Dashboard note: <your text>`. That line stays in the log: the card's History already has your own line for the message, so you see it once. |
 
 What Claude does with each kind:
 
@@ -536,7 +539,7 @@ What Claude does with each kind:
   milestone, Claude stops and asks. On a closed ticket Claude still writes the note down, and
   tells you that a fault can be reopened (`reopen: <what broke>`) and a new wish is a new ticket.
 - **Blocker.** Claude writes it down, tells you, and asks once: stop, or work on what the blocker
-  does not touch? Claude writes your answer in `tracking_log.md` (`Blocker answer: ...`), so a
+  does not touch? Claude writes your answer in `handoffs/HANDOFF.md` (`Blocker answer: ...`), so a
   later session follows it and does not ask again. Nothing is locked. Only your **Unblock** lifts
   the blocker: Claude cannot. While it is on, Claude is told about it again at every session start.
 - **Unblock.** The blocker is lifted. Claude writes it down and says so.
@@ -544,15 +547,15 @@ What Claude does with each kind:
 Three checks make sure a message is not lost:
 
 1. You see the `Got your dashboard note` line in Claude's reply. No such line: ask Claude.
-2. If `tracking_log.md` did not change after Claude got the message, a hook reminds Claude once,
+2. If your words are not in `handoffs/HANDOFF.md` after Claude got the message, a hook reminds Claude once,
    after its reply.
-3. If it still did not change, the message is handed over again at the next session start.
+3. If they are still not there, the message is handed over again at the next session start.
 
 Good to know:
 
-- **The checks look at the file, not at the words.** They only see that `tracking_log.md` changed
-  (its time and size). If Claude changed the log for another reason and skipped your note, checks
-  2 and 3 think it is done. Check 1 covers that.
+- **The checks look at the words.** A message counts as written when its line is in the handoff:
+  `Dashboard note:` (or `blocker:`) and then the start of your words. Another change to the file does
+  not count. An Unblock with no words counts once a `Dashboard unblock` line dated that day or later is there.
 - **The card decides if your blocker is on.** That is the `my_blocker:` line in note.md, the one
   the dashboard shows. If you empty that line by hand, Claude is no longer told about the blocker.
   A blocker you set before the project followed a Claude folder is told to Claude too.
@@ -696,31 +699,65 @@ What the hooks do, and when:
   `claude plugin marketplace remove work-assistant`. Do this before you switch the app folder to a
   git branch that has no `ticket-flow` folder.
 
-### The tracking_log.md headings the hooks read
+### The status line (optional)
 
-The hooks copy from these headings in each project's `tracking_log.md` (the **clear-ticket** skill writes this layout):
+From ticket-flow 0.2.23 the plugin has a status line script: model, folder, Git branch and how full
+the context is. Where the new flow is on (a project whose `.claude\gates.json` has `"new_guards": "on"`),
+it also shows a blinking dot and **NOT SAVED: type done** until the session's close has finished.
+
+Open `$HOME\.claude\settings.json` (`notepad $HOME\.claude\settings.json`) and put this block in it,
+with your own path, written with `/`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "python C:/Users/YOUR-NAME/Desktop/work-assistant/ticket-flow/scripts/statusline.py",
+    "refreshInterval": 1
+  }
+}
+```
+
+On a Mac the command is `python3 /Users/YOUR-NAME/Desktop/work-assistant/ticket-flow/scripts/statusline.py`.
+Start Claude again afterwards.
+
+### The handoff headings the hooks read
+
+The card is filled from `handoffs/HANDOFF.md`. No handoff: the newest file in `COMPLETED_HANDOFFS/` (a finished
+project keeps its card), else an older folder's `tracking_log.md`. The hooks copy from these headings
+(the **clear-ticket** skill writes this layout):
 
 ```markdown
 ## Now working on
 PENDING (you, 2026-10-22): waiting for the lab slot.  <!-- only when paused -->
 
 ## Next up
-What comes next, one or more lines.
+- [x] What is done (never shown on the card)
+- [ ] What comes next
+- [ ] And after that
 
 ## Last update
 2026-10-22 — what was done
 ```
 
+Under *Next up*, the open boxes become the card's next step, joined by `; `. No boxes: the lines as they are.
 Under *Last update*, the entry with the newest date becomes the History line, whether it is at the
 top or the bottom. An entry is a dated line plus the undated lines under it. Several entries with that
 same date each become a History line (never twice). If an entry gets more lines later, its History
 line is replaced by the longer text: one line, not two.
 
-Save `tracking_log.md` as UTF-8. The card keeps a `sync_stamp:` line (the time and size of the two
-files at the last copy): it is written by the app, leave it alone.
+Save `handoffs/HANDOFF.md` as UTF-8. The card keeps a `sync_stamp:` line (the time and size of the handoff and
+`requirements.md` at the last copy): it is written by the app, leave it alone.
 
 If a heading is missing, the Stop hook asks Claude once to put it back. You can also update a card
 by hand at any time: `.venv\Scripts\python project_note.py sync ABC-123`.
+
+An older ticket folder (`tracking_log.md` and `ticket.md`) turns into the new shape with one command. The old files
+move to `old/`, nothing is deleted, and the card stays the same:
+
+```powershell
+.venv\Scripts\python tools\convert_ticket_folder.py C:\path\to\work_repos\ABC-123
+```
 
 ### What is in the ticket-flow plugin
 

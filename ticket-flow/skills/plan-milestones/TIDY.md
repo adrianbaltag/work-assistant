@@ -44,7 +44,7 @@ Yes or no."
    - Open milestones: in front of the first open one, and it takes its number. Each open
      milestone after it moves up one (M5 becomes M6) in every file that names it: its line in
      `requirements.md`, its `### M5` section in `PLAN.md`, the IDs under `## Now working on`
-     and `## Next up` in `tracking_log.md`, and its block in `review-notes.md`. Ticked
+     and `## Next up` in `handoffs/HANDOFF.md`, and its block in `review-notes.md`. Ticked
      milestones keep their numbers.
    - Every milestone ticked: Tidy takes the next free number.
    Example: `- [ ] M5 — tidy the folder into the new layout · Done when: test_report_runs
@@ -56,5 +56,5 @@ Yes or no."
    if the folder has none, so `old/` stays out of git.
 7. Get the yes. A first plan: with the rest of the plan, as in Step 7 of `SKILL.md`. Else as
    in "Changing the plan later" (`PLAN-CHANGES.md`): changed lines and price, the engineer's yes,
-   today's date on `Plan approved by`, a line in `tracking_log.md`, and `## Now working on`
+   today's date on `Plan approved by`, a line in `handoffs/HANDOFF.md`, and `## Now working on`
    set to the Tidy milestone.

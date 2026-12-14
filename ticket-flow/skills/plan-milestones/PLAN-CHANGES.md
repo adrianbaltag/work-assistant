@@ -15,10 +15,10 @@ Plans meet reality. When a build session shows that the plan is wrong:
 
 Never renumber or reword a ticked milestone. Show the engineer the changed lines and the new
 price (as in Step 7), get their yes, put today's date on the `Plan approved by` line, and add
-a line under `## Last update` in `tracking_log.md` that says what changed and why.
+a line under `## Last update` in `handoffs/HANDOFF.md` that says what changed and why.
 
 Then commit the change, if the folder has `.git`, so the next session does not find it as
 leftover changes. In the middle of building a milestone: the changed files go in with that
 milestone's commit. At any other time: add the files you changed, by name
-(`git add requirements.md PLAN.md tracking_log.md`), then `git commit -m "Plan changed"`.
+(`git add requirements.md PLAN.md handoffs/HANDOFF.md`), then `git commit -m "Plan changed"`.
 Never push.

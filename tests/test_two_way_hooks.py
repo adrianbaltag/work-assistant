@@ -74,7 +74,7 @@ def test_session_start_hands_a_note_to_claude_and_marks_it_seen(tmp_path):
     assert f'"{NOTE}"' in context and "From the dashboard" in context
     assert for_user == ""
     seen = message(work)
-    assert seen["seen"] == TODAY and seen["log_stamp"] == inbox.log_stamp(work)
+    assert seen["seen"] == TODAY
 
 
 def test_the_message_comes_after_the_tickets_next_step(tmp_path):
@@ -104,12 +104,12 @@ def test_a_folder_without_a_log_still_gets_the_message(tmp_path):
     settings, _ = setup(tmp_path)
     new = work_project(tmp_path, "DEMO-1", log=None, files=["ticket.md"])
     old = work_project(tmp_path, "DEMO-2", log=None, files=["notes.md"])
-    for work, words in ((new, "new project folder"), (old, "no tracking_log.md, so its dashboard card")):
+    for work, words in ((new, "new project folder"), (old, "no handoffs/HANDOFF.md, so its dashboard card")):
         send(work)
         context, _ = begin(settings, work)
         assert words in context and f'"{NOTE}"' in context
         assert "As soon as it exists" in context and "In your next reply" not in context
-        assert message(work)["seen"] == TODAY and message(work)["log_stamp"] == ""
+        assert message(work)["seen"] == TODAY
 
 
 def test_session_start_outside_the_ticket_folder_hands_nothing_over(tmp_path):
@@ -329,7 +329,8 @@ def test_the_blocker_is_told_again_at_every_session_start_until_the_unblock(tmp_
     first, _ = begin(settings, work)
     assert "From the dashboard" in first and "still on" not in first
     write_in_log(work, f"{TODAY} — Dashboard blocker: {BLOCKER}")
-    stamp = message(work)["log_stamp"]
+    file = inbox.read_files(work)[0][0]
+    os.utime(file, (1, 1))                                       # any new mark would give it a new time
 
     for source in ("startup", "resume", "compact", "clear"):
         context, _ = begin(settings, work, source)
@@ -339,7 +340,7 @@ def test_the_blocker_is_told_again_at_every_session_start_until_the_unblock(tmp_
         assert f'still on (sent 2026-10-22 16:05): "{BLOCKER}"' in standing
         assert "If you have not asked in this session yet" in standing and "Nothing to log" in standing
         assert "only the user's Unblock on the dashboard does" in standing
-    assert message(work)["log_stamp"] == stamp                   # a standing fact is not handed over again
+    assert file.stat().st_mtime == 1                             # a standing fact is not handed over again
 
     send(work, "unblock", "", minutes=9)
     lifted, _ = begin(settings, work)
@@ -360,7 +361,7 @@ def test_a_paused_ticket_still_hears_the_standing_blocker(tmp_path):
     settings, work = ticket(tmp_path, log=PAUSED)
     send(work, "blocker", BLOCKER)
     begin(settings, work)
-    write_in_log(work)
+    write_in_log(work, f"{TODAY} — Dashboard blocker: {BLOCKER}")       # M12b: written = its words are in the log
     assert begin(settings, work)[0].startswith("Standing fact")
 
 
@@ -450,7 +451,7 @@ def test_a_session_start_with_many_messages_stays_under_the_cut(tmp_path):
     settings, work = ticket(tmp_path)
     send(work, "blocker", f"blocked {LONG}")
     begin(settings, work)
-    write_in_log(work, f"{TODAY} — Dashboard blocker: blocked")
+    write_in_log(work, f"{TODAY} — Dashboard blocker: blocked {LONG}")      # M12b: its words, not just a change
     for n in range(20):
         send(work, text=f"{n} {LONG}", minutes=n + 1)
 
@@ -564,7 +565,7 @@ def test_the_next_session_start_hands_an_unwritten_message_over_again(tmp_path):
 
     context, _ = begin(settings, work)
 
-    assert f'"{NOTE}" (told before: tracking_log.md has not changed since)' in context
+    assert f'"{NOTE}" (told before: not in tracking_log.md yet)' in context
     assert "Got your dashboard note" in context
     assert message(work)["reminded"] is False                    # handed over again = the Stop hook may ask once more
     assert stop(settings, work)[0] == 2
@@ -583,7 +584,7 @@ def test_a_compacted_or_resumed_session_gets_new_and_unwritten_messages(tmp_path
     assert json.loads(notepad(work).read_text(encoding="utf-8"))["ticked"] == ["M1"]     # the notepad is kept
 
 
-def test_a_log_made_after_the_hand_over_counts_as_written(tmp_path):
+def test_a_log_made_after_the_hand_over_counts_as_written_once_it_holds_the_words(tmp_path):
     settings, _ = setup(tmp_path)
     work = work_project(tmp_path, log=None, files=["ticket.md"])
     send(work)
@@ -591,7 +592,9 @@ def test_a_log_made_after_the_hand_over_counts_as_written(tmp_path):
     assert f'"{NOTE}" (told before' in begin(settings, work)[0]  # still no log: handed over again
 
     (work / "tracking_log.md").write_text(LOG, encoding="utf-8")
+    assert f'"{NOTE}" (told before' in begin(settings, work)[0]  # M12b: a log without its words is not enough
 
+    write_in_log(work)
     assert NOTE not in begin(settings, work)[0]
 
 
@@ -651,7 +654,7 @@ def fail_inbox(monkeypatch, name):
     monkeypatch.setattr(inbox, name, fail)
 
 
-@pytest.mark.parametrize("broken", ["read_all", "mark_seen", "log_stamp"])
+@pytest.mark.parametrize("broken", ["read_all", "mark_seen", "log_text"])
 def test_a_problem_with_the_messages_never_takes_the_rest_of_the_hook_away(tmp_path, monkeypatch, capsys, broken):
     settings, work = ticket(tmp_path)
     plain, _ = begin(settings, work)
@@ -659,7 +662,11 @@ def test_a_problem_with_the_messages_never_takes_the_rest_of_the_hook_away(tmp_p
     fail_inbox(monkeypatch, broken)
 
     assert begin(settings, work) == (plain, "")
-    assert ask(work) == hooks.ONE_STEP
+    said = ask(work)
+    if broken == "log_text":            # the prompt hook never reads the log: it hands the message over as usual
+        assert said.startswith(hooks.ONE_STEP + "\n\nFrom the dashboard")
+    else:
+        assert said == hooks.ONE_STEP
     assert stop(settings, work) == (0, "")
     assert "dashboard messages skipped (made-up problem)" in capsys.readouterr().err
 

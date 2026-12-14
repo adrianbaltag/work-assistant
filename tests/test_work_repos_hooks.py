@@ -207,7 +207,7 @@ def test_session_start_in_an_old_folder_points_to_clear_ticket_for_the_missing_f
     settings, _ = setup(tmp_path)
     work = work_project(tmp_path, "beaver_reports", log=None, files=["notes.md", "query.sql"])
     context, _ = start(settings, work)
-    assert "no tracking_log.md" in context and "already in the folder" in context
+    assert "no handoffs/HANDOFF.md" in context and "already in the folder" in context
     assert "ticket-flow:clear-ticket" in context and "_templates" not in context
 
 

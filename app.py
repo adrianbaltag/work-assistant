@@ -386,7 +386,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         """+ New project. JSON {id, title, status, work, description, created_by}.
 
         The ID is cleaned ("my idea" -> "my_idea"; work "abc-123" -> "ABC-123") and becomes the folder.
-        work = true: also make work_repos\\<ID>\\ with a ticket.md, and mark the card as following it.
+        work = true: also make work_repos\\<ID>\\ with a requirements.md (the pasted ticket), and mark the card as following it.
         """
         data = request.get_json(silent=True)
         data = data if isinstance(data, dict) else {}

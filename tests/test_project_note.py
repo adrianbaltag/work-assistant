@@ -1,8 +1,11 @@
 """work_repos sync, slice 1: project_note.py (the helper that creates and syncs dashboard notes).
 
 All folders are fake (tmp_path) and all text is made up.
+Every test runs twice (setup rethink M12a): on a handoffs/HANDOFF.md in the agreed shape, with tick boxes,
+and on the old tracking_log.md. The card must read both the same way.
 """
 import os
+import re
 from datetime import datetime
 
 import pytest
@@ -34,12 +37,67 @@ PAUSED = LOG.replace("M2 — parse the alarm file\nand write its tests.",
                      "Draft v2 of requirements. Also open: an idea.")
 
 
+SHAPE = {"now": "tracking_log"}     # which file this run of the tests writes (see the shape fixture)
+
+
+@pytest.fixture(autouse=True, params=["handoff", "tracking_log"])
+def shape(request):
+    """Run every test in this file twice: once on handoffs/HANDOFF.md, once on tracking_log.md."""
+    SHAPE["now"] = request.param
+    yield request.param
+    SHAPE["now"] = "tracking_log"
+
+
+def as_handoff(log, name="DEMO-42"):
+    """The same text in the agreed HANDOFF.md shape (title, Written line, This session, six headings).
+
+    The tracking_log title and its rules comment go. Under ## Next up the first line becomes an open box
+    (the lines after it belong to that box) and a ticked box goes above it: a done box never shows on the card.
+    A heading the text lacks stays missing, so a broken log stays broken.
+    """
+    text = re.sub(r"<!--.*?-->", "", log, flags=re.S)
+    text = re.sub(r"\A# [^\n]*\n", "", text)
+    out, in_next, boxed = [], False, False
+    for line in text.splitlines():
+        if re.match(r"#{1,2}\s", line):
+            in_next = line.lstrip("#").strip().lower() == "next up"
+            out.append(line)
+            if in_next:
+                out.append("- [x] M1 — read the alarm file")
+                boxed = False
+            continue
+        if in_next and line.strip() and not boxed:
+            line, boxed = "- [ ] " + line.strip(), True
+        out.append(line)
+    return (f"# HANDOFF: {name}\n"
+            "Written 10/22/2026 18:10 EST. True then: check the code before acting.\n"
+            "This session: a made-up session on the alarm parser.\n\n"
+            + "\n".join(out).strip("\n") + "\n\n"
+            "## Watch out\n- The alarm file may be empty.\n\n"
+            "## Files that matter\n- alarms.py\n\n"
+            "## Open, Claude's ideas\n- None yet.\n")
+
+
+def shaped(log):
+    """log as this run's shape: HANDOFF.md text, or the tracking_log.md text unchanged."""
+    return as_handoff(log) if SHAPE["now"] == "handoff" else log
+
+
+def write_log(folder, log):
+    """Write log into the folder's card file for this run: handoffs/HANDOFF.md or tracking_log.md."""
+    if SHAPE["now"] == "handoff":
+        (folder / "handoffs").mkdir(exist_ok=True)
+        (folder / "handoffs" / "HANDOFF.md").write_text(as_handoff(log, folder.name), encoding="utf-8")
+    else:
+        (folder / "tracking_log.md").write_text(log, encoding="utf-8")
+
+
 def work_project(root, name="DEMO-42", log=LOG, files=()):
-    """A fake work_repos\\<name> folder with a tracking_log.md (log=None: no log yet)."""
+    """A fake work_repos\\<name> folder with this run's card file (log=None: no log yet)."""
     folder = root / "work_repos" / name
     folder.mkdir(parents=True)
     if log is not None:
-        (folder / "tracking_log.md").write_text(log, encoding="utf-8")
+        write_log(folder, log)
     for f in files:
         (folder / f).write_text("x", encoding="utf-8")
     return folder
@@ -68,20 +126,20 @@ def age(path, seconds):
 # ---------- reading tracking_log.md ----------
 
 def test_read_tracking_log_joins_each_section_into_one_line_and_skips_comments():
-    log = pn.read_tracking_log(LOG)
+    log = pn.read_tracking_log(shaped(LOG))
     assert log == {"now": "M2 — parse the alarm file and write its tests.",
                    "next": "M3 — email the report, then run it in Spyder.",
                    "last": ["2026-10-22 — M1 ticked, 4 tests green."]}
 
 
 def test_read_tracking_log_headings_are_case_insensitive_and_sections_may_be_empty():
-    log = pn.read_tracking_log("## NOW WORKING ON\n\n## next up\n\n## Last Update\n")
+    log = pn.read_tracking_log(shaped("## NOW WORKING ON\n\n## next up\n\n## Last Update\n"))
     assert log == {"now": "", "next": "", "last": []}
 
 
 def test_read_tracking_log_missing_headings_is_a_plain_error():
     with pytest.raises(pn.SyncError, match="## Next up.*## Last update"):
-        pn.read_tracking_log("## Now working on\nsomething\n")
+        pn.read_tracking_log(shaped("## Now working on\nsomething\n"))
 
 
 def test_status_from_now_working_on():
@@ -113,13 +171,13 @@ def test_last_update_splits_date_and_text_with_any_dash():
 
 
 def test_read_tracking_log_only_level_1_and_2_headings_end_a_section():
-    log = pn.read_tracking_log(LOG.replace("then run it in Spyder.", "### Phase 2\n#42 needs review."))
+    log = pn.read_tracking_log(shaped(LOG.replace("then run it in Spyder.", "### Phase 2\n#42 needs review.")))
     assert log["next"] == "M3 — email the report, ### Phase 2 #42 needs review."
 
 
 def last_lines(*lines):
     """LOG with these lines under ## Last update (instead of the one it has)."""
-    return pn.read_tracking_log(LOG.replace("2026-10-22 — M1 ticked, 4 tests green.\n", "\n".join(lines) + "\n"))["last"]
+    return pn.read_tracking_log(shaped(LOG.replace("2026-10-22 — M1 ticked, 4 tests green.\n", "\n".join(lines) + "\n")))["last"]
 
 
 def test_read_tracking_log_last_update_is_the_newest_dated_line_wherever_it_is():
@@ -282,7 +340,7 @@ def test_sync_sets_pending_and_blocked_by_then_clears_them(tmp_path):
     pn.sync(projects(tmp_path), work, NOW)
     assert (fields_of(card)["status"], fields_of(card)["blocked_by"]) == (
         "pending", "waiting for the lab admin (`admin_questions.md`).")
-    (work / "tracking_log.md").write_text(LOG, encoding="utf-8")
+    write_log(work, LOG)
     pn.sync(projects(tmp_path), work, NOW)
     assert (fields_of(card)["status"], fields_of(card)["blocked_by"]) == ("active", "")
 
@@ -310,8 +368,7 @@ def test_sync_adds_a_new_history_line_on_top_when_last_update_changes(tmp_path):
     work = work_project(tmp_path)
     card = notes.new_project(projects(tmp_path), "DEMO-42")
     pn.sync(projects(tmp_path), work, NOW)
-    (work / "tracking_log.md").write_text(LOG.replace("2026-10-22 — M1 ticked, 4 tests green.",
-                                                      "2026-10-23 — M2 ticked."), encoding="utf-8")
+    write_log(work, LOG.replace("2026-10-22 — M1 ticked, 4 tests green.", "2026-10-23 — M2 ticked."))
     pn.sync(projects(tmp_path), work, NOW)
     assert [h["text"] for h in history_of(card)] == ["M2 ticked.", "M1 ticked, 4 tests green."]
 
@@ -344,7 +401,7 @@ def test_sync_without_a_card_or_with_a_bad_log_changes_nothing(tmp_path):
         pn.sync(projects(tmp_path), work, NOW)
     card = notes.new_project(projects(tmp_path), "DEMO-42")
     before = (card / "note.md").read_text(encoding="utf-8")
-    (work / "tracking_log.md").write_text("just text\n", encoding="utf-8")
+    write_log(work, "just text\n")
     with pytest.raises(pn.SyncError):
         pn.sync(projects(tmp_path), work, NOW)
     assert (card / "note.md").read_text(encoding="utf-8") == before
@@ -356,7 +413,7 @@ def test_needs_sync_when_the_log_changed_since_the_last_sync(tmp_path):
     assert pn.needs_sync(card, work)                # never synced: no stamp in the card yet
     pn.sync(projects(tmp_path), work, NOW)
     assert not pn.needs_sync(card, work)
-    (work / "tracking_log.md").write_text(LOG.replace("M3", "M4"), encoding="utf-8")
+    write_log(work, LOG.replace("M3", "M4"))
     assert pn.needs_sync(card, work)
     pn.sync(projects(tmp_path), work, NOW)
     assert not pn.needs_sync(card, work)
@@ -476,7 +533,7 @@ def test_archive_gone_again_after_a_hand_restore_once_the_folder_was_worked_on(t
     pn.archive_gone(projects(tmp_path), wj, NOW)
     notes.restore_project(projects(tmp_path), notes.find_archived(projects(tmp_path), "DEMO-2"), NOW)  # Restore button
     os.rename(tmp_path / "prod_DEMO-2", gone)                       # back, and Claude works in it
-    (gone / "tracking_log.md").write_text(LOG.replace("M1 ticked, 4 tests green.", "Hotfix done."), encoding="utf-8")
+    write_log(gone, LOG.replace("M1 ticked, 4 tests green.", "Hotfix done."))
     pn.sync(projects(tmp_path), gone, NOW)
     os.rename(gone, tmp_path / "prod_DEMO-2")                        # and to prod again
     assert pn.archive_gone(projects(tmp_path), wj, NOW) == ["DEMO-2"]
@@ -651,13 +708,15 @@ def test_is_project_folder(tmp_path):
 
 # ---------- slice 3: the app's + New project makes the work_repos folder ----------
 
-def test_start_work_folder_makes_folder_and_ticket_md(tmp_path):
+def test_start_work_folder_makes_folder_and_requirements_md_with_the_pasted_ticket(tmp_path):
+    """Setup rethink M12b: ticket.md went into requirements.md, as its last part."""
     wj = tmp_path / "work_repos"
     wj.mkdir()
     folder, made = pn.start_work_folder(wj, "ABC-123", "Line one\r\nLine two\n", " Mike ")
     assert (folder, made) == (wj / "ABC-123", True)
-    assert (folder / "ticket.md").read_text(encoding="utf-8") == (
-        "# ABC-123\n\nCreated by: Mike\n\n## Description (pasted from Jira)\nLine one\nLine two\n")
+    assert [p.name for p in folder.iterdir()] == ["requirements.md"]
+    assert (folder / "requirements.md").read_text(encoding="utf-8") == (
+        "# ABC-123\n\n## The ticket, as pasted (never change)\nCreated by: Mike\n\nLine one\nLine two\n")
 
 
 def test_start_work_folder_without_text_makes_an_empty_folder(tmp_path):
@@ -668,10 +727,10 @@ def test_start_work_folder_without_text_makes_an_empty_folder(tmp_path):
 
 def test_start_work_folder_never_touches_an_existing_folder(tmp_path):
     work = work_project(tmp_path, log=LOG, files=["ticket.md"])
-    before = sorted((p.name, p.read_text(encoding="utf-8")) for p in work.iterdir())
+    before = sorted((p.as_posix(), p.read_text(encoding="utf-8")) for p in work.rglob("*") if p.is_file())
     folder, made = pn.start_work_folder(tmp_path / "work_repos", "DEMO-42", "new text", "me")
     assert (folder, made) == (work, False)
-    assert sorted((p.name, p.read_text(encoding="utf-8")) for p in work.iterdir()) == before
+    assert sorted((p.as_posix(), p.read_text(encoding="utf-8")) for p in work.rglob("*") if p.is_file()) == before
 
 
 def test_start_work_folder_needs_the_work_repos_folder_to_exist(tmp_path):

@@ -460,8 +460,9 @@ def test_new_work_project_also_makes_the_work_repos_folder(tmp_path, work_client
     response = work_client.post("/api/projects", json={"id": "ABC-123", "title": "Alarms", "status": "active",
                                                        "work": True, "description": "Fix it.", "created_by": "Mike"})
     assert response.json == {"id": "ABC-123"}
-    ticket = (tmp_path / "work_repos" / "ABC-123" / "ticket.md").read_text(encoding="utf-8")
-    assert "Created by: Mike" in ticket and "Fix it." in ticket
+    ticket = (tmp_path / "work_repos" / "ABC-123" / "requirements.md").read_text(encoding="utf-8")
+    assert "## The ticket, as pasted (never change)\nCreated by: Mike" in ticket and "Fix it." in ticket
+    assert not (tmp_path / "work_repos" / "ABC-123" / "ticket.md").exists()
     card = work_client.get("/api/projects/ABC-123").json["project"]
     assert (card["source"], card["folder"]) == ("work_repos", str(tmp_path / "work_repos" / "ABC-123"))
 

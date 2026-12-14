@@ -59,12 +59,12 @@ Status line:
 | Real content but no Status line (a ticket started before this skill) | Ask once, in ONE message, and wait for one answer: 1. "Did the creator confirm what this ticket is about?" 2. "Did they add any "but" or extra wish?" 3. "What is the creator's name?" If the file also has milestone lines and no `Plan approved by` line, the same message asks 4. "Do you approve these milestones as the plan?", with the price said before it (the price, and what to do with that answer: `ticket-flow:plan-milestones`, Step 0). If the answer leaves a question out (often the "but", or the name), ask that one again, once, before anything is written in the file: the proof says only what the engineer answered. Still not answered after that: write nothing in the file, say which answer is missing, and stop there. Yes and no "but": every question is answered by now, so do not ask any of them a second time (Step 8's "but" question is asked), add the CONFIRMED Status line and the proof (Step 8: `Told by <engineer>:`, the creator's name, and the `Asked about a "but":` line with their answer), and change nothing else in the file. A "but": not a yes, see the table in Step 8. No: go to Step 1. With a "but" or a no, the answer to question 4 does not count: no `Plan approved by` line is written, and the milestones stay a draft until the creator's yes. A reply the creator sends later is a new reply: Step 8 asks its "but" question again, for that reply. What the file says counts as the engineer's notes: keep it, and add the new sections around it. |
 
 Then check the starter files. Every ticket folder needs these three. The dashboard card is
-filled from `tracking_log.md`, so without it the card stays empty.
+filled from `handoffs/HANDOFF.md`, so without it the card stays empty.
 
 | File | If it is missing |
 |---|---|
 | `CLAUDE.md` | Write it from "Starter files" at the end of this skill |
-| `tracking_log.md` | Same |
+| `handoffs/HANDOFF.md` | Same |
 | `.gitignore` | Same |
 
 Never overwrite one that is already there (an older `.gitignore` gets its missing folder
@@ -75,22 +75,21 @@ line to the engineer is enough: "I set up the folder."
 
 ## Step 1: read before you ask
 
-1. The ticket. If the user pasted it and there is no `ticket.md`, save it as `ticket.md` in
-   the layout below. Keep the `##` heading exactly as it is, wherever the ticket came from:
-   the dashboard card takes its Goal from the text under it. Leave `Created by:` empty if the
-   ticket does not name its creator.
+1. The ticket. If the user pasted it and `requirements.md` has no pasted part yet, add it as
+   the last part of `requirements.md`, in the layout below (everything else you write in
+   `requirements.md` goes above it). Keep the `##` heading exactly as it is, wherever the ticket
+   came from: the dashboard card takes its Goal from the text under it. Leave `Created by:`
+   empty if the ticket does not name its creator.
 
    ```markdown
-   # <TICKET-KEY>
-
+   ## The ticket, as pasted (never change)
    Created by: <name>
 
-   ## Description (pasted from Jira)
    <the pasted text, unchanged>
    ```
 
-   No ticket key in the text: ask for it, never invent one. A `ticket.md` that is already
-   there is never rewritten.
+   No ticket key in the text: ask for it, never invent one. A pasted part that is already
+   there is never rewritten. An older folder may still have `ticket.md`: read it the same way.
    If this is the engineer's own idea and there is no ticket, see "No ticket" at the end.
 2. What exists today. Look for scripts or notes in the folder that already do part of the job.
    If there are any, tell the engineer in a few plain sentences what they do now. People often
@@ -232,7 +231,7 @@ in this form: other tools read it.
 <empty until a reply is pasted>
 ```
 
-In `tracking_log.md`, set `## Now working on` to one line that starts like this, so the
+In `handoffs/HANDOFF.md`, set `## Now working on` to one line that starts like this, so the
 dashboard card shows the ticket as waiting, and for what:
 
 `PENDING (creator, YYYY-MM-DD): waiting for <name> to answer <N> questions.`
@@ -303,7 +302,7 @@ creator's yes then covers it too.
 
 Give the engineer a message to paste that holds these three parts and ends with:
 "Is this right? Reply yes, or tell me what is wrong." The Status stays WAITING FOR CREATOR,
-and the PENDING line in `tracking_log.md` now says `waiting for <name> to confirm the real issue.`
+and the PENDING line in `handoffs/HANDOFF.md` now says `waiting for <name> to confirm the real issue.`
 
 ## Step 8: is it a real yes?
 
@@ -351,7 +350,7 @@ On a real yes:
    it in this chat and the engineer answered. Then add their answer as a line of its own:
    `Asked about a "but": <the engineer's answer>`.
 
-2. In `tracking_log.md`: remove the PENDING line, write
+2. In `handoffs/HANDOFF.md`: remove the PENDING line, write
    `Plan the milestones` under `## Now working on`, and add under `## Last update`:
    `YYYY-MM-DD — real issue confirmed by <name>`.
 3. Tell the engineer: this part is done, and planning the milestones starts in a new session (or `/clear`).
@@ -368,7 +367,7 @@ In place of those lines write `Said in this chat: <the engineer's own words>`, a
 ## Starter files
 
 A starter file is missing (Step 0): read `STARTER-FILES.md`, next to this file. It holds
-`CLAUDE.md`, `tracking_log.md` and `.gitignore`.
+`CLAUDE.md`, `handoffs/HANDOFF.md` and `.gitignore`.
 
 ## Folder layout
 

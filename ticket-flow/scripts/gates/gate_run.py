@@ -20,7 +20,7 @@ HANDBACK = "SubagentHandback"
 FIXES = {
     "test-first": "Write or change a test file for this first (test_globs in .claude/gates.json say which files count).",
     "skipped-skill": "Run the ui-standards skill first.",
-    "no-milestones": "Add a milestone to requirements.md, and create tracking_log.md, first.",
+    "no-milestones": "Add a milestone to requirements.md, and create handoffs/HANDOFF.md, first.",
     "one-milestone": "One milestone per session: write a progress note and stop. The next one is for a new session.",
     "git": "Make a branch for the open milestone first: git switch -c feat/<milestone>.",
     "list-change": "Ticked milestones never change. Leave the line as it was.",
@@ -29,7 +29,7 @@ FIXES = {
     "brain-write": "Save the fact with brain_save.py (the second-brain skill says how), not with this tool.",
     "brain-shell": "Save the fact with brain_save.py (the second-brain skill says how), and read brain files with "
                    "the Read tool.",
-    "unfinished-session": "Write one line under '## Now working on' in tracking_log.md about where this stands.",
+    "unfinished-session": "Write one line under '## Now working on' in handoffs/HANDOFF.md about where this stands.",
     "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
                     "test, and the user's tested ok for screen work.",
 }

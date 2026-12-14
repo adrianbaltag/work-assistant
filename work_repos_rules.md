@@ -65,7 +65,7 @@ The ticket-flow hooks (README, "Sync with work_repos") check part of it.
   about it too. Only writing is limited.
 - End of milestone, in this order:
   1. prove it  2. tick it in requirements.md
-  3. tracking_log.md: under ## Last update add
+  3. handoffs/HANDOFF.md: under ## Last update add
      `YYYY-MM-DD — M<n> ticked, <proof>, <review>`; put the next unticked
      milestone under ## Now working on and the one after it under ## Next up
   4. if the folder has .git: `git add` the reviewed files and the md
@@ -78,7 +78,7 @@ The ticket-flow hooks (README, "Sync with work_repos") check part of it.
 - The user can send a Note, a Blocker or an Unblock from the dashboard.
   A hook gives it to you at session start or with the next prompt. The
   words in quotes are the user's own.
-- Write each one into tracking_log.md yourself, one line per message
+- Write each one into handoffs/HANDOFF.md yourself, one line per message
   under ## Last update:
   `YYYY-MM-DD — Dashboard note: <text>`,
   `YYYY-MM-DD — Dashboard blocker: <text>` or

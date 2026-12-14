@@ -213,10 +213,11 @@ def test_a_milestone_that_is_built_but_not_reviewed_is_not_built_again():
 def test_the_dashboard_can_read_the_goal_from_the_ticket_file_clear_ticket_writes(tmp_path):
     text = skill_text("clear-ticket")
     layout = next(block for block in re.findall(r"```markdown\n(.*?)```", text, flags=re.S)
-                  if pn.DESCRIPTION_HEADING in block)
+                  if pn.TICKET_HEADING in block)          # M12b: the pasted ticket is the end of requirements.md
     assert "<the pasted text, unchanged>" in layout
-    (tmp_path / pn.TICKET).write_text(layout.replace("<the pasted text, unchanged>", "Report the late orders."),
-                                      encoding="utf-8")
+    (tmp_path / pn.REQUIREMENTS).write_text("# DEMO-1\n\n" + layout.replace("<the pasted text, unchanged>",
+                                                                             "Report the late orders."),
+                                            encoding="utf-8")
 
     assert pn.ticket_goal(tmp_path) == "Report the late orders."
 
@@ -1105,7 +1106,7 @@ def test_the_reviewer_checks_the_folder_layout():
 def test_tidy_renumbers_an_open_milestone_in_every_file_that_names_it():
     """Review finding 2026-12-05: build-milestone finds a milestone's steps in PLAN.md by its ID."""
     step_5 = one_line(item(tidy_text(), "5. "))
-    for file in ("`requirements.md`", "`PLAN.md`", "`tracking_log.md`", "`review-notes.md`"):
+    for file in ("`requirements.md`", "`PLAN.md`", "`handoffs/HANDOFF.md`", "`review-notes.md`"):
         assert file in step_5
 
 
@@ -1333,7 +1334,7 @@ def test_closing_writes_a_short_flow_feedback_note_before_telling_the_engineer()
     assert close.index("Write `drafts/flow-feedback.md`") < close.index("Tell the engineer the ticket is closed")
     feedback = close[close.index("Write `drafts/flow-feedback.md`"):]
     assert "2 or 3 lines" in feedback and "slowed the engineer" in feedback
-    assert "`tracking_log.md`" in feedback and "`review-notes.md`" in feedback
+    assert "`handoffs/HANDOFF.md`" in feedback and "`review-notes.md`" in feedback
     assert "Ask the engineer nothing" in feedback
     assert "the colleague who looks after ticket-flow" in feedback
     assert "new dated block at the end" in feedback                     # reopened and closed again
@@ -1465,6 +1466,42 @@ def test_the_flowchart_has_no_draw_io_part():
     assert not (folder / "drawio.md").exists()
     for text in (our_own_text("flowchart"), (PLUGIN / "README.md").read_text(encoding="utf-8")):
         assert "draw.io" not in text and "drawio" not in text
+
+
+def fences(text):
+    """Every fenced block as (opening line number, its lines). A fence that opens inside another is an error."""
+    blocks, inside, start, body = [], False, 0, []
+    for number, line in enumerate(text.splitlines(), 1):
+        mark = line.strip()
+        if not mark.startswith("```"):
+            if inside:
+                body.append(line)
+            continue
+        if not inside:
+            inside, start, body = True, number, []
+        elif mark == "```":
+            blocks.append((start, body))
+            inside = False
+        else:
+            raise AssertionError(f"line {number}: {mark} opens inside the block from line {start}")
+    assert not inside, f"the block from line {start} never closes"
+    return blocks
+
+
+@pytest.mark.parametrize("readme", ["README.md", "ticket-flow/README.md"])
+def test_no_readme_block_opens_another_block_inside_it(readme):
+    """Group 3 review 2026-12-14: the status line's json block sat inside step 8's markdown block (pasted into
+    work_repos/CLAUDE.md), so it closed that block early and the rest dropped out of it."""
+    fences((PLUGIN.parent / readme).read_text(encoding="utf-8"))
+
+
+def test_the_status_line_steps_are_not_in_the_block_people_paste_into_claude_md():
+    main = (PLUGIN.parent / "README.md").read_text(encoding="utf-8")
+    for _, body in fences(main):
+        assert not any(line.startswith("### The status line") for line in body)
+    assert "### The status line" in main
+    step_8 = main[main.index("**8. Add these lines to `work_repos\\CLAUDE.md`:**"):main.index("**9. Trust the folder once.**")]
+    assert "statusline.py" not in step_8 and "## Dashboard sync" in step_8
 
 
 def test_both_readmes_list_every_skill_folder_and_credit_the_catalog():
@@ -1911,9 +1948,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_21():                              # 0.2.21: group 2 review fixes
+def test_the_plugin_version_is_0_2_23():                              # 0.2.23: the status line (M14)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.21"
+    assert meta["version"] == "0.2.23"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
