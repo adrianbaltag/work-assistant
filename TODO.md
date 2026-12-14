@@ -131,3 +131,10 @@ Known things, found in reviews and real tests, that are parked on purpose. Each 
   (2026-12-14, kept by hand on `waiting/group-6-m30`). Fix: after each build session, uncommitted files go on
   the waiting branch or the loop stops. Also: the "may be half merged" message shows for any merge error, and
   the pre-merge test run counts uncommitted files.
+- Build loop (`tools/build_loop.py`, `read_result`): it counts every entry of `permission_denials` as a refused
+  call. In auto mode a call can come back once with "Write did not run yet ... a routine re-check, not an error
+  and not a refusal ... Issue the action again once"; the session repeats it, it works, and the entry is still in
+  `permission_denials`. On 2026-12-14 this put 10 finished, committed milestones aside as "refused" (10, 16, 17,
+  18, 25, 26, 27, 28, 29, 30; 31 also had one real refusal by the brain-shell guard), and the milestones that
+  build on them were held back. Fix: a call counts as refused only when the same call did not work later in the
+  session (read the transcript or `stream-json`), with a test for the re-check case.
