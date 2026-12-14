@@ -135,34 +135,33 @@ in the moved folder next: the hooks treat it like any other project folder.
 ### The project already has a folder in work_repos
 
 Example: the ticket folder `ABC-123` in `work_repos` holds only notes, and the code lives outside, in
-`old_repo`. A plain move would put the repo next to it: one project, two folders, two dashboard cards.
-So Claude first shows the `work_repos` folders as a numbered list (`run_bring_in.py --list`). Pick
-`ABC-123`'s number, and the script joins the two (`--into <number>`), all or nothing:
+`old_repo`. "Bring in" would put the repo next to it: one project, two folders, two dashboard cards.
+So Claude asks first, and stops when you say yes. Join the two by hand instead.
 
-1. The notes folder steps aside as a backup, outside `work_repos`: `ABC-123_notes_backup`, next to it.
+Before you start: close every editor and terminal that is in either folder, keep both folders on the
+same drive, and have no Claude session open in `work_repos` until step 2 is done. In PowerShell, from
+the folder that holds `work_repos`:
+
+```powershell
+Move-Item work_repos\ABC-123 ABC-123_notes_backup
+Move-Item "C:\path\to\old_repo" work_repos\ABC-123
+cd ABC-123_notes_backup
+Copy-Item requirements.md ..\work_repos\ABC-123
+Copy-Item handoffs ..\work_repos\ABC-123 -Recurse
+```
+
+1. The notes folder steps aside as a backup, outside `work_repos`.
 2. The repo moves in under the ticket's name: its git is on top, and the card stays the same card.
-3. The notes are copied in. A name both folders have, like `CLAUDE.md` or `.claude`: the repo's one
-   stays, the other is only in the backup. The script names each one.
-
-If any step fails, everything is put back and the script says why. Say "none of these" for the plain
-move. Before you start, close every editor and terminal that is in either folder.
-
-After the join:
-
-- If the card shows on the Completed tab, click **Restore**.
-- Open Claude in the joined folder. Ask it to compare the backup's `CLAUDE.md` with the one there
-  and suggest lines to add.
-- The card reads `handoffs/HANDOFF.md` and the milestone lines in `requirements.md`. If the repo kept
-  its own notes, those two files are behind. Ask Claude to read the script that runs today and tell
-  you in ten plain lines what it does. After your yes, it brings the two files up to date.
+3. Copy the notes in, each by its name (`Copy-Item` overwrites without asking). Leave out a name
+   both folders have, like `CLAUDE.md` or `.claude`: the repo's one stays, the other is safe in the backup.
+4. The card is on the Completed tab: click **Restore**.
+5. Open Claude in the joined folder. Ask it to compare the backup's `CLAUDE.md` with the one there
+   and suggest lines to add.
+6. The card reads `handoffs/HANDOFF.md` and the milestone lines in `requirements.md`. If the repo kept
+   its own notes, those two files are behind. Ask Claude to read the script that runs today and tell
+   you in ten plain lines what it does. After your yes, it brings the two files up to date.
 
 Delete the backup yourself, once you are sure nothing is missing.
-
-From 0.2.29 two guards keep the move in one piece, where the session's project has `"new_guards": "on"` in
-`.claude/gates.json` (logged as `WOULD-BLOCK` elsewhere): a shell move or copy of a folder from outside
-`work_repos` into it (`mv`, `cp`, `robocopy`, or the PowerShell move and copy) is refused, and after a bring-in,
-an edit inside the folder brought in is refused for the rest of that session ("Open Claude in that folder
-to start work on it"). The bring-in script's own run passes. `scripts/gates/gate_bring_in.py`.
 
 ## The project summary
 

@@ -437,9 +437,8 @@ def test_the_skill_is_picked_when_the_user_says_bring_in():
     meta, body = skill()
     assert meta["name"] == "bring-in-repo"
     assert '"bring in <folder path>"' in meta["description"]
-    assert len(meta["description"]) <= 1024 and "Use when" in meta["description"]
+    assert len(meta["description"]) <= 1024
     assert "old notes folder" in meta["description"]        # that one is the second-brain skill's: say so
-    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 500
 
 
 def test_the_skill_runs_the_starter_that_is_in_the_plugin():
@@ -477,25 +476,18 @@ def test_both_readmes_say_how_to_bring_in_a_repo():
         assert "| `bring-in-repo` (skill) |" in text, path
 
 
-def test_the_skill_shows_the_numbered_list_and_waits_before_any_move():
-    """Retro 2026-12-09: a repo whose ticket folder has another name was nearly moved in as a second folder and card.
-    His answer 2026-12-12: a numbered list, he picks the number, the script joins."""
+def test_the_skill_asks_first_if_the_project_already_has_a_folder():
+    """Retro 2026-12-09: a repo whose ticket folder has another name was nearly moved in as a second folder and card."""
     meta, body = skill()
-    assert '"${CLAUDE_SKILL_DIR}/../../scripts/run_bring_in.py" --list' in body
-    assert '"${CLAUDE_SKILL_DIR}/../../scripts/run_bring_in.py" "<whole path>" --into <number>' in body
-    assert "Show its list word for word" in body and "wait for the answer" in body
-    assert body.index("Run the starter with `--list`") < body.index("**The move.**")
-    assert "none of these" in body.casefold()
+    assert "already have a folder in work_repos under another name" in body
+    assert "The project already has a folder in work_repos" in body      # the README part with the by-hand steps
 
 
-def test_both_readmes_say_the_script_joins_when_the_project_already_has_a_folder():
-    """His answer 2026-12-12: the README's by-hand join goes; the script does it."""
+def test_both_readmes_say_what_to_do_when_the_project_already_has_a_folder():
     plugin = (PLUGIN / "README.md").read_text(encoding="utf-8")
     assert "### The project already has a folder in work_repos" in plugin
-    assert "Move-Item" not in plugin and "Copy-Item" not in plugin       # no by-hand join left
-    assert "--into <number>" in plugin and "_notes_backup" in plugin and "put back" in plugin
+    assert "Move-Item" in plugin and "Copy-Item" in plugin              # by hand, in PowerShell
     main = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
-    assert "numbered list" in main and '"none of these"' in main
     assert '"The project already has a folder in work_repos"' in main    # the pointer to those steps
 
 
@@ -513,260 +505,3 @@ def test_the_apps_own_python_is_found_on_windows_and_mac(tmp_path, venv):
     assert starter.venv_python(tmp_path) == python
     python.unlink()
     assert starter.venv_python(tmp_path) is None
-
-
-# ---------- milestone 25a: the numbered list and the join ----------
-# His answer 2026-12-12: the script prints the work_repos folders as a numbered list, he picks a number, and the
-# script joins the repo with that ticket folder: one folder, one card. "None of these" = the plain move above.
-
-@pytest.fixture
-def ticket(work_repos):
-    """A made-up ticket folder in work_repos that holds only notes, with two names the repo has too."""
-    folder = work_repos / "ABC-123"
-    (folder / "handoffs").mkdir(parents=True)
-    (folder / "handoffs" / "HANDOFF.md").write_text("# Handoff\n", encoding="utf-8")
-    (folder / "requirements.md").write_text("# Requirements\n", encoding="utf-8")
-    (folder / "CLAUDE.md").write_text("notes rules\n", encoding="utf-8")
-    (folder / "dev").mkdir()
-    (folder / "dev" / "notes_only.md").write_text("the ticket's\n", encoding="utf-8")
-    return folder
-
-
-REPO_FILES = [".git/HEAD", "dev/scratch.py", "report.py"]
-TICKET_FILES = ["CLAUDE.md", "dev/notes_only.md", "handoffs/HANDOFF.md", "requirements.md"]
-
-
-def with_repo_claude_md(repo):
-    (repo / "CLAUDE.md").write_text("repo rules\n", encoding="utf-8")
-    return repo
-
-
-def test_the_list_numbers_the_project_folders_in_work_repos(work_repos):
-    for name in ("b-ticket", "A-ticket", "_templates", ".claude", "PROD_SCRIPTS"):
-        (work_repos / name).mkdir()
-    (work_repos / "PROD_SCRIPTS" / ".work-assistant-completed").write_text("tag\n", encoding="utf-8")
-    (work_repos / "loose_file.txt").write_text("not a folder\n", encoding="utf-8")
-
-    assert bring_in.choices(work_repos) == [work_repos / "A-ticket", work_repos / "b-ticket"]
-    assert bring_in.numbered_list(work_repos).splitlines()[1:3] == ["1. A-ticket", "2. b-ticket"]
-    assert '"none of these"' in bring_in.numbered_list(work_repos)
-
-
-def test_the_list_of_an_empty_work_repos_says_so(work_repos):
-    assert "no project folders" in bring_in.numbered_list(work_repos)
-
-
-def test_the_join_makes_one_folder_under_the_tickets_name(repo, ticket, work_repos, tmp_path):
-    with_repo_claude_md(repo)
-
-    joined = bring_in.join(repo, work_repos, 1)
-
-    assert joined.folder == work_repos / "ABC-123"
-    assert [p.name for p in work_repos.iterdir()] == ["ABC-123"]
-    assert not repo.exists()
-    assert files_in(joined.folder) == sorted(REPO_FILES + ["CLAUDE.md", "handoffs/HANDOFF.md", "requirements.md"])
-    assert (joined.folder / "CLAUDE.md").read_text(encoding="utf-8") == "repo rules\n"   # the repo's stays
-
-
-def test_the_join_keeps_the_whole_notes_folder_as_a_backup_outside_work_repos(repo, ticket, work_repos):
-    with_repo_claude_md(repo)
-
-    joined = bring_in.join(repo, work_repos, 1)
-
-    assert joined.backup == work_repos.parent / "ABC-123_notes_backup"
-    assert files_in(joined.backup) == TICKET_FILES
-    assert (joined.backup / "CLAUDE.md").read_text(encoding="utf-8") == "notes rules\n"
-
-
-def test_the_join_names_what_stayed_in_the_backup_only(repo, ticket, work_repos):
-    """A name both have: the repo's stays, the notes' one stays in the backup. A folder both have counts whole."""
-    with_repo_claude_md(repo)
-
-    joined = bring_in.join(repo, work_repos, 1)
-
-    assert joined.kept_in_backup == ["CLAUDE.md", "dev"]
-    assert not (joined.folder / "dev" / "notes_only.md").exists()
-
-
-def test_the_join_counts_a_name_both_have_whatever_its_capitals(repo, ticket, work_repos):
-    (repo / "claude.md").write_text("repo rules\n", encoding="utf-8")
-
-    joined = bring_in.join(repo, work_repos, 1)
-
-    assert "CLAUDE.md" in joined.kept_in_backup
-    assert sorted(p.name for p in joined.folder.iterdir() if p.name.casefold() == "claude.md") == ["claude.md"]
-
-
-def test_the_joined_folder_has_one_card_that_reads_the_tickets_handoff(repo, ticket, work_repos):
-    joined = bring_in.join(repo, work_repos, 1)
-
-    assert project_note.card_file(joined.folder) == joined.folder / "handoffs" / "HANDOFF.md"
-
-
-def join_stopped(repo, work_repos, number):
-    with pytest.raises(bring_in.Stop) as stop:
-        bring_in.join(repo, work_repos, number)
-    return str(stop.value)
-
-
-def everything_as_it_was(repo, ticket, work_repos):
-    assert files_in(repo) == REPO_FILES
-    assert files_in(ticket) == TICKET_FILES
-    assert sorted(p.name for p in work_repos.iterdir()) == ["ABC-123"]
-    assert not (work_repos.parent / "ABC-123_notes_backup").exists()
-
-
-@pytest.mark.parametrize("number", [0, 2, -1])
-def test_a_number_not_in_the_list_moves_nothing(number, repo, ticket, work_repos):
-    message = join_stopped(repo, work_repos, number)
-
-    assert f"No number {number}" in message and "Nothing was moved" in message
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-def test_the_join_stops_for_the_same_reasons_as_the_move(repo, ticket, work_repos, tmp_path):
-    assert "No folder" in join_stopped(tmp_path / "elsewhere" / "NOT_THERE", work_repos, 1)
-    assert "already in" in join_stopped(ticket, work_repos, 1)
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-def test_a_backup_already_there_moves_nothing(repo, ticket, work_repos):
-    old = work_repos.parent / "ABC-123_notes_backup"
-    old.mkdir()
-
-    message = join_stopped(repo, work_repos, 1)
-
-    assert str(old) in message and "Nothing was moved" in message
-    old.rmdir()
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-@pytest.mark.parametrize("below", ["", "handoffs"])
-def test_a_session_standing_in_the_ticket_folder_moves_nothing(below, repo, ticket, work_repos, monkeypatch):
-    monkeypatch.chdir(ticket / below)
-
-    message = join_stopped(repo, work_repos, 1)
-
-    assert "Open Claude in your work_repos folder and ask again" in message and "Nothing was moved" in message
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-def failing_rename(monkeypatch, fail_at, error):
-    """os.rename that works until its fail_at-th call (1 = the first), which raises error."""
-    rename, calls = bring_in.os.rename, []
-
-    def rename_or_fail(source, target):
-        calls.append((source, target))
-        if len(calls) == fail_at:
-            raise error
-        return rename(source, target)
-
-    monkeypatch.setattr(bring_in.os, "rename", rename_or_fail)
-
-
-def test_a_locked_file_in_the_ticket_folder_moves_nothing(repo, ticket, work_repos, monkeypatch):
-    failing_rename(monkeypatch, 1, PermissionError(13, "Permission denied", str(ticket)))
-
-    message = join_stopped(repo, work_repos, 1)
-
-    assert "open in another program" in message and "Nothing was moved" in message
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-def test_a_locked_file_in_the_repo_puts_the_ticket_folder_back(repo, ticket, work_repos, monkeypatch):
-    failing_rename(monkeypatch, 2, PermissionError(13, "Permission denied", str(repo)))
-
-    message = join_stopped(repo, work_repos, 1)
-
-    assert "open in another program" in message and "Nothing was moved" in message
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-def test_a_repo_on_another_drive_puts_the_ticket_folder_back(repo, ticket, work_repos, monkeypatch):
-    failing_rename(monkeypatch, 2, OSError(errno.EXDEV, "Invalid cross-device link"))
-
-    message = join_stopped(repo, work_repos, 1)
-
-    assert "another drive" in message and "Nothing was moved" in message
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-def test_a_copy_that_fails_halfway_puts_everything_back(repo, ticket, work_repos, monkeypatch):
-    copy2, calls = bring_in.shutil.copy2, []
-
-    def copy_or_fail(source, target, **kwargs):
-        calls.append(source)
-        if len(calls) == 2:
-            raise PermissionError(13, "Permission denied", str(source))
-        return copy2(source, target, **kwargs)
-
-    monkeypatch.setattr(bring_in.shutil, "copy2", copy_or_fail)
-
-    message = join_stopped(repo, work_repos, 1)
-
-    assert "Nothing was moved" in message and "put back" in message
-    assert len(calls) == 2
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-def test_a_put_back_that_fails_says_where_each_folder_is_now(repo, ticket, work_repos, monkeypatch):
-    def copy_fails(source, target, **kwargs):
-        raise PermissionError(13, "Permission denied", str(source))
-
-    monkeypatch.setattr(bring_in.shutil, "copy2", copy_fails)
-    failing_rename(monkeypatch, 3, PermissionError(13, "Permission denied", "the joined folder"))
-
-    message = join_stopped(repo, work_repos, 1)
-
-    assert "could not be put back" in message
-    assert str(work_repos / "ABC-123") in message and str(work_repos.parent / "ABC-123_notes_backup") in message
-    assert "Nothing was moved" not in message
-
-
-def test_the_command_lists_the_folders(work_repos, ticket, tmp_path, capsys):
-    code = bring_in.main(["--list"], settings_path=settings_file(tmp_path, work_repos))
-
-    assert code == 0
-    assert "1. ABC-123" in capsys.readouterr().out
-
-
-def test_the_command_joins_and_says_the_new_place_the_backup_and_what_stayed_there(repo, ticket, work_repos,
-                                                                                   tmp_path, capsys):
-    with_repo_claude_md(repo)
-
-    code = bring_in.main([str(repo), "--into", "1"], settings_path=settings_file(tmp_path, work_repos))
-
-    said = capsys.readouterr().out
-    assert code == 0
-    assert str(work_repos / "ABC-123") in said
-    assert str(work_repos.parent / "ABC-123_notes_backup") in said and "Delete" in said
-    assert "CLAUDE.md, dev" in said
-
-
-def test_the_command_says_a_join_stop_in_plain_words_and_returns_1(repo, ticket, work_repos, tmp_path, capsys):
-    assert bring_in.main([str(repo), "--into", "7"], settings_path=settings_file(tmp_path, work_repos)) == 1
-    assert "No number 7" in capsys.readouterr().err
-    everything_as_it_was(repo, ticket, work_repos)
-
-
-@pytest.mark.parametrize("argv", [["--list", "/a"], [], ["/a", "--into"], ["/a", "--into", "two"]])
-def test_the_command_refuses_a_shape_it_does_not_know(argv, tmp_path, work_repos):
-    with pytest.raises(SystemExit) as stop:
-        bring_in.main(argv, settings_path=settings_file(tmp_path, work_repos))
-    assert stop.value.code == 2
-
-
-@pytest.mark.parametrize("argv", [["--list"], ["/elsewhere/OLD REPORT", "--into", "2"]])
-def test_the_starter_hands_the_list_and_the_join_to_the_apps_own_python(argv, tmp_path):
-    code, runner, home = start(tmp_path, argv, runner=Runner(code=0))
-
-    assert code == 0
-    assert runner.commands == [[str(home / ".venv" / "bin" / "python"), str(home / "bring_in.py"), *argv]]
-
-
-@pytest.mark.parametrize("argv", [["--list", "/a"], ["/a", "--into"], ["/a", "--into", "two"], ["/a", "/b", "/c"]])
-def test_the_starter_refuses_a_shape_it_does_not_know(argv, tmp_path, capsys):
-    code, runner, home = start(tmp_path, argv)
-
-    assert code == 1 and runner.commands == []
-    assert "one folder" in capsys.readouterr().err

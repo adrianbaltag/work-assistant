@@ -29,10 +29,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `notes.py`: note.md parsing and file ops, pure Python, no Flask.
 - `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a ticket folder there,
   Restore (`app.py`) moves it back: only a folder Complete moved; an old "Marked done" card comes back card-only.
-- `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy), or joins it with
-  the ticket folder he picks from `--list` (`--into N`: notes folder -> backup next to work_repos, repo in under the
-  ticket's name, notes copied in; all or nothing); the plugin's `scripts/run_bring_in.py` starts it for the
-  bring-in-repo skill. Pure Python, no Flask.
+- `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy); the plugin's
+  `scripts/run_bring_in.py` starts it for the bring-in-repo skill. Pure Python, no Flask.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
