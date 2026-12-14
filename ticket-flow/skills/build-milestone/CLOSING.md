@@ -14,11 +14,7 @@ milestones still open (a dropped ticket). Then go straight to "Close the ticket"
 - last line: "Does this solve it? Reply yes, or tell me what is missing."
 
 In `handoffs/HANDOFF.md`, set `## Now working on` to
-`PENDING (creator, YYYY-MM-DD): waiting for <name> to confirm the result.`
-
-If the folder has `.git`, commit this edit by name, so the next session does not find it
-as a leftover change: `git add handoffs/HANDOFF.md`, then
-`git commit -m "Result sent to the creator"`. Never push. Then stop.
+`PENDING (creator, YYYY-MM-DD): waiting for <name> to confirm the result.` Then stop.
 
 **Part 2: the reply.** The engineer brings it, pasted or in their own words. That is their
 call, as in clear-ticket. If it was not pasted, ask once: "Did they add any 'but' or any
@@ -57,7 +53,7 @@ there is no creator, so skip this question.
    `YYYY-MM-DD — ticket closed, confirmed by <name>`. When the engineer closed it, the line
    is `YYYY-MM-DD — ticket closed by <engineer>`.
 3. If the folder has `.git`: add the files you just changed, by name
-   (`git add requirements.md handoffs/HANDOFF.md`, and `CLAUDE.md` if `git status` shows it
+   (`git add requirements.md`, and `CLAUDE.md` if `git status` shows it
    changed), then `git commit -m "Ticket closed"`. Never push.
 4. Write the project summary: follow `ticket-flow:project-summary`. A dropped ticket too: the
    page says what was built and why it stopped.

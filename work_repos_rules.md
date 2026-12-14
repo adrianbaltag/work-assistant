@@ -68,9 +68,9 @@ The ticket-flow hooks (README, "Sync with work_repos") check part of it.
   3. handoffs/HANDOFF.md: under ## Last update add
      `YYYY-MM-DD — M<n> ticked, <proof>, <review>`; put the next unticked
      milestone under ## Now working on and the one after it under ## Next up
-  4. if the folder has .git: `git add` the reviewed files and the md
-     files by name (review-notes.md if it is there), new charts in
-     docs/diagrams/ and new .sql in queries/, then
+  4. if the folder has .git: `git add` the reviewed files,
+     requirements.md and PLAN.md by name (review-notes.md if it is
+     there), new charts in docs/diagrams/ and new .sql in queries/, then
      `git commit -m "M<n> — <what it delivers>"`. Never push.
   5. tell the user what's next, then STOP.
 

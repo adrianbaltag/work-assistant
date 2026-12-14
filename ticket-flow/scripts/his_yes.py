@@ -1,0 +1,96 @@
+"""A script knows his yes: a yes he typed himself, after the question, counts once (setup rethink M10).
+
+    ask(folder, what)     a script asks; the ask waits in <folder>/.claude/state/yes.json (a new ask forgets an old yes)
+    note(event)           the door, on every prompt: a message that is only a yes word, with an ask waiting, is kept
+    given(folder, what)   True once: a yes came after this ask and the transcript marks it typed by a person
+
+Yes words: the whole message is yes, y or ok (any capitals, one . or ! after it).
+Typed by him = the transcript row of that message has origin.kind "human" (gate_proof.is_human, the check the
+"tested ok" proof uses). Built once, for every script that needs his yes: swap_handoff.py is the first.
+"""
+import json
+import logging
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "gates"))
+import gate_proof  # noqa: E402
+
+log = logging.getLogger("his_yes")
+
+YES_FILE = Path(".claude") / "state" / "yes.json"
+YES = re.compile(r"^(?:yes|y|ok)[.!]?$", re.I)
+
+
+def read_ask(file):
+    """The waiting ask, or None (none, or damaged: logged)."""
+    if not file.is_file():
+        return None
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        log.warning("The waiting ask %s can't be read, so no yes counts: %s", file, err)
+        return None
+    return data if isinstance(data, dict) and isinstance(data.get("what"), str) else None
+
+
+def write_ask(file, data):
+    """Write through a temporary file, so a crash can't leave half a file."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    temporary = file.with_name(f"{file.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(temporary, file)
+
+
+def ask(folder, what):
+    """A script asks him now. Any yes from before this ask no longer counts."""
+    write_ask(Path(folder) / YES_FILE, {"what": what, "asked": time.time(), "yes": None})
+
+
+def waiting_file(cwd):
+    """The ask file in cwd or a folder above it (Claude may have cd'd into tests/), or None."""
+    if not cwd:
+        return None
+    here = Path(cwd)
+    return next((folder / YES_FILE for folder in [here, *here.parents] if (folder / YES_FILE).is_file()), None)
+
+
+def note(event):
+    """Keep a yes word sent while an ask waits. The transcript row is checked later, in given()."""
+    if not YES.match(gate_proof.typed_text(event.get("prompt") or "")):
+        return
+    file = waiting_file(event.get("cwd"))
+    data = read_ask(file) if file else None
+    if data is None:
+        return
+    data["yes"] = {"prompt_id": event.get("prompt_id"), "transcript": event.get("transcript_path"),
+                   "when": time.time()}
+    write_ask(file, data)
+
+
+def typed_by_him(yes):
+    """Does the transcript mark this message as typed by a person? No row, or no transcript = no."""
+    if not isinstance(yes, dict) or not yes.get("prompt_id") or not yes.get("transcript"):
+        return False
+    try:
+        return any(gate_proof.is_human(row) for row in gate_proof.transcript_rows(yes["transcript"])
+                   if row.get("promptId") == yes["prompt_id"])
+    except (OSError, TypeError) as err:
+        log.warning("The transcript %s can't be read, so the yes does not count: %s", yes.get("transcript"), err)
+        return False
+
+
+def given(folder, what):
+    """True once: his yes to this ask, after it, typed by him. The ask is then used up."""
+    file = Path(folder) / YES_FILE
+    data = read_ask(file)
+    if data is None or data["what"] != what:
+        return False
+    yes = data.get("yes")
+    if not isinstance(yes, dict) or yes.get("when", 0) < data.get("asked", 0) or not typed_by_him(yes):
+        return False
+    file.unlink()
+    return True

@@ -20,7 +20,8 @@ import dashboard_inbox
 REPO = Path(__file__).resolve().parent.parent.parent
 # The app files the hooks need, copied into the made-up Work Assistant folder. A module the hooks import that is
 # missing here breaks every test below with "no module" (retro 2026-12-06): the first test guards this list.
-HOOK_FILES = ("work_repos_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py", "second_brain.py")
+HOOK_FILES = ("work_repos_hooks.py", "project_note.py", "notes.py", "dashboard_inbox.py", "second_brain.py",
+              "handoff.py")
 WAITING = "# DEMO-42 — requirements\n\n**Status:** WAITING FOR CREATOR (since 2026-11-14)\n"
 
 EVENT_NAMES = {"gate": "PreToolUse", "after-edit": "PostToolUse", "prompt": "UserPromptSubmit", "stop": "Stop",

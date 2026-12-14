@@ -20,5 +20,5 @@ a line under `## Last update` in `handoffs/HANDOFF.md` that says what changed an
 Then commit the change, if the folder has `.git`, so the next session does not find it as
 leftover changes. In the middle of building a milestone: the changed files go in with that
 milestone's commit. At any other time: add the files you changed, by name
-(`git add requirements.md PLAN.md handoffs/HANDOFF.md`), then `git commit -m "Plan changed"`.
+(`git add requirements.md PLAN.md`), then `git commit -m "Plan changed"`.
 Never push.
