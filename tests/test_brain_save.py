@@ -687,3 +687,57 @@ def test_a_fact_ending_in_plain_brackets_can_be_removed_or_replaced(home, capsys
             else ["add", "servers/report-server", "new.", "--replaces", old])
     assert run(home, *argv, now=LATER) == 0
     assert page_lines(home)[1].startswith(f"{old} (")
+
+
+# ---------- milestone 21: a retro_issues page named by the clock (retro-NOW) ----------
+# The retro at work saves one file per retro; Claude never types a stamp (SH L670-673, L901-916).
+
+SUMMER = datetime(2026, 7, 3, 18, 5, tzinfo=timezone.utc)       # 07/03/2026 14:05 EDT
+
+
+def test_file_stamp_is_the_new_york_stamp_without_slash_or_colon():
+    assert sb.file_stamp(NOW) == "12-14-2026_0912_EST"
+    assert sb.file_stamp(SUMMER) == "07-03-2026_1405_EDT"
+    for moment in (NOW, SUMMER, LATER):
+        assert "/" not in sb.file_stamp(moment) and ":" not in sb.file_stamp(moment)
+
+
+def test_new_page_retro_now_gets_the_stamp(home, capsys):
+    code = run(home, "new-page", "retro_issues/retro-NOW", "Retro of the report job", "what the retro found.")
+    out, err = capsys.readouterr()
+    assert code == 0, err
+    page = brain_of(home) / "retro_issues" / "retro-12-14-2026_0912_EST.md"
+    assert page.read_text(encoding="utf-8") == "# Retro of the report job\n"
+    assert out.splitlines()[0] == ("Saved: the new page Retro of the report job, in "
+                                   "retro_issues/retro-12-14-2026_0912_EST.md.")
+    assert ("- [Retro of the report job](retro_issues/retro-12-14-2026_0912_EST.md): what the retro found."
+            in index_text(home).splitlines())
+    assert not list((brain_of(home) / "retro_issues").glob("*NOW*"))
+    assert sb.check_index(brain_of(home)) == []
+
+
+def test_now_is_only_a_whole_word(home, capsys):
+    assert run(home, "new-page", "servers/NOWHERE-box", "Nowhere box", "a box.") == 0
+    assert (brain_of(home) / "servers" / "NOWHERE-box.md").is_file()
+
+
+def test_two_retros_a_minute_apart_get_two_files(home, capsys):
+    assert run(home, "new-page", "retro_issues/retro-NOW", "First retro", "one.") == 0
+    assert run(home, "new-page", "retro_issues/retro-NOW", "Second retro", "two.", now=LATER) == 0
+    names = sorted(path.name for path in (brain_of(home) / "retro_issues").iterdir())
+    assert names == ["retro-12-14-2026_0912_EST.md", "retro-12-20-2026_1030_EST.md"]
+
+
+def test_a_retro_issue_line_has_the_agreed_shape(home, capsys):
+    assert run(home, "new-page", "retro_issues/retro-NOW", "Retro", "the retro.") == 0
+    capsys.readouterr()
+    code = run(home, "add", "retro_issues/retro-12-14-2026_0912_EST", "open | the hook said nothing", now=LATER)
+    assert code == 0
+    lines = (brain_of(home) / "retro_issues" / "retro-12-14-2026_0912_EST.md").read_text(encoding="utf-8")
+    assert lines.splitlines()[-1] == f"- {LATER_STAMP} | open | the hook said nothing"
+
+
+def test_other_pages_keep_their_line_shape(home, capsys):
+    make_page(home, capsys)
+    assert run(home, "add", "servers/report-server", "open | a fact with a bar") == 0
+    assert page_lines(home)[-1] == f"- {STAMP}: open | a fact with a bar"

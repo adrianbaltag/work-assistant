@@ -17,9 +17,19 @@ and `settings.ini` live there, not in the plugin.
 | `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole. Nothing else. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. |
+| `grill-me` (skill) | You type `/ticket-flow:grill-me <your plan>`: Claude starts `grilling` on it. |
+| `grilling` (skill) | Questions you hard about a plan until nothing is assumed. Each question has a recommended answer; "yes" takes it. Saves each cleared-up word with `domain-modeling`. |
+| `domain-modeling` (skill) | Keeps the word list: one `GLOSSARY.md` at the top of the work folder (a repo outside it: its own, only if needed). A hard-to-undo choice can become a decision record in `docs/decisions/`. |
+| `systematic-debugging` (skill) | Finds a bug step by step: a failing command first, ranked causes, the fix test first, stop after 3 failed fixes. |
+| `tdd` (skill) | How to write a good test, one at a time, before the code. |
+| `research` (skill) | A background helper reads a tool's official docs and saves one short note with sources. |
+| `retro` (skill) | Looks back at a session: what to change in the setup, worst first, and where each fix goes. At work, plugin findings go to the second brain's `retro_issues\`. |
+| `wait-what` (skill) | Explains the last message again, in simple words, with one example. |
+| `to-questionnaire` (skill) | Writes a question sheet for the one person who can answer what you cannot. |
+| `caveman` (skill) | Very short answers, every technical fact kept, until "normal mode". |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
-| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). |
+| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder. |
 
 ## The flow
@@ -295,3 +305,16 @@ The three ticket skills are adapted from [obra/superpowers](https://github.com/o
 [mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
 (`LICENSE-mattpocock-skills.txt`). The `writing-for-agents` skill is Matt Pocock's `writing-for-agents`
 from the same repo, with a few lines of ours, MIT license (`skills/writing-for-agents/LICENSE`).
+The `grilling`, `grill-me` and `domain-modeling` skills are Matt Pocock's, from the same repo (commit
+dc4eb4d), MIT license (`LICENSE-mattpocock-skills.txt`). Ours: one line in `grilling` (save the word),
+and in `domain-modeling` the plain name "decision record" (`docs/decisions/`), where the glossary is, and
+no people's names or IDs in it.
+The `systematic-debugging`, `tdd` and `research` skills are ours, based on Matt Pocock's `diagnosing-bugs`, `tdd`
+and `research` (same repo, commit dc4eb4d, MIT license, `LICENSE-mattpocock-skills.txt`); `systematic-debugging`
+also keeps three steps from obra/superpowers (`LICENSE-superpowers.txt`).
+The `retro`, `wait-what` and `to-questionnaire` skills are ours, based on Matt Pocock's skills of the same names (same
+repo, commit dc4eb4d, MIT license, `LICENSE-mattpocock-skills.txt`). The `caveman` skill is Julius Brussee's
+[caveman](https://github.com/JuliusBrussee/caveman) text (commit c5fea1e), less one paragraph, Apache-2.0 license
+(`skills/caveman/LICENSE`, `NOTICE`; what we changed: `CHANGES.md`).
+The `code-reviewer` agent is ours, plus two parts of Matt Pocock's `code-review` (same repo, commit dc4eb4d, MIT
+license, `LICENSE-mattpocock-skills.txt`): the spec check and three of its code smells.
