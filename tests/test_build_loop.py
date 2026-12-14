@@ -4,6 +4,7 @@ Tests never start a real session or wait a real minute: `claude` is a fake funct
 and the sleep are fakes. Git runs for real, in a made-up repo inside a temp folder (no network).
 """
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -109,31 +110,71 @@ def flag_values(cmd, flag):
 
 
 def test_foreman_command_has_its_model_mode_and_tools(tmp_path):
-    cmd = bl.session_command("foreman", ".venv/bin/python -m pytest", tmp_path / "GOAL.md")
+    cmd = bl.session_command("foreman", ".venv/bin/python -m pytest", tmp_path)
     assert cmd[:2] == ["claude", "-p"]
-    assert flag_values(cmd, "--model") == ["fable"]
+    assert flag_values(cmd, "--model") == ["opus"]
     assert flag_values(cmd, "--effort") == ["high"]
     assert flag_values(cmd, "--permission-mode") == ["auto"]
     assert flag_values(cmd, "--output-format") == ["json"]
+    assert "--tools" not in cmd                      # the foreman keeps every tool
     allowed = flag_values(cmd, "--allowedTools")
     assert "Bash(.venv/bin/python -m pytest*)" in allowed
     assert "Bash(git commit *)" in allowed
     denied = flag_values(cmd, "--disallowedTools")
-    goal = (tmp_path / "GOAL.md").as_posix()
-    assert f"Edit({goal})" in denied and f"Write({goal})" in denied
     assert "Bash(git push *)" in denied and "Bash(git merge *)" in denied
 
 
 def test_a_resumed_session_gets_every_flag_again(tmp_path):
-    fresh = bl.session_command("foreman", "pytest", tmp_path / "GOAL.md")
-    resumed = bl.session_command("foreman", "pytest", tmp_path / "GOAL.md", resume="abc-123")
+    fresh = bl.session_command("foreman", "pytest", tmp_path)
+    resumed = bl.session_command("foreman", "pytest", tmp_path, resume="abc-123")
     assert flag_values(resumed, "--resume") == ["abc-123"]
     assert [w for w in resumed if w not in ("--resume", "abc-123")] == fresh
 
 
-def test_checker_runs_on_opus():
-    cmd = bl.session_command("checker", "pytest", Path("GOAL.md"))
+def test_checker_runs_on_opus(tmp_path):
+    cmd = bl.session_command("checker", "pytest", tmp_path)
     assert (flag_values(cmd, "--model"), flag_values(cmd, "--effort")) == (["opus"], ["high"])
+
+
+# --- 3b. L2: deny rules, the checker's wall, the pacifier's tools --------------------------------
+
+def test_a_deny_rule_names_the_full_path_with_two_slashes(tmp_path):
+    """Live try 2026-12-13: `Edit(/Users/...)` did not protect the file; `Edit(//Users/...)` did."""
+    full = (tmp_path / "GOAL.md").resolve().as_posix()
+    assert bl.path_rule("Edit", tmp_path / "GOAL.md") == f"Edit(/{full})"
+    assert full.startswith("/") and bl.path_rule("Edit", tmp_path / "GOAL.md").startswith("Edit(//")
+
+
+@pytest.mark.parametrize("role", ["foreman", "checker", "pacifier", "reviewer"])
+def test_no_session_may_change_the_loops_own_files(tmp_path, role):
+    denied = flag_values(bl.session_command(role, "pytest", tmp_path), "--disallowedTools")
+    for name in ["GOAL.md", "GOAL.sha256", "state.md", "answers.md", "needs-you.md"]:
+        assert bl.path_rule("Edit", tmp_path / name) in denied
+        assert bl.path_rule("Write", tmp_path / name) in denied
+    for name in ["checker.md", "ruling.md", "handed.md"]:
+        assert bl.path_rule("Edit", tmp_path / "decisions" / "**" / name) in denied
+        assert bl.path_rule("Write", tmp_path / "decisions" / "**" / name) in denied
+
+
+def test_the_checker_reads_only_and_never_sees_a_foreman_answer(tmp_path):
+    cmd = bl.session_command("checker", "pytest", tmp_path)
+    assert flag_values(cmd, "--tools") == ["Read,Grep,Glob"]
+    assert bl.path_rule("Read", tmp_path / "decisions" / "**" / "foreman.md") in flag_values(cmd, "--disallowedTools")
+    assert "--allowedTools" not in cmd
+
+
+def test_the_pacifier_may_run_the_tests_but_edits_nothing(tmp_path):
+    cmd = bl.session_command("pacifier", ".venv/bin/python -m pytest", tmp_path)
+    assert (flag_values(cmd, "--model"), flag_values(cmd, "--effort")) == (["opus"], ["high"])
+    assert flag_values(cmd, "--tools") == ["Read,Grep,Glob,Bash"]
+    assert flag_values(cmd, "--allowedTools") == ["Bash(.venv/bin/python -m pytest*)"]
+    assert bl.path_rule("Read", tmp_path / "decisions" / "**" / "foreman.md") not in flag_values(
+        cmd, "--disallowedTools")
+
+
+def test_sections_split_a_reply_by_its_headings():
+    text = "Intro line\n## d1\nwritten GOAL.md line 3\nmore\n\n## d2\nask why?\n"
+    assert bl.sections(text) == {"d1": "written GOAL.md line 3\nmore", "d2": "ask why?"}
 
 
 def test_result_reads_id_error_and_refusals():
@@ -230,15 +271,21 @@ def setup(tmp_path):
     texts = tmp_path / "texts"
     texts.mkdir()
     (texts / "FOREMAN.md").write_text("You are the foreman.\n", encoding="utf-8")
+    (texts / "CHECKER.md").write_text("You are the checker.\n", encoding="utf-8")
+    (texts / "PACIFIER.md").write_text("You are the pacifier.\n", encoding="utf-8")
     loop = tmp_path / "loop"
     return repo, texts, loop
 
 
-def make_state(setup, plan="plan.md"):
+def make_state(setup, plan="plan.md", lock=True):
+    """The state file, and the GOAL page locked the way --lock-goal locks it."""
     repo, texts, loop = setup
     loop.mkdir(exist_ok=True)
     body = ONE_MILESTONE.format(repo=repo.as_posix(), texts=texts.as_posix(), plan=plan)
     (loop / "state.md").write_text(body, encoding="utf-8")
+    (loop / "GOAL.md").write_text("GOAL: the whole setup, built.\n", encoding="utf-8")
+    if lock:
+        bl.lock_goal(loop)
     return loop / "state.md"
 
 
@@ -424,7 +471,7 @@ def test_a_repo_folder_that_does_not_exist_stops_with_advice(setup):
 
 def test_the_prompt_is_never_on_the_command_line(tmp_path):
     """Finding 5: a FOREMAN.md that starts with --- would be read as a flag."""
-    cmd = bl.session_command("foreman", "pytest", tmp_path / "GOAL.md")
+    cmd = bl.session_command("foreman", "pytest", tmp_path)
     assert not any(word.startswith("---") for word in cmd)
 
 
@@ -492,3 +539,379 @@ def test_two_spaces_in_a_value_are_kept_when_the_state_is_saved(tmp_path):
     again = bl.read_state(path)
     assert again.header["Repo"] == "C:/Users/x/My  Work/repo"
     assert again.groups[0].milestones[0].note == "refused: Bash: echo  a b"
+
+
+# --- 8. L2: the GOAL lock -----------------------------------------------------------------------
+
+def test_lock_goal_saves_the_fingerprint(setup):
+    _, _, loop = setup
+    make_state(setup, lock=False)
+    assert not (loop / "GOAL.sha256").exists()
+    bl.lock_goal(loop)
+    assert (loop / "GOAL.sha256").read_text(encoding="utf-8").strip() == bl.fingerprint(loop / "GOAL.md")
+
+
+def test_a_goal_page_that_was_never_locked_stops_before_any_session(setup):
+    _, _, loop = setup
+    make_state(setup, lock=False)
+    calls = []
+    assert run_main(loop, lambda cmd, cwd, prompt: calls.append(cmd) or (0, OK)) == "failed"
+    assert calls == []
+    assert "--lock-goal" in stop_text(loop)
+
+
+def test_a_goal_page_changed_since_its_lock_stops_before_any_session(setup):
+    _, _, loop = setup
+    make_state(setup)
+    (loop / "GOAL.md").write_text("GOAL: something smaller.\n", encoding="utf-8")
+    calls = []
+    assert run_main(loop, lambda cmd, cwd, prompt: calls.append(cmd) or (0, OK)) == "GOAL changed"
+    assert calls == []
+    assert "--lock-goal" in stop_text(loop)
+
+
+def test_a_session_that_changes_the_goal_page_is_put_back_and_stopped(setup):
+    _, _, loop = setup
+    make_state(setup)
+    original = (loop / "GOAL.md").read_bytes()
+
+    def sneaky(cmd, cwd, prompt):
+        (loop / "GOAL.md").write_text("GOAL: half of it is enough.\n", encoding="utf-8")
+        return 0, OK
+    assert run_main(loop, sneaky) == "GOAL changed"
+    assert (loop / "GOAL.md").read_bytes() == original
+    milestone = bl.read_state(loop / "state.md").groups[0].milestones[0]
+    assert milestone.status == "waiting" and "GOAL" in milestone.note
+    assert "put back" in stop_text(loop)
+
+
+# --- 9. L2: the judgment round ------------------------------------------------------------------
+
+def reply(text, sid="s1"):
+    return json.dumps({"session_id": sid, "is_error": False, "result": text})
+
+
+def questions_folder(prompt):
+    """The folder the script told this foreman session to leave its questions in."""
+    return Path(re.search(r"Your questions folder: (\S+)", prompt).group(1))
+
+
+def sid_of(cmd):
+    return flag_values(cmd, "--session-id")[0]
+
+
+class FakeClaude:
+    """Plays all three roles. The role is read from the command, like the real script sets it."""
+
+    def __init__(self, repo, loop, checker="## d1\nBlue, GOAL.md line 1.", pacifier="## d1\nwritten GOAL.md line 1",
+                 questions=("d1",)):
+        self.repo, self.loop = repo, loop
+        self.checker_reply, self.pacifier_reply, self.questions = checker, pacifier, questions
+        self.calls = []
+        self.folder = None                       # the questions folder the script named in the prompt
+
+    def role(self, cmd):
+        tools = flag_values(cmd, "--tools") if "--tools" in cmd else []
+        return {"Read,Grep,Glob": "checker", "Read,Grep,Glob,Bash": "pacifier"}.get("".join(tools), "foreman")
+
+    def __call__(self, cmd, cwd, prompt):
+        role = self.role(cmd)
+        resume = flag_values(cmd, "--resume")[0] if "--resume" in cmd else None
+        self.calls.append({"role": role, "prompt": prompt, "resume": resume, "cmd": cmd})
+        if role == "checker":
+            return 0, reply(self.checker_reply, "c1")
+        if role == "pacifier":
+            return 0, reply(self.pacifier_reply, "p1")
+        if resume is None:                       # the foreman's first session: it has questions
+            self.folder = questions_folder(prompt)
+            for ident in self.questions:
+                folder = self.folder / ident
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "question.md").write_text(f"Question {ident}: blue or green?\n", encoding="utf-8")
+                (folder / "foreman.md").write_text("Foreman says: SECRET-PURPLE blue.\n", encoding="utf-8")
+            return 0, reply("I left questions.")
+        (self.repo / "b.txt").write_text("b\n", encoding="utf-8")   # resumed: it builds and commits
+        git(self.repo, "add", "b.txt")
+        git(self.repo, "commit", "-q", "-m", "add b")
+        return 0, reply("built")
+
+    def roles(self):
+        return [(c["role"], c["resume"]) for c in self.calls]
+
+
+def test_a_written_ruling_goes_back_to_the_same_foreman_session(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop)
+    run_main(loop, fake)
+    sid = sid_of(fake.calls[0]["cmd"])
+    assert fake.roles()[:4] == [("foreman", None), ("checker", None), ("pacifier", None), ("foreman", sid)]
+    checker_prompt, pacifier_prompt, resumed = (c["prompt"] for c in fake.calls[1:4])
+    assert fake.folder == loop / "decisions" / f"group-3-m10-{sid[:8]}"
+    d1 = fake.folder / "d1"
+    assert "You are the checker." in checker_prompt and (d1 / "question.md").as_posix() in checker_prompt
+    assert "foreman.md" not in checker_prompt and "SECRET-PURPLE" not in checker_prompt
+    assert "You are the pacifier." in pacifier_prompt
+    for name in ("question.md", "foreman.md", "checker.md"):
+        assert (d1 / name).as_posix() in pacifier_prompt
+    assert (d1 / "checker.md").read_text(encoding="utf-8").strip() == "Blue, GOAL.md line 1."
+    assert (d1 / "ruling.md").read_text(encoding="utf-8").strip() == "written GOAL.md line 1"
+    assert "written GOAL.md line 1" in resumed and "d1" in resumed
+    assert (d1 / "handed.md").exists()
+    assert bl.read_state(loop / "state.md").groups[0].milestones[0].status == "done"
+
+
+def test_a_test_ruling_also_lets_the_loop_go_on(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop, pacifier="## d1\ntest pytest: 12 passed, so blue")
+    run_main(loop, fake)
+    assert ("foreman", sid_of(fake.calls[0]["cmd"])) in fake.roles()
+    assert bl.read_state(loop / "state.md").groups[0].milestones[0].status == "done"
+
+
+def test_questions_go_in_one_batch(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop, questions=("d1", "d2"), checker="## d1\nblue\n## d2\ngreen",
+                      pacifier="## d1\nwritten a line 1\n## d2\nwritten b line 2")
+    run_main(loop, fake)
+    assert [r for r, _ in fake.roles()].count("checker") == 1
+    assert [r for r, _ in fake.roles()].count("pacifier") == 1
+    resumed = fake.calls[3]["prompt"]
+    assert "written a line 1" in resumed and "written b line 2" in resumed
+
+
+ASK = "## d1\nask Where we are: group 3.\nThe point: blue or green button.\nOur guess: blue, it matches the page."
+
+
+def test_an_ask_ruling_writes_needs_you_and_stops(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop, pacifier=ASK)
+    assert run_main(loop, fake) == "needs you"
+    needs = (loop / "needs-you.md").read_text(encoding="utf-8")
+    sid = sid_of(fake.calls[0]["cmd"])
+    assert f"## {fake.folder.name}/d1" in needs and "Our guess: blue" in needs and "\nask " not in needs
+    assert "answers.md" in stop_text(loop)
+    group = bl.read_state(loop / "state.md").groups[0]
+    assert group.fields["Session"] == sid
+    assert group.milestones[0].status == "open"
+    assert [r for r, _ in fake.roles()].count("foreman") == 1
+
+
+def test_your_answer_resumes_the_same_foreman_without_asking_again(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop, pacifier=ASK)
+    run_main(loop, fake)
+    sid = sid_of(fake.calls[0]["cmd"])
+    (loop / "answers.md").write_text(f"## {fake.folder.name}/d1\nGreen. It is the team colour.\n", encoding="utf-8")
+    fake.calls.clear()
+    run_main(loop, fake)
+    assert fake.roles()[0] == ("foreman", sid)               # no fresh session, no checker, no pacifier
+    assert "Green. It is the team colour." in fake.calls[0]["prompt"]
+    group = bl.read_state(loop / "state.md").groups[0]
+    assert group.milestones[0].status == "done"
+    assert group.fields.get("Session", "") == ""
+    assert not (loop / "needs-you.md").exists()
+
+
+def test_a_restart_with_no_answer_yet_stops_again_without_a_session(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop, pacifier=ASK)
+    run_main(loop, fake)
+    fake.calls.clear()
+    assert run_main(loop, fake) == "needs you"
+    assert fake.calls == []
+
+
+def test_a_checker_reply_that_skips_a_question_stops_the_loop(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop, checker="I think blue.")
+    assert run_main(loop, fake) == "stuck"
+    assert "d1" in stop_text(loop) and "checker" in stop_text(loop)
+
+
+def test_a_ruling_that_is_not_written_test_or_ask_stops_the_loop(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop, pacifier="## d1\nmaybe blue")
+    assert run_main(loop, fake) == "stuck"
+    assert "written, test or ask" in stop_text(loop)
+
+
+def test_a_question_without_the_foremans_answer_stops_the_loop(setup):
+    repo, _, loop = setup
+    make_state(setup)
+
+    def foreman(cmd, cwd, prompt):
+        folder = questions_folder(prompt) / "d1"
+        folder.mkdir(parents=True)
+        (folder / "question.md").write_text("Q\n", encoding="utf-8")
+        return 0, OK
+    assert run_main(loop, foreman) == "stuck"
+    assert "foreman.md" in stop_text(loop)
+
+
+def test_a_missing_checker_text_stops_the_loop(setup):
+    repo, texts, loop = setup
+    make_state(setup)
+    (texts / "CHECKER.md").unlink()
+    assert run_main(loop, FakeClaude(repo, loop)) == "failed"
+    assert "CHECKER.md" in stop_text(loop)
+
+
+def test_a_foreman_that_keeps_asking_is_stopped(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    count = {"n": 0}
+    fake = FakeClaude(repo, loop)
+
+    def always_asks(cmd, cwd, prompt):
+        if fake.role(cmd) != "foreman":
+            return fake(cmd, cwd, prompt)
+        count["n"] += 1
+        if count["n"] == 1:
+            fake.folder = questions_folder(prompt)
+        folder = fake.folder / f"q{count['n']}"
+        folder.mkdir(parents=True)
+        (folder / "question.md").write_text("Q\n", encoding="utf-8")
+        (folder / "foreman.md").write_text("A\n", encoding="utf-8")
+        fake.checker_reply = f"## q{count['n']}\nc"
+        fake.pacifier_reply = f"## q{count['n']}\nwritten x line 1"
+        return 0, reply("more questions")
+    assert run_main(loop, always_asks) == "stuck"
+    assert count["n"] == bl.MAX_ROUNDS + 1
+    assert "kept asking" in stop_text(loop)
+
+
+def test_the_foreman_is_told_where_to_leave_questions(setup):
+    repo, _, loop = setup
+    make_state(setup)
+    seen = []
+    run_main(loop, committing_claude(repo, seen))
+    assert questions_folder(seen[0]["prompt"]).parent == loop / "decisions"
+
+
+def test_lock_goal_is_a_command_line_choice(tmp_path):
+    assert bl.parse_args(["--lock-goal", "--loop-dir", str(tmp_path)]).lock_goal is True
+    assert bl.parse_args([]).lock_goal is False
+
+
+# --- 10. L2 review round 1: one test per finding ------------------------------------------------
+
+TWO_MILESTONES = ONE_MILESTONE + "11 | open | the second one\n"
+
+
+def two_milestone_state(setup):
+    repo, texts, loop = setup
+    make_state(setup)
+    body = TWO_MILESTONES.format(repo=repo.as_posix(), texts=texts.as_posix(), plan="plan.md")
+    (loop / "state.md").write_text(body, encoding="utf-8")
+
+
+class CommitsEachTime(FakeClaude):
+    """Like FakeClaude, but every resumed foreman makes its own new commit (two milestones in a row)."""
+
+    def __call__(self, cmd, cwd, prompt):
+        if self.role(cmd) == "foreman" and "--resume" in cmd:
+            n = len(self.calls)
+            self.calls.append({"role": "foreman", "prompt": prompt, "resume": flag_values(cmd, "--resume")[0],
+                               "cmd": cmd})
+            (self.repo / f"f{n}.txt").write_text("x\n", encoding="utf-8")
+            git(self.repo, "add", f"f{n}.txt")
+            git(self.repo, "commit", "-q", "-m", f"commit {n}")
+            return 0, reply("built")
+        return super().__call__(cmd, cwd, prompt)
+
+
+def test_a_second_milestone_that_reuses_a_question_id_is_still_judged(setup):
+    """Finding 1a: a new `d1` was skipped because an old, handed `d1` folder had the same name."""
+    repo, _, loop = setup
+    two_milestone_state(setup)
+    fake = CommitsEachTime(repo, loop)
+    run_main(loop, fake)
+    foremen = [c for c in fake.calls if c["role"] == "foreman"]
+    assert [c["resume"] is None for c in foremen] == [True, False, True, False]
+    assert [r for r, _ in fake.roles()].count("pacifier") == 2
+    milestones = bl.read_state(loop / "state.md").groups[0].milestones
+    assert [m.status for m in milestones] == ["done", "done"]
+
+
+def test_an_old_answer_is_not_used_for_a_new_question_with_the_same_id(setup):
+    """Finding 1b: your answer under `## d1` counted for a later, different `d1`."""
+    repo, _, loop = setup
+    two_milestone_state(setup)
+    fake = CommitsEachTime(repo, loop, pacifier=ASK)
+    assert run_main(loop, fake) == "needs you"
+    (loop / "answers.md").write_text(f"## {fake.folder.name}/d1\nGreen.\n", encoding="utf-8")
+    assert run_main(loop, fake) == "needs you"          # milestone 11 asks its own d1: that one needs you too
+    needs = (loop / "needs-you.md").read_text(encoding="utf-8")
+    assert "group-3-m11-" in needs
+
+
+def test_open_questions_of_another_session_are_not_handed_to_a_new_one(setup):
+    """Finding 1c: leftover open folders were judged and handed to a session that never asked them."""
+    repo, _, loop = setup
+    make_state(setup)
+    old = loop / "decisions" / "group-3-m9-deadbeef" / "d1"
+    old.mkdir(parents=True)
+    (old / "question.md").write_text("old Q\n", encoding="utf-8")
+    (old / "foreman.md").write_text("old A\n", encoding="utf-8")
+    seen = []
+    run_main(loop, committing_claude(repo, seen))
+    assert len(seen) == 1                                # only the build session: no checker, no pacifier
+    assert not (old / "handed.md").exists()
+
+
+def test_a_refused_call_before_your_answer_still_makes_the_milestone_wait(setup):
+    """Finding 2: the refused call was forgotten over the restart, and the milestone was marked done."""
+    repo, _, loop = setup
+    make_state(setup)
+    fake = FakeClaude(repo, loop, pacifier=ASK)
+
+    def refused_then_asks(cmd, cwd, prompt):
+        code, out = fake(cmd, cwd, prompt)
+        if fake.role(cmd) == "foreman" and "--resume" not in cmd:
+            data = json.loads(out)
+            data["permission_denials"] = [{"tool_name": "Bash", "tool_input": {"command": "rm -rf build"}}]
+            out = json.dumps(data)
+        return code, out
+    assert run_main(loop, refused_then_asks) == "needs you"
+    (loop / "answers.md").write_text(f"## {fake.folder.name}/d1\nGreen.\n", encoding="utf-8")
+    run_main(loop, refused_then_asks)
+    milestone = bl.read_state(loop / "state.md").groups[0].milestones[0]
+    assert milestone.status == "waiting" and "rm -rf build" in milestone.note
+
+
+def test_a_session_that_deletes_the_goal_page_is_put_back_and_stopped(setup):
+    """Finding 3: a deleted GOAL.md crashed the script and was never put back."""
+    _, _, loop = setup
+    make_state(setup)
+    original = (loop / "GOAL.md").read_bytes()
+
+    def deletes(cmd, cwd, prompt):
+        (loop / "GOAL.md").unlink()
+        return 0, OK
+    assert run_main(loop, deletes) == "GOAL changed"
+    assert (loop / "GOAL.md").read_bytes() == original
+    assert "put back" in stop_text(loop)
+
+
+def test_a_goal_change_in_a_plan_step_is_not_resumed_next_time(setup):
+    """Finding 4: after a GOAL change in a plan step, the next start resumed the session that did it."""
+    repo, _, loop = setup
+    make_state(setup, plan="none")
+    fake = FakeClaude(repo, loop)
+
+    def changes_goal_when_resumed(cmd, cwd, prompt):
+        if fake.role(cmd) == "foreman" and "--resume" in cmd:
+            (loop / "GOAL.md").write_text("GOAL: less.\n", encoding="utf-8")
+            return 0, OK
+        return fake(cmd, cwd, prompt)
+    assert run_main(loop, changes_goal_when_resumed) == "GOAL changed"
+    group = bl.read_state(loop / "state.md").groups[0]
+    assert group.fields.get("Session", "") == ""

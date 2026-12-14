@@ -9,6 +9,7 @@ It finds its place only from its own state file (`state.md` in the loop folder).
 `stop.md` there (why it stopped) and ends the script. Python 3.10, standard library only.
 """
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import re
 import subprocess
 import sys
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -123,30 +125,60 @@ def next_step(state):
 
 # --- 3. The session command and its result -----------------------------------------------------
 
-# Agreed answer 9: who runs on which model, at which effort.
+# Agreed answer 9: who runs at which effort. Model: Opus 5.5 for every role (your call 2026-12-13, was Fable).
 ROLES = {
-    "foreman": ("fable", "high"),
+    "foreman": ("opus", "high"),
     "checker": ("opus", "high"),
-    "pacifier": ("fable", "high"),
-    "reviewer": ("fable", "medium"),
+    "pacifier": ("opus", "high"),
+    "reviewer": ("opus", "medium"),
 }
 # Sessions never merge or push: the script does that, after its own checks.
 ALWAYS_DENIED = ["Bash(git push *)", "Bash(git merge *)"]
+# The loop's own files: no session may change them (the GOAL lock, answer 29; your answers count as written).
+LOCKED_FILES = ["GOAL.md", "GOAL.sha256", "state.md", "answers.md", "needs-you.md"]
+LOCKED_DECISION_FILES = ["checker.md", "ruling.md", "handed.md"]   # only the script writes these
+# Built-in tools per role. None = every tool. The checker only reads (the wall, answer 25).
+ROLE_TOOLS = {"checker": "Read,Grep,Glob", "pacifier": "Read,Grep,Glob,Bash"}
 
 
-def session_command(role, test_command, goal_path, resume=None):
+def path_rule(tool, path):
+    """A permission rule for one full path: `Edit(//Users/...)`.
+
+    Two slashes = from the root of the disk. One slash means "from the project folder": a live try
+    (2026-12-13) showed `Edit(/Users/.../GOAL.md)` did not protect the file at all.
+    """
+    return f"{tool}(/{Path(path).resolve().as_posix()})"
+
+
+def session_command(role, test_command, loop_dir, resume=None, session_id=None):
     """The `claude -p` command for one session. Every flag on every call: a resume forgets them.
 
     The prompt is not in it: run_claude sends it on stdin, so a text that starts with "-" is never read as a flag.
     """
     model, effort = ROLES[role]
-    goal = Path(goal_path).as_posix()
-    allowed = [f"Bash({test_command}*)", "Bash(ruff check *)", "Bash(git add *)", "Bash(git commit *)"]
-    denied = [f"Edit({goal})", f"Write({goal})"] + ALWAYS_DENIED
+    loop_dir = Path(loop_dir)
+    locked = [loop_dir / name for name in LOCKED_FILES]
+    locked += [loop_dir / "decisions" / "**" / name for name in LOCKED_DECISION_FILES]
+    denied = [path_rule(tool, path) for path in locked for tool in ("Edit", "Write")] + ALWAYS_DENIED
+    if role == "checker":
+        denied.append(path_rule("Read", loop_dir / "decisions" / "**" / "foreman.md"))
+    if role == "foreman":
+        allowed = [f"Bash({test_command}*)", "Bash(ruff check *)", "Bash(git add *)", "Bash(git commit *)"]
+    elif role == "pacifier":
+        allowed = [f"Bash({test_command}*)"]   # it may run what exists (answer 17), nothing else on the list
+    else:
+        allowed = []
     cmd = ["claude", "-p", "--model", model, "--effort", effort, "--permission-mode", "auto",
-           "--output-format", "json", "--allowedTools", *allowed, "--disallowedTools", *denied]
+           "--output-format", "json"]
+    if role in ROLE_TOOLS:
+        cmd += ["--tools", ROLE_TOOLS[role]]
+    if allowed:
+        cmd += ["--allowedTools", *allowed]
+    cmd += ["--disallowedTools", *denied]
     if resume:
         cmd += ["--resume", resume]
+    elif session_id:
+        cmd += ["--session-id", session_id]   # tried 2026-12-13: the result and a resume keep this id
     return cmd
 
 
@@ -268,18 +300,38 @@ def plan_path(loop_dir, group):
     return Path(loop_dir) / f"plan-{slug}.md"
 
 
-def make_prompt(texts_dir, step, loop_dir, state_path):
-    """The foreman's text, then the one step this session does."""
-    text_file = Path(texts_dir) / "FOREMAN.md"
+def agent_text(texts_dir, name):
+    """One agent's text (FOREMAN.md, CHECKER.md, PACIFIER.md). Missing: stop and say where it goes."""
+    text_file = Path(texts_dir) / name
     try:
-        text = text_file.read_text(encoding="utf-8")
+        return text_file.read_text(encoding="utf-8").rstrip()
     except OSError as error:
         log.error("Cannot read %s: %s", text_file, error)
-        raise LoopStop("failed", f"Cannot read the foreman's text {text_file} ({error}). "
-                                 "Put FOREMAN.md there, or fix `Texts:` in the state file.")
-    lines = [text.rstrip(), "", "## Your step", f"Group: {step.group.name}",
+        raise LoopStop("failed", f"Cannot read the agent text {text_file} ({error}). "
+                                 f"Put {name} there, or fix `Texts:` in the state file.")
+
+
+def question_folder(loop_dir, step, session_id):
+    """One foreman session's own questions folder: decisions/group-3-m10-1a2b3c4d.
+
+    Named by the script from the step and the session id, so a new session never meets an old
+    session's `d1`, and your answer to one `d1` is never read as the answer to another.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "-", step.group.name.split(":")[0].lower()).strip("-")
+    part = "plan" if step.milestone is None else "m" + re.sub(r"[^A-Za-z0-9]+", "-", step.milestone.id)
+    return Path(loop_dir) / "decisions" / f"{slug}-{part}-{session_id[:8]}"
+
+
+def make_prompt(texts_dir, step, loop_dir, state_path, folder):
+    """The foreman's text, then the one step this session does."""
+    loop_dir = Path(loop_dir)
+    lines = [agent_text(texts_dir, "FOREMAN.md"), "", "## Your step", f"Group: {step.group.name}",
              f"Branch: {step.group.fields.get('Branch', '')}", f"State file (read only): {state_path.as_posix()}",
-             f"GOAL page (read only): {(Path(loop_dir) / 'GOAL.md').as_posix()}"]
+             f"GOAL page (read only): {(loop_dir / 'GOAL.md').as_posix()}",
+             f"Your answers so far (read only): {(loop_dir / 'answers.md').as_posix()}",
+             f"Your questions folder: {Path(folder).as_posix()}",
+             "A question you cannot settle from the pages: write <folder>/<id>/question.md and foreman.md, "
+             "then end the session."]
     if step.kind == "plan":
         lines.append(f"Plan this group. Write the plan to {plan_path(loop_dir, step.group).as_posix()}")
     else:
@@ -288,7 +340,194 @@ def make_prompt(texts_dir, step, loop_dir, state_path):
     return "\n".join(lines) + "\n"
 
 
-# --- 6. The run --------------------------------------------------------------------------------
+# --- 6. The GOAL lock (answer 29) --------------------------------------------------------------
+
+def fingerprint(path):
+    """The page's sha256: any change to it, even one letter, gives a different value."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def lock_goal(loop_dir):
+    """Save GOAL.md's fingerprint in GOAL.sha256. Run once, after your yes on the page (--lock-goal)."""
+    loop_dir = Path(loop_dir)
+    (loop_dir / "GOAL.sha256").write_text(fingerprint(loop_dir / "GOAL.md") + "\n", encoding="utf-8")
+
+
+class GoalLock:
+    """Holds the locked page in memory, so a changed page can be put back word for word."""
+
+    def __init__(self, loop_dir):
+        self.page = Path(loop_dir) / "GOAL.md"
+        saved = Path(loop_dir) / "GOAL.sha256"
+        lock_line = (f"Read the page, then lock it: `.venv/bin/python tools/build_loop.py --lock-goal "
+                     f"--loop-dir {Path(loop_dir).as_posix()}`, and start the loop again.")
+        if not self.page.exists() or not saved.exists():
+            raise LoopStop("failed", f"The GOAL page is not locked ({self.page} or {saved} is missing). {lock_line}")
+        self.content = self.page.read_bytes()
+        if hashlib.sha256(self.content).hexdigest() != saved.read_text(encoding="utf-8").strip():
+            raise LoopStop("GOAL changed", f"{self.page} is not the page that was locked. If you changed it "
+                                           f"yourself: {lock_line} If not, put your page back first.")
+
+    def check(self, who):
+        """After every session: changed or deleted = put back, then stop."""
+        try:
+            if self.page.read_bytes() == self.content:
+                return
+        except OSError as error:
+            log.error("GOAL.md could not be read after the %s session: %s", who, error)
+        try:
+            self.page.parent.mkdir(parents=True, exist_ok=True)
+            self.page.write_bytes(self.content)
+        except OSError as error:
+            log.error("Could not put GOAL.md back: %s", error)
+            raise LoopStop("GOAL changed", f"The {who} session changed or deleted the GOAL page, and it could not "
+                                           f"be put back ({error}). Put your locked page back at {self.page} "
+                                           "by hand, then start the loop again.")
+        log.error("The %s session changed GOAL.md: put back", who)
+        raise LoopStop("GOAL changed", f"The {who} session changed the GOAL page. It was put back as you locked it. "
+                                       "Look at the log to see what that session did, then start the loop again.")
+
+
+# --- 7. The judgment round (answers 15 to 18, 25) ----------------------------------------------
+
+RULINGS = ("written", "test", "ask")
+MAX_ROUNDS = 5   # one session asking again after 5 rounds of rulings = stuck
+
+
+def sections(text):
+    """Split a text by its `## <id>` headings: {id: the lines under it}. Text before the first heading is dropped."""
+    found, current = {}, None
+    for line in text.splitlines():
+        if line.startswith("## "):
+            current = line[3:].strip()
+            found[current] = []
+        elif current is not None:
+            found[current].append(line)
+    return {key: "\n".join(lines).strip() for key, lines in found.items()}
+
+
+def answer_key(d):
+    """A question's name in needs-you.md and answers.md: <session folder>/<id>, never the bare id."""
+    return f"{d.parent.name}/{d.name}"
+
+
+def read_answers(loop_dir):
+    """Your phone answers, by answer_key. answers.md is added to by the front desk only."""
+    path = Path(loop_dir) / "answers.md"
+    return sections(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def open_decisions(folder):
+    """This session's questions it has not yet been handed a ruling for, oldest name first."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+    found = []
+    for d in sorted(p for p in folder.iterdir() if p.is_dir() and not (p / "handed.md").exists()):
+        for name in ("question.md", "foreman.md"):
+            if not (d / name).exists():
+                raise LoopStop("stuck", f"The question {d.name} has no {name}. The foreman must write both "
+                                        f"question.md and foreman.md in {d}. Fix or remove that folder, "
+                                        "then start the loop again.")
+        found.append(d)
+    return found
+
+
+def first_word(text):
+    words = text.split()
+    return words[0].lower() if words else ""
+
+
+def write_replies(folder_by_id, reply, file_name, who):
+    """Save one agent's reply, one section per question. A question it skipped = stuck."""
+    parts = sections(reply)
+    for ident, folder in folder_by_id.items():
+        if not parts.get(ident):
+            raise LoopStop("stuck", f"The {who} gave no answer under `## {ident}`. It said: {reply[:300]}")
+        if who == "pacifier" and first_word(parts[ident]) not in RULINGS:
+            raise LoopStop("stuck", f"The pacifier's ruling on {ident} does not start with written, test or ask. "
+                                    f"It said: {parts[ident][:300]}")
+        (folder / file_name).write_text(parts[ident] + "\n", encoding="utf-8")
+
+
+def judge(decisions, ctx):
+    """Checker, then pacifier, for every question still missing their answer. Returns the questions that need you."""
+    loop_dir, texts = ctx["loop_dir"], ctx["texts"]
+    goal = (loop_dir / "GOAL.md").as_posix()
+    answers = (loop_dir / "answers.md").as_posix()
+    need = {d.name: d for d in decisions if not (d / "checker.md").exists()}
+    if need:   # the wall: the prompt names only the question files, the command denies every foreman.md
+        lines = [agent_text(texts, "CHECKER.md"), "", "## Your questions",
+                 f"GOAL page: {goal}", f"His answers so far: {answers}"]
+        lines += [f"- {ident}: {(d / 'question.md').as_posix()}" for ident, d in need.items()]
+        lines.append("Answer each one under its own heading: `## <id>`.")
+        result = ctx["session"]("checker", "\n".join(lines) + "\n", None)
+        write_replies(need, result.text, "checker.md", "checker")
+    need = {d.name: d for d in decisions if not (d / "ruling.md").exists()}
+    if need:
+        lines = [agent_text(texts, "PACIFIER.md"), "", "## Your questions",
+                 f"GOAL page: {goal}", f"His answers so far: {answers}"]
+        for ident, d in need.items():
+            lines.append(f"- {ident}: " + ", ".join((d / n).as_posix() for n in ("question.md", "foreman.md",
+                                                                                 "checker.md")))
+        lines.append("Rule on each one under its own heading: `## <id>`. The first word is written, test or ask.")
+        result = ctx["session"]("pacifier", "\n".join(lines) + "\n", None)
+        write_replies(need, result.text, "ruling.md", "pacifier")
+    known = read_answers(loop_dir)
+    return [d for d in decisions
+            if first_word((d / "ruling.md").read_text(encoding="utf-8")) == "ask" and not known.get(answer_key(d))]
+
+
+def write_needs_you(loop_dir, asks):
+    """needs-you.md: the pacifier's questions, without the word ask. The front desk sends them to your phone."""
+    parts = ["# Questions for you", ""]
+    for d in asks:
+        ruling = (d / "ruling.md").read_text(encoding="utf-8").strip()
+        parts += [f"## {answer_key(d)}", ruling.split(None, 1)[1] if len(ruling.split(None, 1)) > 1 else "", ""]
+    (Path(loop_dir) / "needs-you.md").write_text("\n".join(parts), encoding="utf-8")
+
+
+def rulings_prompt(decisions, loop_dir):
+    """What the resumed foreman is told: each ruling, and your answer where you gave one."""
+    known = read_answers(loop_dir)
+    lines = ["The rulings on your questions are below. Follow them and go on with your step.", ""]
+    for d in decisions:
+        lines += [f"## {d.name}", "Ruling: " + (d / "ruling.md").read_text(encoding="utf-8").strip()]
+        if known.get(answer_key(d)):
+            lines.append("His answer: " + known[answer_key(d)])
+        lines.append("")
+    return "\n".join(lines)
+
+
+def settle(step, state, state_path, result, ctx):
+    """While the foreman's session left questions: judge them, then resume that same session with the rulings."""
+    group, loop_dir, folder = step.group, ctx["loop_dir"], ctx["folder"]
+    for round_no in range(MAX_ROUNDS + 1):
+        decisions = open_decisions(folder)
+        if not decisions:
+            group.fields.pop("Session", None)
+            (loop_dir / "needs-you.md").unlink(missing_ok=True)
+            return result
+        if round_no == MAX_ROUNDS:
+            break
+        group.fields["Session"] = ctx["session_id"]   # saved, so a restart resumes the same session
+        if ctx["denials"]:                            # and its refused calls, so they are not forgotten
+            group.fields["Refused"] = "; ".join(ctx["denials"])
+        save(state, state_path)
+        asks = judge(decisions, ctx)
+        if asks:
+            write_needs_you(loop_dir, asks)
+            raise LoopStop("needs you", f"{len(asks)} question(s) for you in {loop_dir / 'needs-you.md'}. "
+                                        "Add each answer under the same `## <id>` heading in "
+                                        f"{loop_dir / 'answers.md'}, then start the loop again.")
+        result = ctx["session"]("foreman", rulings_prompt(decisions, loop_dir), group.fields["Session"])
+        for d in decisions:
+            (d / "handed.md").write_text(f"Handed to session {group.fields['Session']}\n", encoding="utf-8")
+    raise LoopStop("stuck", f"The foreman kept asking new questions after {MAX_ROUNDS} rounds of rulings "
+                            f"in {group.name}. Look at {folder}, then start the loop again.")
+
+
+# --- 8. The run --------------------------------------------------------------------------------
 
 def write_stop(loop_dir, reason, detail):
     """stop.md: why the script stopped. The front desk reads it when the script ends."""
@@ -317,8 +556,8 @@ def needed(fields, key, where):
     return value
 
 
-def do_step(step, state, state_path, loop_dir, claude, sleep, now):
-    """Run the session for one plan or build step and write down what it left behind."""
+def do_step(step, state, state_path, loop_dir, claude, sleep, now, lock):
+    """Run the session for one plan or build step, settle its questions, and write down what it left behind."""
     header = state.header
     repo = Path(needed(header, "Repo", "the top")).expanduser()
     test_command = needed(header, "Test command", "the top")
@@ -328,11 +567,45 @@ def do_step(step, state, state_path, loop_dir, claude, sleep, now):
         raise LoopStop("failed", f"The repo folder {repo} does not exist. "
                                  "Fix `Repo:` in the state file, then start the loop again.")
     switch_to(repo, branch, header.get("Main branch", "main"))
-    prompt = make_prompt(texts, step, loop_dir, state_path)
-    before = git(repo, "rev-parse", "HEAD")
-    cmd = session_command("foreman", test_command, Path(loop_dir) / "GOAL.md")
-    result = run_session(cmd, repo, prompt, claude, sleep, now)
-    log.info("Session %s ended, cost $%.2f", result.session_id, result.cost)
+    refused_before = step.group.fields.get("Refused", "").strip()
+    denials = [refused_before] if refused_before else []
+
+    def session(role, prompt, resume, session_id=None):
+        """One session of any role, then the GOAL check. The foreman's refused calls are kept for the milestone."""
+        cmd = session_command(role, test_command, loop_dir, resume, session_id)
+        result = run_session(cmd, repo, prompt, claude, sleep, now)
+        log.info("%s session %s ended, cost $%.2f", role, result.session_id, result.cost)
+        if result.denials:
+            log.warning("%s session was refused: %s", role, "; ".join(result.denials))
+        if role == "foreman":
+            denials.extend(result.denials)
+        lock.check(role)
+        return result
+
+    waiting = step.group.fields.get("Session", "").strip()   # a session that waits for rulings or your answer
+    session_id = waiting or str(uuid.uuid4())
+    folder = question_folder(loop_dir, step, session_id)
+    ctx = {"loop_dir": Path(loop_dir), "texts": texts, "session": session, "session_id": session_id,
+           "folder": folder, "denials": denials}
+    try:
+        if waiting:
+            before = step.group.fields.get("Start commit") or git(repo, "rev-parse", "HEAD")
+            result = settle(step, state, state_path, Result(waiting, False), ctx)
+        else:
+            before = git(repo, "rev-parse", "HEAD")
+            step.group.fields["Start commit"] = before
+            prompt = make_prompt(texts, step, loop_dir, state_path, folder)
+            result = settle(step, state, state_path, session("foreman", prompt, None, session_id), ctx)
+    except LoopStop as stop:
+        if stop.reason == "GOAL changed":   # never resume the session that changed the page
+            for key in ("Session", "Refused", "Start commit"):
+                step.group.fields.pop(key, None)
+            if step.milestone:
+                step.milestone.status, step.milestone.note = "waiting", "the session changed the GOAL page (put back)"
+            save(state, state_path)
+        raise
+    for key in ("Start commit", "Refused"):
+        step.group.fields.pop(key, None)
     if step.kind == "plan":
         plan = plan_path(loop_dir, step.group)
         if not plan.exists():
@@ -341,8 +614,8 @@ def do_step(step, state, state_path, loop_dir, claude, sleep, now):
         step.group.fields["Plan"] = plan.as_posix()
         return
     milestone = step.milestone
-    if result.denials:
-        milestone.status, milestone.note = "waiting", "refused: " + "; ".join(result.denials)
+    if denials:
+        milestone.status, milestone.note = "waiting", "refused: " + "; ".join(denials)
     elif git(repo, "rev-parse", "HEAD") != before:
         milestone.status, milestone.note = "done", git(repo, "log", "-1", "--format=%h %s")
     else:
@@ -359,6 +632,7 @@ def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic):
         if not state_path.exists():
             raise LoopStop("failed", f"There is no state file at {state_path}. "
                                      "Write the state file first, then start the loop again.")
+        lock = GoalLock(loop_dir)
         while True:
             state = read_state(state_path)
             step = next_step(state)
@@ -368,7 +642,7 @@ def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic):
             if step.kind in ("review", "merge"):
                 raise LoopStop("stuck", f"{step.group.name} is ready for its {step.kind}, "
                                         "but the loop cannot do that step yet (milestone L3).")
-            do_step(step, state, state_path, loop_dir, claude, sleep, now)
+            do_step(step, state, state_path, loop_dir, claude, sleep, now, lock)
             save(state, state_path)
     except LoopStop as stop:
         log.info("Loop stopped: %s", stop)
@@ -384,6 +658,8 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(description="Open one claude -p session after another.")
     default = Path(__file__).resolve().parent.parent / "handoffs" / "loop"
     parser.add_argument("--loop-dir", type=Path, default=default, help="the loop's own folder")
+    parser.add_argument("--lock-goal", action="store_true",
+                        help="save GOAL.md's fingerprint (after your yes on the page), then exit")
     return parser.parse_args(argv)
 
 
@@ -392,4 +668,7 @@ if __name__ == "__main__":
 
     args = parse_args(sys.argv[1:])
     kit = JobKit("build_loop", email_on_error=False, log_dir=args.loop_dir / "logs")   # answer 28: no email
-    kit.run(lambda: main(args.loop_dir))
+    if args.lock_goal:
+        kit.run(lambda: lock_goal(args.loop_dir))
+    else:
+        kit.run(lambda: main(args.loop_dir))
