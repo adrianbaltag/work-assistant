@@ -66,6 +66,11 @@ drafts/
 data/
 old/
 
+# The handoff: kept on this laptop only
+handoffs/HANDOFF.md
+handoffs/HANDOFF-new.md
+COMPLETED_HANDOFFS/
+
 # Noise
 *.log
 *.zip

@@ -333,8 +333,7 @@ In this order:
    `## Next up`.
 4. If the folder has `.git`, commit only what was looked at:
    - Delete `.claude/review.diff`.
-   - Add by name the files that were in a review, and `requirements.md`, `handoffs/HANDOFF.md`
-     and `PLAN.md`. Also `review-notes.md` if there, new charts in `docs/diagrams/`, new `.sql` in `queries/`, and
+   - Add by name the files that were in a review, and `requirements.md` and `PLAN.md`. Also `review-notes.md` if there, new charts in `docs/diagrams/`, new `.sql` in `queries/`, and
      `CLAUDE.md` if you changed it: `git add <file> ...`. Never add everything at once. A new test file made for a
      small "good to know" fix (Step 5) goes in too.
    - Run `git status`. Any other new or changed file was not reviewed, so do not add it. Tell

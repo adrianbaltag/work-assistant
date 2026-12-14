@@ -10,6 +10,7 @@ from pathlib import Path
 
 import gate_core
 import gate_edit
+import gate_handoff
 import gate_milestones
 import gate_proof
 
@@ -29,6 +30,13 @@ FIXES = {
     "brain-write": "Save the fact with brain_save.py (the second-brain skill says how), not with this tool.",
     "brain-shell": "Save the fact with brain_save.py (the second-brain skill says how), and read brain files with "
                    "the Read tool.",
+    "handoff-shape": "Write the handoff in the shape the handoff skill shows: every heading in order, tick boxes "
+                     "under ## Next up, each Last update line starting 'YYYY-MM-DD — ', no login.",
+    "handoff-place": "The handoff is handoffs/HANDOFF.md (the next one: handoffs/HANDOFF-new.md); nothing else goes "
+                     "in handoffs/.",
+    "handoff-done": "Only swap_handoff.py moves a handoff to COMPLETED_HANDOFFS/ (the handoff skill says how).",
+    "handoff-shell": "Change the handoff with the Write or Edit tool, read it with the Read tool, and move it only "
+                     "with swap_handoff.py.",
     "unfinished-session": "Write one line under '## Now working on' in handoffs/HANDOFF.md about where this stands.",
     "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
                     "test, and the user's tested ok for screen work.",
@@ -81,6 +89,7 @@ def on_edit(root, config, event):
         gate_edit.check_test_first(root, config, session, path)
         gate_edit.check_skill(root, config, session, path)
         gate_edit.check_agent_text(root, config, session, path)
+        gate_handoff.check_edit(root, session, path, event)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)
@@ -145,8 +154,11 @@ def run(event):
         if skill:
             gate_edit.note_skill(event.get("session_id"), skill)
         root = project_of(event)
-        if root and event.get("tool_name") != SHELL:  # a shell command meets the brain guard only (7b)
+        if root and event.get("tool_name") != SHELL:  # a shell command meets the handoff and brain guards only
             handle(root, event)
+        elif root and event.get("hook_event_name") == "PreToolUse":
+            gate_core.start_refusing(old_checks=False)
+            gate_handoff.check_shell(root, event.get("session_id"), event)
         return gate_core.stop_refusing() + brain_guards(event)
     except Exception:
         gate_core.stop_refusing()

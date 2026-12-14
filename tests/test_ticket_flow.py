@@ -180,10 +180,10 @@ def test_the_checks_before_building_are_only_for_an_open_milestone():
 
 
 def test_every_edit_the_skills_make_outside_a_milestone_is_committed():
-    """Else the next session finds its own files as "leftover changes" and stops."""
+    """Else the next session finds its own files as "leftover changes" and stops. (Closing, Part 1 only changes
+    the handoff, which is out of git since M10: test_sending_the_result_to_the_creator_makes_no_commit.)"""
     closing = side_file("build-milestone", "CLOSING.md")
 
-    assert "git commit" in between(closing, "**Part 1: show the creator.**", "**Part 2: the reply.**")
     assert "git commit" in table_row(closing, '"It does not do X", and X is in the contract')
     assert "git commit" in side_file("plan-milestones", "PLAN-CHANGES.md")
 
@@ -1065,6 +1065,14 @@ def starter_gitignore():
     return re.search(r"`\.gitignore`:\s*```text\n(.*?)```", starter, flags=re.S).group(1)
 
 
+def test_the_starter_gitignore_keeps_the_handoff_out_of_git():
+    """M10: a new ticket folder ignores the handoff from its first commit (the same lines the hooks add)."""
+    import handoff
+    lines = starter_gitignore().splitlines()
+    heading = lines.index(handoff.IGNORE_HEADING)
+    assert lines[heading + 1:heading + 4] == list(handoff.IGNORES)
+
+
 def test_the_starter_gitignore_keeps_meetings_drafts_data_and_old_out_of_git():
     lines = starter_gitignore().splitlines()
     for ignored in NEW_IGNORES:
@@ -1402,7 +1410,8 @@ def test_the_plugin_has_seven_skills_each_named_after_its_folder():
                                      "writing-for-agents",    # 0.2.4, 0.2.6, 0.2.10, 0.2.13
                                      "grilling", "grill-me", "domain-modeling",    # 0.2.24
                                      "systematic-debugging", "tdd", "research",    # 0.2.25
-                                     "retro", "wait-what", "to-questionnaire", "caveman"])   # 0.2.26
+                                     "retro", "wait-what", "to-questionnaire", "caveman",   # 0.2.26
+                                     "handoff"])   # 0.2.28
     for name in folders:
         meta, _ = front_matter(skill_text(name))
         assert meta["name"] == name
@@ -1951,9 +1960,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_27():                              # 0.2.27: one strict reviewer (M22)
+def test_the_plugin_version_is_0_2_28():                              # 0.2.28: the new handoff (setup rethink M10)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.27"
+    assert meta["version"] == "0.2.28"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -2093,3 +2102,38 @@ def test_the_summary_name_rule_sits_where_name_is_defined():
     first_step = text.index("\n1. ")
 
     assert "report-mover" in text[:first_step]
+
+
+# ---------- the handoff stays out of git (setup rethink M10) ----------
+
+def git_add_lines(text):
+    """Every `git add ...` command in a text, up to its closing backtick or the end of its line."""
+    return re.findall(r"git add[^`\n]*", text)
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in (PLUGIN / "skills").iterdir() if path.is_dir()))
+def test_no_skill_adds_the_handoff_to_git(name):
+    """M10: handoffs/HANDOFF.md is in .gitignore, so `git add handoffs/HANDOFF.md` would fail. All places at once."""
+    for line in git_add_lines(whole_skill(name)):
+        assert "HANDOFF" not in line, line
+
+
+def test_the_build_skills_commit_step_leaves_the_handoff_out():
+    """Step 6 lists the files to add in a sentence, not in one command: check the sentence too."""
+    skill = " ".join(skill_text("build-milestone").split())
+    step = skill[skill.index("commit only what was looked at"):skill.index("Never add everything at once")]
+    assert "HANDOFF" not in step and "`requirements.md` and `PLAN.md`" in step
+
+
+def test_sending_the_result_to_the_creator_makes_no_commit():
+    """Closing, Part 1 only changes the handoff, and the handoff is out of git: nothing is left to commit."""
+    closing = side_file("build-milestone", "CLOSING.md")
+    part_1 = closing[closing.index("**Part 1: show the creator.**"):closing.index("**Part 2: the reply.**")]
+    assert "git" not in part_1 and "Then stop." in part_1
+
+
+def test_the_rule_block_names_the_notes_it_commits_and_leaves_the_handoff_out():
+    block = " ".join((PLUGIN.parent / "work_repos_rules.md").read_text(encoding="utf-8").split())
+    commit = block[block.index("if the folder has .git: `git add`"):block.index("Never push.")]
+    assert "requirements.md and PLAN.md" in commit and "the md files" not in commit
+

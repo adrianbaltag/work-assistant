@@ -43,6 +43,7 @@ from datetime import datetime
 from pathlib import Path, PurePath
 
 import dashboard_inbox as inbox
+import handoff
 import notes
 import project_note as pn
 import second_brain as sb
@@ -85,7 +86,7 @@ TICKED = """{ids} ticked in requirements.md. Finish this milestone now, as Step 
 ticket-flow:build-milestone skill says, in this order:
 1. {log}: under ## Last update add `{today} — {ids} ticked, <proof>, <review>`; put the next unticked \
 milestone under ## Now working on and the one after it under ## Next up.
-2. If this folder has .git: git add by name the reviewed files, requirements.md, {log}, PLAN.md, \
+2. If this folder has .git: git add by name the reviewed files, requirements.md, {in_git}PLAN.md, \
 review-notes.md if it is there and new charts in docs/diagrams/ and new .sql in queries/ (never every file at once), then git commit -m "{ids} — <what it delivers>". \
 Never push.
 3. Tell the user what's next, then STOP. One milestone per session: do not start the next one.
@@ -706,6 +707,8 @@ def paused(work):
 # An older ticket's .gitignore is from before the folder layout, and drafts/ and meetings/ hold notes the gate
 # lets Claude write, so without these lines they could be committed. The hook only writes the file; Claude
 # commits it, and only on the main line (no hook runs git).
+# Setup rethink M10: the handoff lines (handoff.IGNORES) too, in their own block. The skills no longer git add the
+# handoff, and a handoff no Write made (the convert tool's) never met the after-Write hook that adds them.
 LAYOUT_IGNORES = ("meetings/", "drafts/", "data/", "old/")
 IGNORE_HEADING = "# Meeting notes, drafts for people, exports: kept on this laptop only"
 MAIN_LINE = ("main", "master")
@@ -719,27 +722,32 @@ IGNORES_FAILED = ("Couldn't add {lines} to .gitignore ({why}). Tell the user in 
 
 
 def ignore_lines(work):
-    """Add the folder layout lines an older .gitignore lacks, once. Returns what to tell Claude, or "".
+    """Add the folder layout lines and the handoff lines an older .gitignore lacks, once, each set under its own
+    heading. Returns what to tell Claude, or "".
 
     Only an open ticket that has a .gitignore: a missing one comes whole from clear-ticket or the local git offer.
     """
     file = work / ".gitignore"
     if not file.is_file() or is_closed(pn.requirements_text(work)):
         return ""
+    wanted = (*LAYOUT_IGNORES, *handoff.IGNORES)
     try:
         text = file.read_bytes().decode("utf-8")
         have = {line.strip().strip("/") for line in text.splitlines()}
-        missing = [line for line in LAYOUT_IGNORES if line.strip("/") not in have]
+        blocks = [(IGNORE_HEADING, [line for line in LAYOUT_IGNORES if line.strip("/") not in have]),
+                  (handoff.IGNORE_HEADING, handoff.lacking(text))]
+        missing = [line for _, lines in blocks for line in lines]
         if not missing:
             return ""
         newline = "\r\n" if "\r\n" in text else "\n"
         gap = "" if not text or text.endswith("\n") else newline      # finish a last line that has no line break
-        blank = newline if text else ""                               # one empty line before the new block
-        append_text(file, gap + blank + newline.join([IGNORE_HEADING, *missing]) + newline)
+        blank = newline if text else ""                               # one empty line before the first new block
+        new = [newline.join([heading, *lines]) + newline for heading, lines in blocks if lines]
+        append_text(file, gap + blank + newline.join(new))            # and one empty line between two blocks
     except OSError:
-        return IGNORES_FAILED.format(lines=", ".join(LAYOUT_IGNORES), why="it is open in another program or locked")
+        return IGNORES_FAILED.format(lines=", ".join(wanted), why="it is open in another program or locked")
     except UnicodeDecodeError:
-        return IGNORES_FAILED.format(lines=", ".join(LAYOUT_IGNORES), why="it is not saved as UTF-8")
+        return IGNORES_FAILED.format(lines=", ".join(wanted), why="it is not saved as UTF-8")
     said = IGNORES_ADDED.format(lines=", ".join(missing))
     if not (work / ".git").exists():
         return said
@@ -857,7 +865,16 @@ def after_edit(event, now, brain=None):
     if path and brain is not None and in_brain(brain.resolve(), Path(path).resolve()) is not None:
         said = brain_check(brain.resolve(), path)
     ticked = tick_checklist(event, now, path)
-    return "\n\n".join(part for part in (ticked, said) if part)
+    stamped = handoff_written(event, now, path)
+    return "\n\n".join(part for part in (ticked, said, stamped) if part)
+
+
+def handoff_written(event, now, path):
+    """After a Write of handoffs/HANDOFF.md or HANDOFF-new.md: the real time stamp and the .gitignore lines.
+    Only a Write: a tick is an Edit, and the stamp stays as the Write left it (setup rethink M10)."""
+    if event.get("tool_name") != "Write" or not path or not handoff.is_handoff_file(path):
+        return ""
+    return handoff.after_write(Path(path), now)
 
 
 def tick_checklist(event, now, path):
@@ -874,8 +891,9 @@ def tick_checklist(event, now, path):
         return ""
     data["told"] += new
     write_notepad(file, data)
-    log = log_name(work)            # committed, as the skills say; it goes out of git with milestone 10 (all places at once)
-    return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"), log=log)
+    log = log_name(work)
+    in_git = f"{log}, " if log == pn.TRACKING_LOG else ""    # the handoff stays on the laptop (.gitignore, M10)
+    return TICKED.format(ids=", ".join(new), today=now.strftime("%Y-%m-%d"), log=log, in_git=in_git)
 
 
 # ---------- messages from the dashboard: Note, Blocker, Unblock ----------

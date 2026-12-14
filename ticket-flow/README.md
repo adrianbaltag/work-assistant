@@ -27,6 +27,7 @@ and `settings.ini` live there, not in the plugin.
 | `wait-what` (skill) | Explains the last message again, in simple words, with one example. |
 | `to-questionnaire` (skill) | Writes a question sheet for the one person who can answer what you cannot. |
 | `caveman` (skill) | Very short answers, every technical fact kept, until "normal mode". |
+| `handoff` (skill) | The project's handoff, `handoffs/HANDOFF.md`: tick boxes that carry the work from one session to the next (from 0.2.28, test repos only). |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
@@ -66,7 +67,7 @@ file Claude is about to write:
 A note is any `.md` file except `PLAN.md`, `.gitignore`, a chart (an `.html` file directly in
 `docs/diagrams/`) and a look-up query (a `.sql` file directly in `queries/`). Code and its tests
 go in `script/`; `meetings/`, `drafts/` and `data/` stay out of git (clear-ticket, "Folder
-layout"); a hook adds those lines to an older `.gitignore`. An old ticket with code in its top folder
+layout"), and so does the handoff (from 0.2.28); a hook adds those lines to an older `.gitignore`. An old ticket with code in its top folder
 gets one offer of a Tidy milestone. Say "this ticket is done" and Claude
 closes it at any stage. Something broke after the close: say `reopen: <what broke>`; Claude adds
 `## Reopened` under `## Closed`, and the fix is a new milestone. A new wish is a new ticket with
@@ -274,6 +275,13 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    The first newer guard (0.2.13): an edit to a `SKILL.md`, a `CLAUDE.md`, or an `.md` in a
    `skills`, `rules` or `agents` folder waits until the `writing-for-agents` skill has run in that
    session. Once per session is enough.
+   From 0.2.28 the handoff guard: `handoffs/HANDOFF.md` and `handoffs/HANDOFF-new.md` only in the agreed
+   shape (every heading in order, tick boxes under `## Next up`, dated `## Last update` lines, no login);
+   no other file in `handoffs/`, no `HANDOFF*.md` anywhere else, and only `scripts/swap_handoff.py`
+   moves a handoff into `COMPLETED_HANDOFFS/`, after your yes (`scripts/his_yes.py`: a `yes` you typed
+   after the question, counted once). Like every newer guard, it refuses only in a repo with
+   `"new_guards": "on"`. In every folder: after a Write of the handoff, a hook stamps the real time and
+   adds the handoff files to the folder's `.gitignore` (it never makes one); no skill adds the handoff to git.
    Since 0.2.15 the checks also see `MultiEdit`, and the reviewer by either name (`code-reviewer`
    or `ticket-flow:code-reviewer`). Their texts say "the user", never a name.
 
@@ -303,7 +311,7 @@ The three ticket skills are adapted from [obra/superpowers](https://github.com/o
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
 (`skills/ui-standards/LICENSE-ui-ux-pro-max.txt`). The `second-brain` skill adapts the "Remember" part of
 [mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
-(`LICENSE-mattpocock-skills.txt`). The `writing-for-agents` skill is Matt Pocock's `writing-for-agents`
+(`LICENSE-mattpocock-skills.txt`); the `handoff` skill uses its line "True then: check the code before acting". The `writing-for-agents` skill is Matt Pocock's `writing-for-agents`
 from the same repo, with a few lines of ours, MIT license (`skills/writing-for-agents/LICENSE`).
 The `grilling`, `grill-me` and `domain-modeling` skills are Matt Pocock's, from the same repo (commit
 dc4eb4d), MIT license (`LICENSE-mattpocock-skills.txt`). Ours: one line in `grilling` (save the word),

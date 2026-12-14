@@ -717,6 +717,56 @@ def test_a_closed_ticket_is_left_as_it_is(tmp_path):
     assert "git add .gitignore" not in context
 
 
+HANDOFF_LINES = ["handoffs/HANDOFF.md", "handoffs/HANDOFF-new.md", "COMPLETED_HANDOFFS/"]
+LAYOUT_BLOCK = "\n# Meeting notes, drafts for people, exports: kept on this laptop only\n" + "".join(
+    f"{line}\n" for line in NEW_LINES)
+
+
+def test_an_old_gitignore_also_gets_the_handoff_lines_under_their_own_heading(tmp_path):
+    """Setup rethink M10: the skills no longer git add the handoff, so every open ticket must ignore it, also one
+    whose handoff no Write made (the convert tool's). Else git status shows handoffs/ as a leftover change."""
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work)
+    context, _ = begin(settings, work)
+    lines = (work / ".gitignore").read_text(encoding="utf-8").splitlines()
+    heading = lines.index("# The handoff: kept on this laptop only")
+    assert lines[heading + 1:heading + 4] == HANDOFF_LINES
+    assert lines[heading - 1] == "" and lines.index("old/") < heading        # its own block, after the layout block
+    assert all(lines.count(line) == 1 for line in NEW_LINES + HANDOFF_LINES)
+    assert all(line in context for line in HANDOFF_LINES)
+
+
+def test_a_gitignore_that_only_lacks_the_handoff_lines_gets_only_those(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work, OLD_IGNORE + LAYOUT_BLOCK)
+    context, _ = begin(settings, work)
+    added = (work / ".gitignore").read_text(encoding="utf-8")[len(OLD_IGNORE + LAYOUT_BLOCK):]
+    assert added == "\n# The handoff: kept on this laptop only\n" + "".join(f"{line}\n" for line in HANDOFF_LINES)
+    assert "meetings/" not in context and "git add .gitignore" in context
+
+
+def test_a_handoff_line_in_any_spelling_git_reads_the_same_is_not_added_twice(tmp_path):
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work, OLD_IGNORE + LAYOUT_BLOCK + "/handoffs/HANDOFF.md\nCOMPLETED_HANDOFFS\n")
+    begin(settings, work)
+    lines = (work / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "handoffs/HANDOFF-new.md" in lines
+    assert "handoffs/HANDOFF.md" not in lines and "COMPLETED_HANDOFFS/" not in lines
+
+
+def test_after_the_start_hook_a_handoff_write_has_no_line_left_to_add(tmp_path):
+    """The two hooks that add these lines (session start, after a Write) agree on what is already there."""
+    import handoff
+    settings, work = ticket(tmp_path)
+    on_branch(work, "main")
+    old_ignore(work)
+    begin(settings, work)
+    assert handoff.add_ignores(work) == []
+
+
 def test_windows_line_endings_stay_windows_line_endings(tmp_path):
     settings, work = ticket(tmp_path)
     on_branch(work, "main")

@@ -24,7 +24,7 @@ The engineer says something in a closed ticket broke, or needs a small change:
 4. **Log and commit the reopen now**, before anything else: in `handoffs/HANDOFF.md` add under
    `## Last update` `YYYY-MM-DD — ticket reopened: <what broke>`, and put
    `Reopened: <what broke>` under `## Now working on` in place of `Ticket closed`. If the folder has `.git`:
-   `git add requirements.md handoffs/HANDOFF.md`, then `git commit -m "Ticket reopened"`. Never
+   `git add requirements.md`, then `git commit -m "Ticket reopened"`. Never
    push. Why first: a later session comes back at step 5 and must find the reopen done.
 5. **The fix milestone.** A ticket closed before it had a plan, or with milestones still
    open, gets no new milestone: Step 0 of `SKILL.md` names its next step. Every milestone

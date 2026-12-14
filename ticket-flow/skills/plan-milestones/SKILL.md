@@ -254,7 +254,7 @@ On their yes, in this order:
    under `## Next up`, each as its ID and short name. Add under `## Last update`:
    `YYYY-MM-DD — plan approved, <N> milestones`.
 3. If the folder has `.git`:
-   - Add the files you wrote, by name: `git add requirements.md PLAN.md handoffs/HANDOFF.md`.
+   - Add the files you wrote, by name: `git add requirements.md PLAN.md`.
    - Run `git status`. If it shows `.gitignore`, `CLAUDE.md` or an older `ticket.md` as new or
      changed, add them by name too. The first skill made them and nothing has committed them
      yet. Left out, the first build session would stop on them as leftover changes.

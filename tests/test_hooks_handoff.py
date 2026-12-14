@@ -105,15 +105,30 @@ def test_the_tick_text_names_the_handoff(tmp_path):
     assert "handoffs/HANDOFF.md: under ## Last update" in said and "tracking_log.md" not in said
 
 
-def test_the_tick_text_commits_the_handoff_as_the_skills_do(tmp_path):
-    """Group 3 review 2026-12-14: the skills git add handoffs/HANDOFF.md, so the tick text does too. Left out, the
-    handoff edit stays uncommitted and the next session finds it as a leftover change. (Out of git comes with M10.)"""
+def test_the_tick_text_keeps_the_handoff_out_of_git(tmp_path):
+    """Setup rethink M10: the handoff stays on the laptop (.gitignore), so the tick text no longer adds it to git.
+    (Until M10 it was committed like the old tracking_log.md: group 3 review 2026-12-14.)"""
     settings, work = handoff_ticket(tmp_path)
     begin(settings, work)
     said = hooks.after_edit({"session_id": SESSION, "cwd": str(work), "tool_name": "Edit",
                              "tool_input": {"file_path": str(tick(work))}}, NOW)
     commit = said[said.index("git add"):said.index("git commit")]
-    assert "handoffs/HANDOFF.md" in commit
+    assert "HANDOFF" not in commit
+    assert "requirements.md, PLAN.md" in commit
+
+
+def test_the_tick_text_still_commits_an_older_folders_tracking_log(tmp_path):
+    """An older folder has only tracking_log.md, and that file was always committed: nothing changes there."""
+    settings, projects = setup(tmp_path)
+    work = work_project(tmp_path)
+    (work / ".git").mkdir()
+    (work / "requirements.md").write_text(REQS, encoding="utf-8")
+    pn.create(projects, work, "", "", NOW)
+    begin(settings, work)
+    said = hooks.after_edit({"session_id": SESSION, "cwd": str(work), "tool_name": "Edit",
+                             "tool_input": {"file_path": str(tick(work))}}, NOW)
+    commit = said[said.index("git add"):said.index("git commit")]
+    assert "requirements.md, tracking_log.md, PLAN.md" in commit
 
 
 def test_a_pending_handoff_pauses_the_next_step(tmp_path):
