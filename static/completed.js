@@ -112,6 +112,8 @@ async function doComplete() {
     if (!response.ok) throw new Error(data.error);
     closeComplete(false);
     toast(`${p.title} moved to Completed.`);
+    // The card moved, but its second brain page could not (a file open in another program): say what to do.
+    if (data.warning) dashNote(`<b>${esc(p.title)}:</b> ${esc(data.warning)}`);
     await load();
     refocus("[data-open]");       // its row is gone: the focus goes to the first row
   } catch (err) {

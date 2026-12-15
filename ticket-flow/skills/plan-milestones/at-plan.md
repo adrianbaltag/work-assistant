@@ -8,7 +8,7 @@ A step names one of these: a test and what it checks, with exact values from
 output that means it passed.
 
 A step that decides nothing ("handle edge cases", "add tests", "TBD") is a gap. Fix it, or
-turn it into a question.
+turn it into a question. A hook refuses a `PLAN.md` that still has a `TBD` in it.
 
 Do not write the code here. If `PLAN.md` is longer than the code it describes, you wrote the
 code: cut it back to names and tests.

@@ -1,7 +1,9 @@
 # Before you write requirements.md
 
-Write `requirements.md` in the project folder with this layout. Keep the Status line exactly
-in this form: other tools read it.
+Write `requirements.md` in the project folder with this layout. Keep the Status line and the
+`##` headings exactly in this form: other tools read them, and a hook refuses a
+`requirements.md` without them. A risky job (Step 3): `RISKY: <what it changes>` is the first
+line of the file, above the title.
 
 ```markdown
 # <TICKET-KEY> — requirements

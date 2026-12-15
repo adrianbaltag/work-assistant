@@ -102,6 +102,9 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   always shows **✓ Complete**: you decide.
   Every click asks "Move to Completed?" first. The card leaves the dashboard, and a ticket's work
   folder moves from `work_repos` to your folder for completed projects (both move, or neither does).
+  Its page in your second brain (`projects\<ticket>.md`) moves to `completed_projects\` with its
+  `index.md` line and gets a dated line with the new folder; **Restore** moves it back. No page: nothing moves.
+  A page open in another program: the card still moves, and a note says to move the page by hand.
   The line under the title counts the closed tickets waiting: "N ready to complete".
 - **Folder for completed projects:** the first time, the pop-up asks where it is (it starts with
   `Documents\PROD_SCRIPTS\` and makes it if it is missing). It must be inside your user folder (or on work_repos's drive, if
@@ -370,7 +373,7 @@ With this set up, the dashboard follows that work by itself:
 | When | What happens | Tokens? |
 |---|---|---|
 | You click **+ New project** with the box **Work project** ticked | The app makes the card and `work_repos\<ID>\`, with your Jira description and "Created by" as the last part of `requirements.md` (under `## The ticket, as pasted (never change)`). If that folder already exists, the app leaves it as it was and tells you for 5 seconds that the description was not saved. | none |
-| You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `requirements.md`, makes the starter files (`CLAUDE.md`, `handoffs/HANDOFF.md`, `.gitignore`) and folders, and gets the ticket clear with you. | Claude's normal work |
+| You open a new project folder in VS Code and start Claude | A hook tells Claude to start with the **clear-ticket** skill. It reads `requirements.md`, runs a script that makes the missing starter files (`CLAUDE.md`, `handoffs/HANDOFF.md`, `.gitignore`), folders and the project's page in your second brain, and gets the ticket clear with you. | Claude's normal work |
 | You start Claude in a set-up project that is not PENDING | A hook reads `requirements.md` and names the next step: **clear-ticket** (no creator's yes yet), **plan-milestones** (yes, but no approved plan), **build-milestone** (an open milestone; or all ticked: close the ticket). A ticket from before the plugin (no `Status` line): Claude asks you everything once, in one message: did the creator confirm it, was there a "but", who is the creator, and do you approve the milestones? | a few |
 | Claude is about to write a file inside a project folder | A hook (the gate) checks where the ticket stands, and stops code that comes too early. See [The gate](#the-gate-no-code-before-the-yes) below. | none, unless a write is stopped |
 | You start Claude in a set-up project (it has `handoffs/HANDOFF.md`) that is not PENDING and has no `.git` folder | Before anything else, a hook tells Claude to offer you local git (see "Local git in each ticket folder" below). Yes = Claude writes the `.gitignore` if there is none and makes the first commit. No = it asks again next session. | a few |
@@ -425,7 +428,7 @@ Folders in a ticket (the clear-ticket skill makes them in a new ticket):
 | `queries/` | look-up `.sql` you run by hand (the script never reads it) | yes |
 | `docs/diagrams/` | charts | yes |
 | `meetings/` | your meeting notes | no |
-| `drafts/` | messages Claude writes for you to send (questions for the creator or a colleague), and `flow-feedback.md` at the close | no |
+| `drafts/` | messages Claude writes for you to send (questions for the creator or a colleague, the result for the creator) | no |
 | `data/` | exports and samples you put there | no |
 
 An older ticket with code in its top folder: Claude offers once to tidy it, as a milestone of its
@@ -444,6 +447,15 @@ Good to know:
   adds `## Reopened (date): what broke` under `## Closed`, the gate opens, and the fix is a new
   milestone you approve. It closes again as usual. Is the folder in your completed folder
   (`PROD_SCRIPTS`)? **Restore** it on the Completed tab first.
+  From ticket-flow 0.2.48 a hook hands Claude only 3 things at a `reopen:`: the Status line, the newest
+  `## Reopened` part and the project's brain page. Small changes of one reopen go in ONE fix milestone.
+  From 0.2.51 only in a ticket folder right under your work folder: anywhere else `reopen:` hands nothing.
+- **Plan checks (ticket-flow 0.2.48).** Three hooks check a plan before it is written: a milestone line in
+  the shape `- [ ] M<n> — <what> · Done when: <proof>`, no `TBD` left in `PLAN.md`, and, on a `RISKY:`
+  ticket, a dry run, undo steps and the approver's name before `Plan approved by`. The undo steps are an
+  `Undo:` line in `PLAN.md`, under the milestone that makes the real change, not the dry run. Until the plugin is
+  packed (milestone 31) they refuse only in a test folder whose `.claude\gates.json` says
+  `"new_guards": "on"`; elsewhere they only write a WOULD-BLOCK line in `.claude\state\gates.log`.
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its
   own folder. Claude can read the old folder's code from there.
 - **Git rules (ticket-flow 0.2.34).** A ticket folder's `CLAUDE.md` holds one `Git:` line:
@@ -465,7 +477,8 @@ Good to know:
   `no mock-up for this one` in that session. A change to an existing page, a mock-up, a flowchart and any page
   under `docs\` pass.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
-  `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
+  `work_repos\GLOSSARY.md` (the domain-modeling skill writes it, for clear-ticket and second-brain). Every
+  ticket reads it first: a new ticket's `CLAUDE.md` points to it.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or
   folder is, who owns what, how to call a service) is saved right away in your second brain, the
   folder `brain_folder=` in `settings.ini` names (for example `Desktop\_2nd_brain`): one page per
@@ -525,8 +538,8 @@ Good to know:
   background agent reads its official docs (extra tokens). The short note lands in
   your second brain, `libraries\<name>.md`. Library notes in the older
   shared folder (from plugin 0.2.3)? Claude offers to move them there.
-- **Flow feedback.** At the close Claude writes `drafts\flow-feedback.md`: 2 or 3 lines on what
-  slowed you in the flow. Pass it to the colleague who looks after ticket-flow, if you like.
+- **Flow feedback.** Something in the flow slowed you? Type `/retro`: it lists what to change. At the
+  close Claude reminds you in one line.
 - **An older ticket** (no `Status` line) is closed too. Claude asks you everything in one message:
   did the creator confirm it, was there a "but", who is the creator, and do you approve the
   milestones. Your one answer opens it.
@@ -722,6 +735,22 @@ What the hooks do, and when:
   `claude plugin marketplace remove work-assistant`. Do this before you switch the app folder to a
   git branch that has no `ticket-flow` folder.
 
+### The glue script (one file for the server)
+
+From ticket-flow 0.2.50 a ticket whose code sits in `script\src` (`main.py`, its modules, `job_kit.py`) can be
+glued into ONE file, `script\standalone\<folder name>.py`. That one file is what goes to the server. Never edit
+it by hand: change `script\src`, then glue again. `--check` also runs the project's tests twice, on `script\src`
+and on the glued file, and shows both counts (they must match). Start it with the Python that runs the
+ticket's tests (the one with pytest):
+
+```powershell
+python $HOME\Desktop\work-assistant\ticket-flow\scripts\glue.py "<ticket folder>" --check
+```
+
+Claude makes those folders when it plans the ticket, and only what the ticket needs: a Python script gets
+`script\src` (with `job_kit.py`), `script\standalone`, `script\tests` and `script\pytest.ini`; a ColdFusion
+file gets `script\cold_fusion` (no glue). A ticket that already has its code straight in `script` stays as it is.
+
 ### The status line (optional)
 
 From ticket-flow 0.2.23 the plugin has a status line script: model, folder, Git branch and how full
@@ -795,7 +824,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 
 | Part | What it does |
 |---|---|
-| `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. You answer four questions first; "I don't know" is fine. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". |
+| `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. A script sets the folder up (starter files, folders, the project's page in your second brain). You answer the four pillars first; "I don't know" is fine. Then one grill message: team defaults and Claude's checks, a recommended answer on each. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". The questions go first, the contract only after the answers. Hooks check `requirements.md` (Status line, headings) and that a "Confirmed" has the creator's yes under it (only where `.claude/gates.json` has `"new_guards": "on"`, until the switch-on milestone). |
 | `plan-milestones` (skill) | Cuts the confirmed ticket into as few milestones as the work needs, each with a proof. Says the price (sessions and reviews) before you approve. Lines in `requirements.md`, short steps in `PLAN.md`. You approve the plan. |
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |

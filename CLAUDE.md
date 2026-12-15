@@ -35,6 +35,10 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   the ticket folder he picks from `--list` (`--into N`: notes folder -> backup next to work_repos, repo in under the
   ticket's name, notes copied in; all or nothing); the plugin's `scripts/run_bring_in.py` starts it for the
   bring-in-repo skill. Pure Python, no Flask.
+- `ticket_start.py`: a ticket folder's missing starter files (shapes in clear-ticket's `STARTER-FILES.md`), folders and
+  brain page `projects/<key>.md` (through `brain_save.py`); the plugin's `scripts/run_ticket_start.py` starts it.
+  `--layout python|cold_fusion` (plan-milestones Step 5): `script/src` + `standalone` + `tests` + `pytest.ini`, or
+  `script/cold_fusion`; `job_kit.py` copied from `tools/`.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
@@ -44,11 +48,14 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `project_note.py`: keeps a dashboard card in step with its `work_repos` folder (`card_file`: handoffs/HANDOFF.md,
   else the newest in COMPLETED_HANDOFFS/, else tracking_log.md; milestones).
 - `second_brain.py`: the second brain (`brain_folder=` in settings.ini, its own place): starter folder, index check,
-  secret shapes, `usage.log` + New York stamp. Pure Python.
+  secret shapes, `usage.log` + New York stamp; `move_project_page` (✓ Complete / Restore move
+  `projects/<ticket>.md`). Pure Python.
 - `dashboard_inbox.py`: Note / Blocker / Unblock message files for Claude (`<work folder>/.claude/dashboard-inbox/`).
   The app only adds them, the hooks only mark them. Pure Python, no Flask.
 - `work_repos_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
-  dashboard messages handed to Claude). No Flask.
+  dashboard messages handed to Claude, the plan guards, the `reopen:` hand-off). No Flask.
+- `ticket-flow/scripts/glue.py`: a ticket's `script/src` -> one file in `script/standalone/`; `--check` runs
+  `script/tests` on src and on the glued file (`glue_shim.py` loads it under every src module name).
 - `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents + handoff + grilling, grill-me,
   domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`). Every
   hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`;

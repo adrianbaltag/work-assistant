@@ -85,6 +85,19 @@ def test_the_gate_stops_code_and_lets_a_note_through(box):
     assert (note.returncode, note.stdout, note.stderr) == (0, "", "")
 
 
+def test_the_requirements_guard_runs_from_a_cache_copy_of_the_plugin(box):
+    """M27: the ticket half loads the gates half next to the running door, not from the Work Assistant folder."""
+    ticket = box[2]
+    (ticket / ".claude").mkdir()
+    (ticket / ".claude" / "gates.json").write_text('{"new_guards": "on"}', encoding="utf-8")
+    bad = WAITING.replace("(since 2026-11-14)", "(2026-11-14)")
+    code = hook(box, "gate", {"session_id": "e2e", "tool_name": "Write",
+                              "tool_input": {"file_path": str(ticket / "requirements.md"), "content": bad}})
+    answer = json.loads(code.stdout)["hookSpecificOutput"]
+    assert (code.returncode, code.stderr, answer["permissionDecision"]) == (0, "", "deny")
+    assert "Not written: requirements.md" in answer["permissionDecisionReason"]
+
+
 def test_every_prompt_gets_its_reminder_through_the_starter(box):
     done = hook(box, "prompt", {"session_id": "e2e", "cwd": str(box[2])})
     assert done.returncode == 0

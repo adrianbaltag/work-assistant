@@ -50,7 +50,7 @@ Read `requirements.md`, `PLAN.md` and `handoffs/HANDOFF.md`. Take the first row 
 | A milestone was already ticked in this session | Stop. Tell the engineer to start a new session (or `/clear`) for the next one. |
 | Every milestone is ticked, and `## Now working on` in `handoffs/HANDOFF.md` says `waiting for <name> to confirm the result` | The result is already with the creator. Go to "Closing the ticket", Part 2, and ask the engineer for the reply. |
 | Every milestone is ticked | Nothing was sent yet. Go to "Closing the ticket", Part 1. |
-| The first open milestone is already built: the newest line under `## Last update` in `handoffs/HANDOFF.md` says `M<n> built, tests pass, waiting for review`, or `review-notes.md` has a block for it | Do not build it again. Go to Step 3 and get the whole proof again: run the suite, and ask for a user check again if "Done when" has one. An earlier session's proof does not count. Then: if `review-notes.md` has a block for this milestone, the full review is done, so go to "Picked up from an earlier session" in `REPAIR-CHECK.md`, next to this file. No block: the full review never ran, so go to Step 4. The files to review: with `.git`, the changed files in the folder; without it, the files listed in `.claude/review-files.txt`. |
+| The first open milestone is already built: the newest line under `## Last update` in `handoffs/HANDOFF.md` says `M<n> built, tests pass, waiting for review`, or `review-notes.md` has a block for it | Do not build it again. If `review-notes.md` has a block for this milestone, the full review is done: go to "Picked up from an earlier session" in `REPAIR-CHECK.md`, next to this file. It says when the proof runs again. No block: the full review never ran, so go to Step 3 and get the whole proof again (run the suite, and ask for a user check again if "Done when" has one; an earlier session's proof does not count), then go to Step 4. The files to review: with `.git`, the changed files in the folder; without it, the files listed in `.claude/review-files.txt`. |
 | There is an open milestone | Take the FIRST open one. Tell the engineer which one it is and what its "Done when" says. |
 
 **The branch.** Whichever row you took, unless it told you to stop: if the folder has `.git`,
@@ -95,7 +95,9 @@ Follow the milestone's steps in `PLAN.md`. The rules for tests: `at-test-file.md
    outside world (database, API, email, clock), never your own functions.
 2. **Run it and watch it fail.** It must fail because the behaviour is missing, not because
    of a typo or a bad import. If it passes at once, it tests something that already works:
-   change the test.
+   change the test. One kind passes at once by nature: a "does not happen" test (the code
+   must never send, delete or change X). Keep it, and after step 3 break the code on purpose
+   once (take out the check that stops X): the test must go red. Then undo the break.
 3. **Write the smallest code** that makes it pass. No options "for later".
 4. **Run the WHOLE suite**, not only the new test. Report every failure by name, even one
    you did not cause.
@@ -240,12 +242,19 @@ it when a review comes back). The block in `review-notes.md` has this shape:
 
 `VERDICT: PASS` and no notes: go to Step 6.
 
+**Notes before the tick.** `GOOD TO KNOW` notes, also with `VERDICT: PASS`, go to the
+engineer before the tick: "Tell the engineer" below, in one numbered message, then wait for
+their pick. Step 6 starts only after the answer.
+
 **Tell the engineer.** First check each finding against the real code. A finding is a claim,
 not an order: find the line and see if the problem really happens.
 
 Then tell the engineer about all of them in ONE message, numbered. The "must fix" ones come
 first, under their own heading. Then the "good to know" ones. For each one:
 
+- first sentence: what it is about, the code, the plan, or the paperwork (`requirements.md`,
+  `PLAN.md`, the log). Why: a finding about a missing `RISKY:` line once read as doubt about
+  the code the engineer chose
 - what is wrong, in plain words, and where
 - why it matters: what would happen to a real person using this
 - what the fix would change
@@ -307,7 +316,8 @@ review said `VERDICT: PASS`, or every "must fix" is fixed or is under "Left as i
 "No answer yet" and "Open" both say `none`. A "good to know" note never holds the tick.
 In this order:
 
-1. If any code changed since Step 3, run the whole suite once more.
+1. If any code changed since Step 3, or this session never ran Step 3 (a picked-up milestone
+   with nothing open), run the whole suite once more.
 2. Tick it in `requirements.md`: `- [x] M<n> — ...`. This one line only.
 3. In `handoffs/HANDOFF.md`, add ONE line under `## Last update`:
    `YYYY-MM-DD — M<n> ticked, <proof>, <review>`. The last part says how the review ended,
@@ -333,7 +343,8 @@ In this order:
 
    If the folder has no `.git`, delete `.claude/review-files.txt`, so the next milestone
    starts its own list.
-5. If that was the last milestone, do part 1 of "Closing the ticket" now.
+5. If that was the last milestone, do part 1 of "Closing the ticket" now: the message for the
+   creator, a draft, not a milestone. The hook's tick text says the same.
 6. Tell the engineer what was done and what comes next. Then STOP. The next milestone starts
    in a new session (or `/clear`).
 
@@ -346,7 +357,7 @@ Part 2 (the reply) and "Close the ticket".
 ## Stop and start over when
 
 - you wrote code before its test
-- a new test passed the first time you ran it
+- a new test passed the first time you ran it (a "does not happen" test: Step 2, item 2)
 - you cannot say why a test failed (read `BUGS.md`)
 - you are about to write "done", "fixed" or "works" without a run in this message
 - you think "too simple to test", "I'll add the test after" or "just this once"

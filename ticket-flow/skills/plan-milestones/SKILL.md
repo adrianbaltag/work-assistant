@@ -84,9 +84,9 @@ behind, or moved, without the engineer.
    uses its words.
 
 New code and its tests go in `script/` (the folder layout: `ticket-flow:clear-ticket`, "Folder
-layout"). The first milestone with code also writes `script/pytest.ini` (`[pytest]`,
-`pythonpath = .`, `testpaths = tests`), so the tests run from `script/`. A ticket whose
-`CLAUDE.md` has a `Layout: old` line keeps its code in the top folder: no `script/` there.
+layout"). Its inner folders come at Step 5. A ticket whose `CLAUDE.md` has a `Layout: old` line
+keeps its code in the top folder: no `script/` there. A ticket with code straight in `script/`
+stays as it is.
 
 **Code in the top folder** (an old ticket): offer a Tidy milestone once. Read `TIDY.md`, next
 to this file.
@@ -115,7 +115,7 @@ code. What it reads, what it does with it, what it writes, what happens when it 
 5. If the export file is missing, write nothing and say so in the log.
 ```
 
-If you used lines from `MY_DEFAULTS.md`, list them in the same message: "I'm planning with
+If you used lines from `MY_DEFAULTS.md`, list them in ONE message with the approach: "I'm planning with
 these, as usual: 1. ... 2. ... Anything different for this ticket?"
 
 Then ask one question: "Is this how you would do it?" Change it until the engineer agrees. A
@@ -125,8 +125,9 @@ The approach uses a library or tool new to this ticket: read `DOCS.md`, next to 
 
 ## Step 4: cut it into milestones
 
-Write the lines at the end of `requirements.md`, under a `## Milestones` heading. Change
-nothing above that heading: the creator agreed to it.
+Write the lines in `requirements.md` under a `## Milestones` heading, above
+`## The ticket, as pasted (never change)`: the pasted ticket stays the last part, and the hooks
+read only what is above it. Change nothing above `## Milestones`: the creator agreed to it.
 
 Each line has exactly this form. Other tools read it, and the dashboard card shows
 "M2 of 4" from it.
@@ -161,8 +162,9 @@ Rules for the lines:
   at>`, for something only a person can confirm. Both together is fine. A user check line
   says what the engineer looks at and what it is held against, never the answer itself (not
   "the report has 12 rows"): in the build session the engineer says what they see first.
-- **No `<angle brackets>` in a real line.** A line with `<...>` is read as template text and
-  skipped.
+- **No `<angle brackets>` left, and exactly this shape.** A hook refuses a new or changed open
+  line in another shape: a `—` after the ID, a `· Done when:` with a proof after it, no `<...>`
+  (the dashboard reads a line with `<...>` as template text).
 - **M1 is one real sample**, when the work reads anything the engineer did not make (a file
   from another team, a database, a web service). M1 checks that the login or the access works
   and looks at ONE real record. It only reads. Its proof is a user check. Why first: the rest
@@ -175,13 +177,32 @@ Rules for the lines:
 
 **Risky work.** If `requirements.md` starts with `RISKY:`, the plan needs three more things:
 
-1. A dry-run milestone before any milestone that changes something. It lists what it would do
-   and changes nothing. Its proof includes a user check of that list.
-2. For the milestone that makes real changes: the steps to undo them, written in `PLAN.md`.
-3. The name of the person who approved the change, from `requirements.md`. No name yet: that
-   is an open question, and the plan waits for it.
+1. A dry-run milestone before any milestone that changes something. Its line says `dry run`.
+   It lists what it would do and changes nothing. Its proof includes a `user check` of that list.
+2. For the milestone that makes real changes: the steps to undo them, on an `Undo:` line in its
+   `### M<n>` section of `PLAN.md`.
+3. The name of the person who approved the change, from `requirements.md`, on one line under
+   `## Milestones`: `Change approved by: <name> (<where>, <date>)`. No name yet: that is an open
+   question, and the plan waits for it.
+
+A hook checks these three before the `Plan approved by` line goes in.
 
 ## Step 5: the steps, in PLAN.md
+
+First the script folders, once the language is known. A new Python script:
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/../../scripts/run_ticket_start.py" "<ticket folder>" --layout python
+```
+
+It makes `script/src/` (`main.py` and its modules, `job_kit.py` copied in), `script/standalone/`,
+`script/tests/` and `script/pytest.ini`. A ColdFusion file: `--layout cold_fusion` makes
+`script/cold_fusion/`. No new code (SQL only, notes only): skip it. Windows: `python` and `\`. It
+refuses a ticket with code straight in `script/`: that one stays as it is.
+
+With `script/src/`, the milestone that ships the script ends with the glue, run with the Python
+that runs the ticket's tests: `"${CLAUDE_SKILL_DIR}/../../scripts/glue.py" "<ticket folder>" --check`
+writes the one file in `script/standalone/` and runs the same tests on it (both counts match).
 
 The rules for `PLAN.md`: `at-plan.md`, next to this file (the hook hands it at the first
 `PLAN.md` edit). An example section:
@@ -283,4 +304,4 @@ milestone.
 | Planning something from "Later" because it is easy | Version 1 only |
 | Guessing the answer to an open senior question | It waits, or an early milestone finds it out |
 | Rewording what is above `## Milestones` | The creator agreed to it. Leave it. |
-| Asking about team defaults one by one | One message that lists them all |
+| Asking about team defaults one by one | ONE message that lists them all |

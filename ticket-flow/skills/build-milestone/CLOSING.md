@@ -55,10 +55,5 @@ there is no creator, so skip this question.
    changed), then `git commit -m "Ticket closed"`. Never push.
 4. Write the project summary: follow `ticket-flow:project-summary`. A dropped ticket too: the
    page says what was built and why it stopped.
-5. Write `drafts/flow-feedback.md`: 2 or 3 lines on what slowed the engineer or was unclear in
-   this flow (the steps, not the code), from `handoffs/HANDOFF.md`, `review-notes.md` and this
-   session. Ask the engineer nothing: you write it from what happened. Reopened and closed again:
-   add a new dated block at the end, never change the old one. `drafts/` is out of git, so it is
-   not committed.
-6. Tell the engineer the ticket is closed, and in one line that `drafts/flow-feedback.md` is
-   there for the colleague who looks after ticket-flow, if they want to pass it on. Stop.
+5. Tell the engineer the ticket is closed, and in one line that `/retro` is the way to say
+   what to change in this flow. Stop.

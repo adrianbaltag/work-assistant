@@ -77,9 +77,8 @@ When the user gives a lasting fact, save it in the same turn. Saved for later, i
 1. **Worth keeping?** Only what a future ticket could need. A fact for this ticket only goes in
    the ticket's own notes, not here.
 2. **A team word?** The fact settles what a word the whole team uses means (a system, a status, a
-   report name): it goes into the team's word list, not a brain page. Read
-   `${CLAUDE_SKILL_DIR}/../clear-ticket/WORD-LIST.md` and follow it. That path does not open: the
-   file is `clear-ticket/WORD-LIST.md` one folder up from this skill's base directory.
+   report name): it goes into the team's word list, not a brain page: run the
+   `ticket-flow:domain-modeling` skill to save it there.
 3. **Find the pages.** Read `index.md`. Save to every page the fact touches, not only a new page
    (a server moved: the server's page and the path's page). No page yet: `new-page` first.
 4. **Write the fact.** Copy the important words as they were said, with who said them, then `add`:

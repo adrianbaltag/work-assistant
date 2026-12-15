@@ -36,11 +36,18 @@ and `settings.ini` live there, not in the plugin.
 
 ## The flow
 
-1. **clear-ticket.** You answer four questions (the pain, the fog words, the stakes, the smallest
-   first version). "I don't know" is fine: every guess and unknown goes to the ticket's
-   creator, as a real question where a wrong guess does harm or changes what is built, and the
-   rest as one list "I will assume these unless you say no". No plan until the creator says a
-   clear yes. A word the answers settle goes in the team's word list, `work_repos\GLOSSARY.md`.
+1. **clear-ticket.** A script sets the folder up first (`scripts/run_ticket_start.py`: the starter
+   files, the folders, the project's page in your second brain, `projects\`; only what is missing).
+   You answer four questions (the pillars: the pain, the fog words, the stakes, the smallest
+   first version). Then Claude grills you: team defaults and its own checks in one numbered
+   message, a recommended answer on each, "yes" takes all. "I don't know" is fine: every guess
+   and unknown goes to the ticket's creator, as a real question where a wrong guess does harm or
+   changes what is built, and the rest as one list "I will assume these unless you say no". Two
+   messages to the creator: the questions first, the contract only after the answers. No plan
+   until the creator says a clear yes. A word the answers settle goes in the team's word list,
+   `work_repos\GLOSSARY.md` (the domain-modeling skill writes it). Two hooks check
+   `requirements.md`: its Status line and headings, and a "Confirmed" needs the creator's yes
+   written under it (on only in a folder whose `.claude/gates.json` says `"new_guards": "on"`).
 2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan. The
    dashboard card counts the milestone lines; a line with a `<placeholder>` outside a `code` quote is
    template text and not counted. A
@@ -48,8 +55,9 @@ and `settings.ini` live there, not in the plugin.
    tokens), and saves a short note in your second brain, `libraries\`.
 3. **build-milestone.** One milestone per session: test first, code, proof, an independent strict
    review, the tick. Then a new session (or `/clear`) for the next one. After the last one, the creator's yes
-   closes the ticket. Claude then writes `drafts/flow-feedback.md`: 2 or 3 lines on what
-   slowed you in the flow.
+   closes the ticket. Something in the flow slowed you? `/retro` lists what to change.
+   Notes from the review (GOOD TO KNOW) come to you before the tick: you pick which to fix.
+   After the last milestone Claude writes the message for the creator in the same session.
 
 ## The gate
 
@@ -72,7 +80,14 @@ layout"), and so does the handoff (from 0.2.28); a hook adds those lines to an o
 gets one offer of a Tidy milestone. Say "this ticket is done" and Claude
 closes it at any stage. Something broke after the close: say `reopen: <what broke>`; Claude adds
 `## Reopened` under `## Closed`, and the fix is a new milestone. A new wish is a new ticket with
-its own folder. Limits, and what to do when a write is stopped:
+its own folder.
+From 0.2.48 a `reopen:` prompt gets 3 parts from the prompt hook (the Status line, the newest
+`## Reopened` part, the project's brain page; from 0.2.51 only in a ticket folder right under the work
+folder), and the gate checks a plan: the milestone line's shape,
+no `TBD` in `PLAN.md`, and on a `RISKY:` ticket a dry run, `Undo:` steps (a line under the milestone that
+makes the real change, not the dry run) and a `Change approved by:`
+line before `Plan approved by`. These refuse only where the ticket's `.claude/gates.json` says
+`"new_guards": "on"`; elsewhere they log WOULD-BLOCK. Limits, and what to do when a write is stopped:
 the app's README.md, "The gate: no code before the yes".
 
 ## The second brain
@@ -199,6 +214,24 @@ or work on what the blocker does not touch? Only your Unblock lifts it. The gate
 Claude can write `handoffs/HANDOFF.md` wherever the ticket stands.
 
 More, and the limits: the app's README.md, "Messages from the dashboard to Claude".
+
+## The glue script
+
+From 0.2.50: `scripts/glue.py` turns a ticket's `script/src` (`main.py`, its modules, `job_kit.py`) into ONE
+file, `script/standalone/<folder name>.py` (DEMO-7 -> `demo_7.py`), the file that goes to the server. Nobody
+edits it by hand: change src, then glue again. `--check` runs `script/tests` twice, on src and on the glued
+file (through `scripts/glue_shim.py`), and shows both counts. A thing it cannot glue (`import <module>`, a
+relative import, one name in two modules, a cycle, no `main.py`) is refused in one line, nothing written.
+Start it with the Python that runs the ticket's tests (the one with pytest).
+
+```powershell
+python $HOME\Desktop\work-assistant\ticket-flow\scripts\glue.py "<ticket folder>" --check
+```
+
+The folders come at the plan step, only when the ticket needs them: plan-milestones runs
+`scripts/run_ticket_start.py "<ticket folder>" --layout python` (`script/src/` with `job_kit.py`,
+`script/standalone/`, `script/tests/` with `test_job_kit.py`, `script/pytest.ini`) or `--layout cold_fusion`
+(`script/cold_fusion/`, no glue). A ticket with code straight in `script/` stays as it is.
 
 ## The status line
 
