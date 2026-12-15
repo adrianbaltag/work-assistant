@@ -5,8 +5,12 @@ His "quick fix" (the whole message, marked as typed by a person in the transcrip
 session, as it already opens the milestone checks (gate_milestones.quick_fix_open), and writes one gates.log line.
 Not another session, not a word Claude typed. The shape guards on requirements.md still judge.
 Made-up folders: the ticket folder is the `repo` fixture inside a made-up work_repos (tmp_path).
+Fix round 1, ruling d1 (GOAL L119): no `gates.json` needed; the word is saved by session where the ticket gate
+looks; with no `gates.json` the line goes to the no-project gates.log in Claude's state folder. A locked state
+file keeps the gate shut (it never crashes the hook, which would let the write through).
 """
 import json
+import os
 
 import gate_core
 from gate_helpers import write
@@ -18,9 +22,13 @@ WAITING = "# project — requirements\n\n**Status:** WAITING FOR CREATOR (since 
 TICKET_LINE = "NOTED quick-fix the ticket gate is open for this session (your quick fix)"
 
 
-def typed(repo, word, human=True, session="s1", prompt_id="p1"):
-    """He (or Claude, human=False) sends a message; the transcript marks who sent it."""
-    fire(prompt_event(repo, word, prompt_id=prompt_id, session=session))
+def typed(repo, word, human=True, session="s1", prompt_id="p1", cwd=None):
+    """He (or Claude, human=False) sends a message; the transcript marks who sent it. Both halves see the
+    prompt, as door.py hands it to both. cwd = the folder the session runs in (default: the ticket folder)."""
+    event = prompt_event(repo, word, prompt_id=prompt_id, session=session)
+    event["cwd"] = str(cwd or repo)
+    fire(event)
+    hooks.prompt(event)
     row = {"type": "user", "promptId": prompt_id, **({"origin": {"kind": "human"}} if human else {})}
     with transcript_file(repo).open("a", encoding="utf-8") as file:
         file.write(json.dumps(row) + "\n")
@@ -96,7 +104,62 @@ def test_a_quick_fix_does_not_skip_the_requirements_guard(repo):
     assert hooks.gate(event, settings).startswith("Not written: requirements.md.")
 
 
-def test_no_gates_file_means_no_quick_fix_and_no_crash(repo):
+def no_project_log():
+    """The gates.log for a folder with no gates.json: in Claude's own state folder (the stand-in)."""
+    file = gate_core.project_log(gate_core.stand_in())
+    return file.read_text(encoding="utf-8") if file.is_file() else ""
+
+
+def test_with_no_gates_file_his_quick_fix_still_opens_the_ticket_gate_and_is_logged(repo):
+    """Ruling d1 (GOAL L119): a normal ticket folder has no gates.json (ticket_start.py makes none)."""
     settings = waiting_ticket(repo)
     (repo / gate_core.GATES_FILE).unlink()
+    assert code_write(repo, settings).startswith("Not written")       # no quick fix yet: shut, no crash
+    typed(repo, "quick fix")
+    assert code_write(repo, settings) == ""
+    assert code_write(repo, settings, name="other.py") == ""
+    assert no_project_log().count(f"{TICKET_LINE} in {repo.resolve().as_posix()}") == 1
+
+
+def test_with_no_gates_file_claude_typing_quick_fix_keeps_the_gate_shut(repo):
+    settings = waiting_ticket(repo)
+    (repo / gate_core.GATES_FILE).unlink()
+    typed(repo, "quick fix", human=False)
+    assert code_write(repo, settings).startswith("Not written")
+    assert code_write(repo, settings, session="s2").startswith("Not written")
+    assert TICKET_LINE not in no_project_log()
+
+
+def test_quick_fix_typed_in_a_session_started_above_the_ticket_folder_opens_it(repo):
+    """The session runs in work_repos (its own gates.json), the write is in the ticket folder (another one)."""
+    settings = waiting_ticket(repo)
+    write(repo.parent, ".claude/gates.json", (repo / gate_core.GATES_FILE).read_text(encoding="utf-8"))
+    typed(repo, "quick fix", cwd=repo.parent)
+    assert code_write(repo, settings) == ""
+    assert log_of(repo).count(TICKET_LINE) == 1
+
+
+def test_a_locked_state_file_keeps_the_ticket_gate_shut(repo, monkeypatch):
+    """Windows: a state file open elsewhere makes os.replace raise. The gate must refuse, not crash (a crash lets
+    the write through)."""
+    settings = waiting_ticket(repo)
+    typed(repo, "quick fix")
+
+    def locked(*args, **kwargs):
+        raise PermissionError("The process cannot access the file because it is being used by another process")
+
+    monkeypatch.setattr(os, "replace", locked)
+    assert code_write(repo, settings).startswith("Not written: app.py.")
+
+
+def test_a_locked_quick_fix_file_at_the_prompt_does_not_stop_the_prompt(repo, monkeypatch):
+    """Saving his word can fail on a locked file: the prompt hook says nothing of it, the gate stays shut."""
+    settings = waiting_ticket(repo)
+
+    def locked(*args, **kwargs):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(os, "replace", locked)
+    typed(repo, "quick fix")
+    monkeypatch.undo()
     assert code_write(repo, settings).startswith("Not written")

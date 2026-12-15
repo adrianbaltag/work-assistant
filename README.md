@@ -513,7 +513,8 @@ Good to know:
   stopped you: that is final" and "a milestone with an approved plan is built after your ok, no second plan".
   Your personal `CLAUDE.md` then only needs to hold you (who you are, your laptops, how to talk to you).
   When the gate stops code in a ticket folder and you want a small fix anyway, type only `quick fix`: the
-  gate and the milestone checks stay open for the rest of that session, and `gates.log` says so in one line.
+  gate and the milestone checks stay open for the rest of that session, and `gates.log` says so in one line
+  (a ticket folder with no `.claude\gates.json`: the `gates.log` in `$HOME\.claude\state`, naming the folder).
   Only a `quick fix` you type counts; Claude typing it opens nothing.
   From ticket-flow 0.2.19 you can also say "save what we learned" (Claude lists the session's new facts
   and saves them after your yes) or "learn my tools from `<folder>`" (one page per script in `utils`,

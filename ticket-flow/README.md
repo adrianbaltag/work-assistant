@@ -373,6 +373,8 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    Also from 0.3.4: your `quick fix` (the whole message, marked as typed by a person) opens the ticket gate for
    that session, as it opens the milestone checks, with one `NOTED quick-fix` line in `gates.log`. Another
    session, or a `quick fix` Claude typed, opens nothing; the requirements.md and PLAN.md guards still judge.
+   It needs no `.claude/gates.json` (0.3.4 fix round): with none, the line goes to `~/.claude/state/gates.log`
+   and names the ticket folder; a state file that is locked keeps the gate shut.
    From 0.2.30 the swap (and `finish`) first syncs the project's dashboard card from the old handoff, so its
    Last update lines reach the card's History; a card that can't be written (note.md open elsewhere) = nothing moved.
    From 0.2.32 that refusal keeps your `yes`: close note.md and Claude runs the swap again, no new ask.
