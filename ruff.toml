@@ -15,3 +15,4 @@
 "ticket-flow/skills/writing-for-agents/scripts/check_labels.py" = ["T201"]   # command-line tool
 "ticket-flow/skills/retro/scripts/skill_runs.py" = ["T201"]               # command-line tool
 "ticket-flow/scripts/doctor_due.py" = ["T201"]                            # command-line tool
+"ticket-flow/skills/flowchart/scripts/check_chart.py" = ["T201"]   # a command-line tool: its prints are its output

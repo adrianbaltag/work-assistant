@@ -8,7 +8,8 @@ import os
 import sys
 from pathlib import Path
 
-import gate_core
+import gate_core  # first: the broken-file test expects a crash here to be the one logged
+import gate_chart
 import gate_edit
 import gate_git
 import gate_hand
@@ -75,6 +76,7 @@ FIXES = {
                       "(the retro skill says how); it is built on the Mac.",
     "glossary": "Put the address or login in the brain (the second-brain skill), not in the glossary: it holds "
                 "words and what they mean.",
+    "chart": "Fix what the chart check names (the flowchart skill, step 3), then write the chart again.",
 }
 
 
@@ -142,6 +144,7 @@ def on_edit(root, config, event):
         gate_ui.before_edit(root, config, session, path, event)
         gate_laptop.before_python_edit(root, config, session, path, event)
         gate_words.before_edit(root, session, path, event)
+        gate_chart.before_edit(root, session, path, event)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)

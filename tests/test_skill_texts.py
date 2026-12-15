@@ -565,3 +565,82 @@ def test_retro_ships_skill_runs():
 def test_writing_for_agents_points_to_check_labels():
     assert '"${CLAUDE_SKILL_DIR}/scripts/check_labels.py"' in read("writing-for-agents")
     assert (SKILLS / "writing-for-agents" / "scripts" / "check_labels.py").is_file()
+
+
+# --- milestone 24: flowchart and project-summary ----------------------------------------------
+
+M24_SKILLS = ["flowchart", "project-summary"]
+FLOWCHART_AGREED = [
+    "One question at a time",                            # SH L603: step 1 becomes one question at a time
+    "scripts/check_chart.py",                            # the 7 checks run after every chart write
+    "--picture",                                         # on the Mac the script takes a picture and Claude looks
+    "the engineer looks",                                # no browser tool = he looks
+    "before the engineer sees the chart",                # Claude fixes before he sees it (SH L602)
+]
+
+
+@pytest.mark.parametrize("name", M24_SKILLS)
+def test_m24_frontmatter_and_size(name):
+    fields = frontmatter(read(name))
+    assert fields["name"] == name
+    assert 0 < len(fields["description"]) <= 1024
+    assert "Use when" in fields["description"]
+    assert len(read(name).splitlines()) <= 500
+
+
+@pytest.mark.parametrize("marker", FLOWCHART_AGREED)
+def test_flowchart_has_the_agreed_line(marker):
+    assert marker in read("flowchart")
+
+
+def test_flowchart_names_all_seven_checks():
+    text = read("flowchart")
+    for check in ("chart map", "overlap", "through a box", "legend", "1 to 5 words", "outside the file", "secret"):
+        assert check in text
+
+
+SUMMARY_AGREED = [
+    ".drafts/<name>.md",                                 # two drafts: the story ...
+    ".drafts/<name>.notes.md",                           # ... and the code notes
+    "only the story file",                               # the fresh reader gets only the story
+    "word for word",                                     # he sees the story word for word
+    "not accurate",                                      # his "not accurate" = redo, checks again
+    "story ask",                                         # the script asks his yes
+    "story save",                                        # a script saves after his yes
+    "never with the Write or Edit tool",                 # no brain page written by hand
+]
+
+
+@pytest.mark.parametrize("marker", SUMMARY_AGREED)
+def test_project_summary_has_the_agreed_line(marker):
+    assert marker in read("project-summary")
+
+
+BRAIN_PAGES = ("completed_projects/", "libraries/", "index.md")
+WRITE_WORDS = re.compile(r"\b(?:write|writes|written|rewrite|save|saves|saved|add|adds|makes|marks)\b", re.I)
+
+
+def items(text):
+    """The text's steps and paragraphs: a numbered step or a bullet starts a new one, as does a blank line."""
+    found, current = [], []
+    for line in text.splitlines():
+        starts = re.match(r"\s*(?:\d+\.|-)\s", line) and not line.startswith("     ")
+        if not line.strip() or starts:
+            if current:
+                found.append(" ".join(current))
+            current = [line.strip()] if line.strip() else []
+        else:
+            current.append(line.strip())
+    if current:
+        found.append(" ".join(current))
+    return found
+
+
+@pytest.mark.parametrize("path", ["flowchart/SKILL.md", "project-summary/SKILL.md", "plan-milestones/DOCS.md"])
+def test_every_brain_write_names_brain_save(path):
+    """GOAL L90: these texts write the brain only through brain_save.py, never with Write or Edit."""
+    text = (SKILLS / path).read_text(encoding="utf-8")
+    for item in items(text):
+        for part in re.split(r"(?<=[.;:])\s", item):        # each sentence or clause on its own
+            if any(page in part for page in BRAIN_PAGES) and WRITE_WORDS.search(part):
+                assert "brain_save.py" in part or "story save" in part or "story ask" in part, part
