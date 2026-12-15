@@ -149,36 +149,6 @@ def test_add_appends_one_stamped_line(home, capsys):
     assert page_lines(home) == ["# Report server", f"- {STAMP}: the config files are in folder X."]
 
 
-def test_add_under_a_section_makes_it_and_keeps_its_lines_together(home, capsys):
-    """M24 (GOAL L90): a library note keeps its sections, written through this script: --under puts the fact last
-    in that ## section, and makes the section at the end of the page when it is not there yet."""
-    make_page(home, capsys, page="libraries/ruamel-yaml", title="ruamel-yaml")
-    assert run(home, "add", "libraries/ruamel-yaml", "Version 0.18, read for DEMO-3", "--under", "Answer") == 0
-    assert run(home, "add", "libraries/ruamel-yaml", "a fact (link one)", "--under", "Key facts") == 0
-    assert run(home, "add", "libraries/ruamel-yaml", "the answer line", "--under", "Answer") == 0
-    assert run(home, "add", "libraries/ruamel-yaml", "a second fact (link two)", "--under", "Key facts") == 0
-    assert page_lines(home, "libraries/ruamel-yaml") == [
-        "# ruamel-yaml", "", "## Answer", f"- {STAMP}: Version 0.18, read for DEMO-3", f"- {STAMP}: the answer line",
-        "", "## Key facts", f"- {STAMP}: a fact (link one)", f"- {STAMP}: a second fact (link two)"]
-
-
-def test_add_under_with_replaces_marks_the_old_line_and_adds_in_the_section(home, capsys):
-    make_page(home, capsys, page="libraries/ruamel-yaml", title="ruamel-yaml")
-    run(home, "add", "libraries/ruamel-yaml", "old fact", "--under", "Key facts")
-    run(home, "add", "libraries/ruamel-yaml", "a gotcha", "--under", "Gotchas")
-    assert run(home, "add", "libraries/ruamel-yaml", "new fact", "--under", "Key facts", "--replaces",
-               f"{STAMP}: old fact", now=LATER) == 0
-    assert page_lines(home, "libraries/ruamel-yaml") == [
-        "# ruamel-yaml", "", "## Key facts", f"- {STAMP}: old fact (replaced {LATER_STAMP})",
-        f"- {LATER_STAMP}: new fact", "", "## Gotchas", f"- {STAMP}: a gotcha"]
-
-
-def test_add_under_a_bad_section_name_is_refused(home, capsys):
-    make_page(home, capsys)
-    why = refused(capsys, run(home, "add", "servers/report-server", "a fact.", "--under", "## Two\nlines"))
-    assert "section" in why
-
-
 def test_add_accepts_the_page_with_md(home, capsys):
     make_page(home, capsys)
     assert run(home, "add", "servers/report-server.md", "a fact.") == 0

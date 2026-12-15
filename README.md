@@ -464,9 +464,6 @@ Good to know:
   (`design-system\mockup-<page>.html`, your typed `yes` after Claude asks), unless you typed
   `no mock-up for this one` in that session. A change to an existing page, a mock-up, a flowchart and any page
   under `docs\` pass.
-- **Chart check (ticket-flow 0.2.42).** In a project with `"new_guards": "on"`, a chart in `docs\diagrams\`
-  that fails one of the flowchart skill's 7 checks is refused before it is written, naming the box or arrow
-  (elsewhere it is only logged). A chart no longer needs `ui-standards` to have run.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
   `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or
@@ -516,8 +513,6 @@ Good to know:
   order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `completed_projects\` in your second brain,
   one page per project, listed in `index.md`. Two fresh helpers check it before it is saved: one
   compares each sentence with the code, one reads only the summary and answers questions from it.
-  Then Claude shows you the story word for word: type `yes` to save it, or say what is not accurate and
-  Claude redoes it (ticket-flow 0.2.41). Only your typed yes saves it; the two drafts are then deleted.
   A ticket closed before this came in gets a reminder at each visit until its page is there (none
   while the summary is being written). For an
   old project with no ticket, open Claude in work_repos and say "summarise the old repo at `<path>`".
@@ -525,7 +520,7 @@ Good to know:
   there in any other case, Claude asks you: same project (rewrite it) or a new name?
 - **Notes on a new library.** When a plan uses a library new to the ticket, Claude asks before a
   background agent reads its official docs (extra tokens). The short note lands in
-  your second brain, `libraries\<name>.md`, written through `brain_save.py` (each line dated). Library notes in the older
+  your second brain, `libraries\<name>.md`. Library notes in the older
   shared folder (from plugin 0.2.3)? Claude offers to move them there.
 - **Flow feedback.** At the close Claude writes `drafts\flow-feedback.md`: 2 or 3 lines on what
   slowed you in the flow. Pass it to the colleague who looks after ticket-flow, if you like.
@@ -800,7 +795,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. You answer four questions first; "I don't know" is fine. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". |
 | `plan-milestones` (skill) | Cuts the confirmed ticket into as few milestones as the work needs, each with a proof. Says the price (sessions and reviews) before you approve. Lines in `requirements.md`, short steps in `PLAN.md`. You approve the plan. |
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
-| `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. A script checks each chart (7 checks: map = drawing, no overlap, no arrow through a box, legend, words, no outside link, no secret) before you see it. |
+| `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. A new page starts from one HTML mock-up you approve (pictures you like, in the second brain's `ui_references/`, are its reference for colours, fonts and spacing, never a copy). Then the page is built exactly like it and compared with it (`compare_mockup.py`, with Playwright, 3 fix rounds at most; without Playwright you compare by eye). Laptop width only, unless the project's CLAUDE.md asks for phone. Works in any project. |
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in your second brain (`brain_folder=`) and finds them later. |
 | `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\` in your second brain. Also by hand on an old repo. |

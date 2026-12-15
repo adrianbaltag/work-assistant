@@ -14,34 +14,31 @@ existed. One short note from the official docs fixes that, and later tickets can
 4. **Yes.** Start a background agent with the Agent tool. Tell it the name, the version, what
    the plan needs from the library, and these rules: first-hand docs only (the official site,
    the project's own repo), never blogs or memory; a link next to each fact; the note is
-   under one page. It writes the brain only through `brain_save.py` (`<brain_save.py>` = the full path of
-   `${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py`; Windows: `python`), never with the Write or Edit tool:
-   - A new note: `python3 "<brain_save.py>" new-page libraries/<name> "<name>" "<what it is for>"` makes the
-     page and its index line (a page name takes only letters, digits, `_` and `-`: `ruamel.yaml` ->
-     `ruamel-yaml`).
-   - Then one `python3 "<brain_save.py>" add libraries/<name> "<line>" --under "<section>"` per line;
-     the script dates each one and keeps each section's lines together. The page it makes:
+   under one page. A new note: it first runs `python3 "<script>" new-page libraries/<name>
+   "<name>" "<what it is for>"` (give it the full path of `${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py`;
+   Windows: `python`), which makes the page and its index line (a page name takes only letters,
+   digits, `_` and `-`: `ruamel.yaml` -> `ruamel-yaml`), then writes `libraries/<name>.md`
+   in the second brain (give it the path). A note for another version is there:
+   it is never written over. The agent adds a new dated block for this version at the end,
+   marks the old facts that changed `(replaced <date>)`, and the page keeps its one line in
+   `index.md`. A new note has this shape:
 
-     ```markdown
-     # <name>
+   ```markdown
+   # <name> <version>
+   Read: <date>, for <TICKET-KEY>
 
-     ## Answer
-     - <date>: Version <version>, read for <TICKET-KEY>
-     - <date>: <what the plan needs, in one plain line>
+   ## Answer
+   <what the plan needs, in two or three plain lines>
 
-     ## Key facts
-     - <date>: <fact> (<link>)
+   ## Key facts
+   - <fact> (<link>)
 
-     ## Gotchas
-     - <date>: <what trips people up> (<link>)
+   ## Gotchas
+   - <what trips people up> (<link>)
 
-     ## Not confirmed
-     - <date>: <what the docs did not say>
-     ```
-
-   - A note for another version is there: it is never written over: a new dated block for this
-     version. Add the new `Version` line under Answer, then each fact that changed with `add ... --under "<section>" --replaces "<old line>"`
-     (the old line stays, marked `(replaced <date>)`), and each new fact with `add ... --under`. The page keeps its one line in `index.md`.
+   ## Not confirmed
+   - <what the docs did not say>
+   ```
 
    Keep it short: say each thing once, the reason in a few words. No real names, IDs, server
    names or logins in it: a note may be shared. Plan with the note's facts once it is back.
