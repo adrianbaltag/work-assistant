@@ -50,10 +50,10 @@ python3 "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py" <action> ...
 
 Windows: `python "${CLAUDE_SKILL_DIR}\..\..\scripts\brain_save.py" <action> ...`. If
 `${CLAUDE_SKILL_DIR}` is not filled in with a real folder, use the "Base directory for this skill"
-that Claude Code shows when the skill loads. The 7 actions:
+that Claude Code shows when the skill loads. The 9 actions:
 
-- `add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"]`: one fact at the
-  end of the page. `--from-code`: the fact was read from that file; give its full path. When the
+- `add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"] [--under "<section>"]`:
+  one fact at the end of the page (`--under`: last in that `## <section>`, made if missing). `--from-code`: the fact was read from that file; give its full path. When the
   file changes, a hook asks you to read it again and fix the fact. `--replaces`: copy the old line
   whole, as the page has it, with each `"` in it written as `'`; it gets `(replaced <stamp>)`.
 - `new-page <category>/<page> "<title>" "<index line>" [--names "a|b"]`: an empty page and its
@@ -65,6 +65,8 @@ that Claude Code shows when the skill loads. The 7 actions:
   Copy the line as for `--replaces`.
 - `open-item add "<title>"` and `open-item close "<title>"`: the OPEN ITEMS list, outside a repo.
   Run them only when a hook's close text says so, after the user's yes to its question.
+- `story ask <name>` and `story save <name> "<index line>" [--rewrite]`: the project-summary
+  skill's page, after the user's yes; that skill says when.
 
 It answers in one line. `Saved: ...` = done. `Nothing was saved: ...` = nothing written; do what
 the sentence says and run it again. After a save it may list index problems: fix each one with

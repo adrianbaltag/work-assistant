@@ -32,7 +32,7 @@
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "SubagentStop": [
-      { "matcher": "code-reviewer|ticket-flow:code-reviewer",
+      { "matcher": "code-reviewer|ticket-flow:code-reviewer|summary-checker|ticket-flow:summary-checker|summary-reader|ticket-flow:summary-reader",
         "hooks": [ { "type": "command", "timeout": 30,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ]
