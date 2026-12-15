@@ -16,6 +16,9 @@ the gate stops a secret written into it; after-edit checks its index.md after ea
 The gate: inside a ticket folder Claude can write notes only (.md files, charts in docs/diagrams/, .sql in queries/) until the creator said yes, then also
 PLAN.md, and code only with an approved plan and an open milestone. After a tick in the session, and in a
 closed ticket: notes only. A closed ticket opens again with a `## Reopened` heading under its `## Closed`.
+The requirements guard (M27): a write of requirements.md needs clear-ticket's Status line and headings, and a
+CONFIRMED line the creator's yes under it. It refuses only where the ticket's .claude/gates.json says
+"new_guards": "on" (it loads the gates half for that); elsewhere it logs WOULD-BLOCK in the ticket's gates.log.
 
 Milestone guard: one milestone per session. session-start writes a notepad in the ticket's .claude folder
 (which milestones in requirements.md were ticked at the start); a box ticked since then = this session's milestone.
@@ -34,6 +37,7 @@ Not exit 2 + stderr: that does the same job, but Claude Code shows it as a red "
 path, which looks like a crash (tried on Claude Code 2.1.267 and 2.1.326, 2026-11-16).
 Any other problem = exit 1, which Claude Code shows but never blocks on.
 """
+import importlib
 import json
 import logging
 import os
@@ -72,7 +76,7 @@ what is already in the folder. Until the creator's yes, only notes (.md files, c
 
 NO_GIT = """This folder ({name}) has no local git yet, so the code reviewer has no diff to read. \
 Before other work, offer the user to set it up. Only after they say yes: \
-1. If there is no .gitignore here, write it from "Starter files" in the ticket-flow:clear-ticket skill. \
+1. If there is no .gitignore here, run the starter script, as "Starter files" in the ticket-flow:clear-ticket skill says. \
 2. git init, then git add the files by name (the notes in the top folder, .gitignore and the code; never a data file or a file \
 with logins), then git commit -m "Start local history". \
 Never push. If the commit fails because git does not know who the user is, tell them to do the "git name" step \
@@ -1296,10 +1300,12 @@ def gate(event, settings):
         return ""
     work_repos = Path(work_repos).resolve()
     found = ticket_file(work_repos, Path(path).resolve())
-    if found is None or is_note(found[1]):
+    if found is None or (is_note(found[1]) and found[1].as_posix().casefold() != pn.REQUIREMENTS):
         return ""
     name, inside = found
     work = work_repos / name
+    if inside.as_posix().casefold() == pn.REQUIREMENTS:
+        return requirements_guard(work, event)
     state = ticket_state(work)
     is_plan = inside.name.casefold() == PLAN
     if state in ("new", "old", "waiting"):
@@ -1370,8 +1376,11 @@ QUERIES = "queries"               # the look-up query folder inside a ticket fol
 
 
 def ticket_state(work):
-    """Where a ticket stands, read from its requirements.md (see state_of_text for the answers)."""
-    return state_of_text(pn.requirements_text(work))
+    """Where a ticket stands, read from its requirements.md (see state_of_text for the answers).
+
+    With the new guards on in this folder, a CONFIRMED line without the creator's yes under it reads as waiting.
+    """
+    return state_of_text(pn.requirements_text(work), need_proof=guards_on(work))
 
 
 def without_comments(text):
@@ -1406,7 +1415,7 @@ def fix_milestone_missing(text):
     return not pn.read_milestones(text[last.end():])
 
 
-def state_of_text(text):
+def state_of_text(text, need_proof=False):
     """Where a ticket stands, from the text of its requirements.md:
 
     "new"      no requirements.md, or nothing in it
@@ -1419,6 +1428,7 @@ def state_of_text(text):
     "closed"   its newest ## Closed / ## Reopened heading is ## Closed (this wins at every stage)
     The pasted ticket (the part under project_note.TICKET_HEADING, to the end) is never read: it is the creator's
     text. Only a "# title" line above it = "new" (+ New project made it, Claude wrote nothing yet).
+    need_proof: a CONFIRMED line counts only with the creator's yes under it (has_proof), else "waiting".
     """
     text, pasted, _ = without_comments(text).partition(pn.TICKET_HEADING)
     if not text.strip():
@@ -1432,12 +1442,158 @@ def state_of_text(text):
         return "old"
     if "CONFIRMED BY" not in said:                   # a waiting line left in next to the yes: the yes wins
         return "waiting"
+    if need_proof and not has_proof(text):
+        return "waiting"
     milestones = pn.read_milestones(text)
     if not milestones or not re.search(r"^[ \t>*-]*plan approved by\b", text, re.I | re.M):
         return "plan"
     if not all(milestones.values()):
         return "build"
     return "reopened" if fix_milestone_missing(text) else "done"
+
+
+# ---------- the new guards on requirements.md (setup rethink M27, agreed rows 2 and 3) ----------
+
+GATES = Path(__file__).resolve().parent / "ticket-flow" / "scripts" / "gates"     # this repo's copy of the gates half
+EXACT_STATUS = re.compile(r"^\*\*Status:\*\* (WAITING FOR CREATOR \(since \d{4}-\d\d-\d\d\)"
+                          r"|CONFIRMED BY CREATOR \(\d{4}-\d\d-\d\d\))[ \t]*$")
+FIRST_HEADINGS = ("## What the ticket says", "## What exists today", "## What we know", "## Answers so far")
+YES_HEADING = "## The creator's yes"
+CONFIRMED_HEADINGS = ("## The real issue", "## The fence", "## The contract for version 1", YES_HEADING)
+HEADING = re.compile(r"^ {0,3}(##[ \t]+\S.*?)[ \t]*$", re.M)
+QUOTE = re.compile(r"^>[ \t]*\S", re.M)
+WHO_WHERE_WHEN = re.compile(r"^\([^()]+,[^()]+,[^()]+\)$", re.M)
+SHAPES = ("`**Status:** WAITING FOR CREATOR (since YYYY-MM-DD)` or `**Status:** CONFIRMED BY CREATOR (YYYY-MM-DD)`")
+GUARD_STOP = ("Not written: requirements.md. A hook (the requirements guard) checks its shape: {problems} "
+              "Fix that in what you write, then write it again. Tell the user in one plain sentence if you can't.")
+PROOFS = ("`Pasted:`, a `>` line with their exact words and a `(<name>, <where>, <date>)` line; or "
+          "`Told by <engineer>: <what the creator said>`; or, for the engineer's own idea, `Said in this chat: <their "
+          "words>` and `(own project, <name>, <date>)` (ticket-flow:clear-ticket, Step 8)")
+
+
+def gates_folder():
+    """The gates half of the plugin that runs this hook: next to the door's run_hook.py (the door imported it),
+    which may be a cache copy of the plugin. No door (a test, a hook try): this repo's own copy."""
+    door = sys.modules.get("run_hook")
+    folder = Path(door.__file__).resolve().parent / "gates" if getattr(door, "__file__", None) else None
+    return folder if folder is not None and folder.is_dir() else GATES
+
+
+def gates_module(name):
+    """A module of the gates half (gate_core, gate_milestones). Raises ImportError when it can't be found."""
+    folder = str(gates_folder())
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    return importlib.import_module(name)
+
+
+def guards_on(work):
+    """May the new guards refuse in this ticket folder? Only with "new_guards": "on" in its .claude/gates.json.
+
+    The gates half missing (a broken plugin copy) = off, logged: a broken install must never start refusals.
+    """
+    try:
+        return gates_module("gate_core").new_guards_on(work)
+    except ImportError as err:
+        log.warning("New guards off for %s: the gates half can't be loaded: %s", work, err)
+        return False
+
+
+def our_part(text):
+    """The part of requirements.md we write: no comments, nothing from the pasted ticket down, no indent."""
+    top = without_comments(text).partition(pn.TICKET_HEADING)[0]
+    return "\n".join(line.strip() for line in top.splitlines())
+
+
+def headings(text):
+    """The ## headings of our part of requirements.md."""
+    return {found.strip() for found in HEADING.findall(our_part(text))}
+
+
+def yes_section(text):
+    """The lines under `## The creator's yes`, up to the next ## heading. None = no such heading."""
+    part = our_part(text)
+    start = re.search(rf"^{re.escape(YES_HEADING)}[ \t]*$", part, re.M)
+    if not start:
+        return None
+    rest = part[start.end():]
+    end = re.search(r"^##[ \t]", rest, re.M)
+    return rest[:end.start()] if end else rest
+
+
+def has_proof(text):
+    """Is the creator's yes written under `## The creator's yes`, in one of clear-ticket's three shapes?"""
+    section = yes_section(text)
+    if section is None:
+        return False
+    if re.search(r"^Told by [^:\n]+:[ \t]*\S", section, re.M):
+        return True
+    if re.search(r"^Pasted:", section, re.M) and QUOTE.search(section) and WHO_WHERE_WHEN.search(section):
+        return True
+    return bool(re.search(r"^Said in this chat:[ \t]*\S", section, re.M)
+                and re.search(r"^\(own project,[^()]+\)$", section, re.M))
+
+
+def requirements_problems(before, after):
+    """What is wrong with this requirements.md write: a list of (rule, what to fix). [] = fine.
+
+    Skips, said before the code (GOAL L23): a result with no Status line (an old ticket, or not set up yet);
+    the headings a file never had, unless this write is its first (the Step 5 layout) or makes a laid-out ticket
+    CONFIRMED (the Step 7 parts); an old ticket confirmed from clear-ticket Step 0 keeps its own layout, only the
+    proof is checked. A CONFIRMED file that had no proof before this guard is not refused for that (it reads as
+    waiting, see state_of_text); a proof that was there must stay.
+    """
+    statuses = STATUS_LINE.findall(our_part(after))
+    if not statuses:
+        return []
+    problems = []
+    lines = [line for line in our_part(after).splitlines() if STATUS_LINE.match(line)]
+    if len(lines) > 1:
+        problems.append(("requirements-shape", f"it has {len(lines)} Status lines: keep one."))
+    if not all(EXACT_STATUS.match(line) for line in lines):
+        problems.append(("requirements-shape", f"the Status line must read exactly {SHAPES}."))
+    had, has = headings(before), headings(after)
+    before_state = state_of_text(before)
+    laid_out = before_state == "new" or bool(had & set(FIRST_HEADINGS))
+    is_confirmed = any(word.upper() == "CONFIRMED BY" for word in statuses)
+    need = had & set(FIRST_HEADINGS + CONFIRMED_HEADINGS)
+    if laid_out:
+        need |= set(FIRST_HEADINGS) | (set(CONFIRMED_HEADINGS) - {YES_HEADING} if is_confirmed else set())
+    missing = [heading for heading in FIRST_HEADINGS + CONFIRMED_HEADINGS if heading in need - has]
+    if missing:
+        problems.append(("requirements-shape", "missing " + ", ".join(f"`{h}`" for h in missing)
+                         + " (the layout of ticket-flow:clear-ticket, Step 5 and Step 7)."))
+    if pn.TICKET_HEADING in without_comments(before) and pn.TICKET_HEADING not in without_comments(after):
+        problems.append(("requirements-shape", f"the heading `{pn.TICKET_HEADING}` is gone: put it back, the "
+                         "pasted ticket under it is the creator's text."))
+    was_confirmed = "CONFIRMED BY" in {word.upper() for word in STATUS_LINE.findall(our_part(before))}
+    if is_confirmed and not has_proof(after) and (not was_confirmed or has_proof(before)):
+        problems.append(("creator-yes", f"CONFIRMED BY CREATOR needs the creator's yes under `{YES_HEADING}`: "
+                         + PROOFS + "."))
+    return problems
+
+
+def requirements_guard(work, event):
+    """Guards A and B on a write of this ticket's requirements.md. "" = go ahead, else the refusal.
+
+    Refuses only where the ticket folder's .claude/gates.json says "new_guards": "on"; elsewhere each problem is
+    logged as WOULD-BLOCK in that folder's .claude/state/gates.log. Only Write, Edit and MultiEdit are judged,
+    and an edit that can't be applied is left to Claude Code, which refuses it itself.
+    """
+    if event.get("tool_name") not in ("Write", "Edit", "MultiEdit"):
+        return ""
+    after = gates_module("gate_milestones").text_after(work, event)
+    if after is None:
+        return ""
+    problems = requirements_problems(pn.requirements_text(work), after)
+    if not problems:
+        return ""
+    core, refuse = gates_module("gate_core"), guards_on(work)
+    for rule, detail in problems:
+        core.record(work, "BLOCKED" if refuse else "WOULD-BLOCK", rule, f"requirements.md: {detail}")
+    if not refuse:
+        return ""
+    return GUARD_STOP.format(problems=" ".join(f"{n}. {detail}" for n, (_, detail) in enumerate(problems, 1)))
 
 
 def next_step(work, state):

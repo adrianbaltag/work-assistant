@@ -36,11 +36,18 @@ and `settings.ini` live there, not in the plugin.
 
 ## The flow
 
-1. **clear-ticket.** You answer four questions (the pain, the fog words, the stakes, the smallest
-   first version). "I don't know" is fine: every guess and unknown goes to the ticket's
-   creator, as a real question where a wrong guess does harm or changes what is built, and the
-   rest as one list "I will assume these unless you say no". No plan until the creator says a
-   clear yes. A word the answers settle goes in the team's word list, `work_repos\GLOSSARY.md`.
+1. **clear-ticket.** A script sets the folder up first (`scripts/run_ticket_start.py`: the starter
+   files, the folders, the project's page in your second brain, `projects\`; only what is missing).
+   You answer four questions (the pillars: the pain, the fog words, the stakes, the smallest
+   first version). Then Claude grills you: team defaults and its own checks in one numbered
+   message, a recommended answer on each, "yes" takes all. "I don't know" is fine: every guess
+   and unknown goes to the ticket's creator, as a real question where a wrong guess does harm or
+   changes what is built, and the rest as one list "I will assume these unless you say no". Two
+   messages to the creator: the questions first, the contract only after the answers. No plan
+   until the creator says a clear yes. A word the answers settle goes in the team's word list,
+   `work_repos\GLOSSARY.md` (the domain-modeling skill writes it). Two hooks check
+   `requirements.md`: its Status line and headings, and a "Confirmed" needs the creator's yes
+   written under it (on only in a folder whose `.claude/gates.json` says `"new_guards": "on"`).
 2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan. The
    dashboard card counts the milestone lines; a line with a `<placeholder>` outside a `code` quote is
    template text and not counted. A
