@@ -457,6 +457,13 @@ Good to know:
   yet: Claude finds it and gives you one line to type yourself, for example
   `python <plugin folder>\scripts\set_test_command.py "python -m pytest -q"`. It saves the command in
   the project's `.claude\gates.json`, which only you change.
+- **Page rules (ticket-flow 0.2.39).** When `ui-standards` loads, Claude gets the names of your pictures in
+  the second brain's `ui_references\` (none = it tells you: add some, or say go on without). In a project with
+  `"new_guards": "on"` three checks refuse (elsewhere they only log): a page edit before `ui-standards` ran; a
+  new colour that is not a hex token inside `:root`; a new `.html` page with no mock-up you approved
+  (`design-system\mockup-<page>.html`, your typed `yes` after Claude asks), unless you typed
+  `no mock-up for this one` in that session. A change to an existing page, a mock-up, a flowchart and any page
+  under `docs\` pass.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
   `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or

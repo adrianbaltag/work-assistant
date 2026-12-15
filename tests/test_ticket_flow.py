@@ -1969,9 +1969,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_38():                    # 0.2.38: ui-standards text + compare (M23a, M23c)
+def test_the_plugin_version_is_0_2_39():                    # 0.2.39: ui-standards pictures + page guards (M23b, M23d)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.38"
+    assert meta["version"] == "0.2.39"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

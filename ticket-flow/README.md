@@ -333,6 +333,17 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    `.claude/gates.json` and never runs `scripts/set_test_command.py`: with no test command set, Claude
    reads the repo and gives you one line to type, `python <plugin>/scripts/set_test_command.py "<command>"`.
 
+   The page guards (0.2.39, `gates/gate_ui.py`): when `ui-standards` loads (the Skill tool, or typed), Claude
+   gets the picture names in the brain's `ui_references/` (png, jpg, jpeg, webp) and whether they changed since
+   the last time; none = the line for you, "No pictures in ui_references/: add some, or say go on without".
+   Switched like every newer guard: a page edit before `ui-standards` ran (in block mode as before, too); a new
+   colour that is not hex inside `:root` (judged before the edit, on the lines it adds; chart code in
+   `<script>` and `docs/diagrams/` skipped); a Write of a new `.html` page with no approved mock-up
+   `design-system/mockup-<page>.html` (`skills/ui-standards/scripts/mockup_yes.py ask` asks, your typed `yes`
+   approves it as it is then) unless you typed `no mock-up for this one` this session. Skipped by the mock-up
+   guard: `design-system/`, everything under `docs/`, pages outside the project, non-`.html` files, a page
+   already in git or on disk.
+
 A crash in one half is logged in `~/.claude/state/ticket-flow-errors.log`, refuses nothing, and the
 other half still runs. Two answers become one: a refusal from either half is one "deny" with both reasons.
 

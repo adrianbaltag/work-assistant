@@ -15,6 +15,7 @@ import gate_hand
 import gate_handoff
 import gate_milestones
 import gate_proof
+import gate_ui
 
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
 BRAIN_EDIT_TOOLS = (*EDIT_TOOLS, "NotebookEdit")
@@ -54,6 +55,9 @@ FIXES = {
     "test-delete": "Keep the test. A wrong test is fixed, never deleted; if it truly must go, ask the user.",
     "test-command": "Give the user this command to type themselves; Claude never runs set_test_command.py.",
     "gates-file": "Leave .claude/gates.json as it is. Tell the user what should change; they edit it.",
+    "hex-root": "Make each new colour a hex token in the one :root block, and use var(--name) where it is needed.",
+    "mockup": "Follow the ui-standards mock-up flow (steps 4 to 6) for this page, or ask the user; only the user "
+              "can type: no mock-up for this one.",
 }
 
 
@@ -114,6 +118,7 @@ def on_edit(root, config, event):
         gate_handoff.check_edit(root, session, path, event)
         gate_git.check_claude_md(root, session, path, event)
         gate_edit.check_gates_file(root, session, path)
+        gate_ui.before_edit(root, config, session, path, event)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)
@@ -163,6 +168,7 @@ def handle(root, event):
             gate_proof.on_reviewer_stop(root, event)
         elif is_tool_event and tool == HANDBACK:
             gate_proof.on_reviewer_handback(root, event)
+    gate_ui.on_event(root, event)
     gate_hand.on_event(root, config, event)
 
 
