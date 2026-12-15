@@ -41,8 +41,8 @@ DEFAULTS = {
 LIST_FIELDS = ("source_globs", "test_globs", "exempt")
 TEXT_FIELDS = ("test_command", "tokens_file", "base_branch", "mode", "new_guards")
 MODES = ("watch", "block")
-NEW_GUARDS = ("", "on", "off")  # "" = not in gates.json = off
-GUARDS_EVERYWHERE = False  # True (milestone 31): a git repo with no gates.json gets the session-start texts too
+NEW_GUARDS = ("", "on", "off")  # "" = not in gates.json = on (milestone 31: the new guards run everywhere)
+GUARDS_EVERYWHERE = True  # milestone 31: a git repo with no gates.json gets the session-start texts too
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
 
 logger = logging.getLogger("gates")
@@ -82,8 +82,26 @@ def start_folder(event):
     return os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
 
 
+def stand_in():
+    """With no project (no gates.json at or above), Claude's own folder stands in: the defaults, the new guards on,
+    its log in <Claude folder>/state/. Only the new guards run there: the old checks need a gates.json."""
+    return claude_folder(os.environ)
+
+
+def is_stand_in(root):
+    return Path(root).resolve() == stand_in().resolve()
+
+
+def state_folder(root):
+    """Where a project keeps its log and session notes. The stand-in keeps them in its own state/ folder."""
+    return Path(root) / "state" if is_stand_in(root) else Path(root) / STATE_FOLDER
+
+
 def load_config(root):
-    """The project's gates.json with defaults filled in. Raises ConfigError if it can't be used."""
+    """The project's gates.json with defaults filled in. Raises ConfigError if it can't be used.
+    The stand-in has no gates.json: the defaults."""
+    if is_stand_in(root):
+        return dict(DEFAULTS)
     path = Path(root) / GATES_FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -106,13 +124,14 @@ def load_config(root):
 
 
 def new_guards_on(root):
-    """May the new guards refuse in this project? Only with "new_guards": "on" in its gates.json.
+    """May the new guards refuse in this project? Yes, unless its gates.json says "new_guards": "off"
+    (milestone 31: on everywhere, the stand-in too).
 
     Every new guard asks this. Off = the guard only logs that it would refuse. A gates.json that can't be used
     keeps them off: a broken file must never start refusals.
     """
     try:
-        return load_config(root)["new_guards"] == "on"
+        return load_config(root)["new_guards"] != "off"
     except ConfigError:
         return False
 
@@ -142,7 +161,7 @@ def open_log(path):
 
 
 def project_log(root):
-    return Path(root) / STATE_FOLDER / LOG_NAME
+    return state_folder(root) / LOG_NAME
 
 
 def record(root, level, rule, detail):
@@ -204,8 +223,8 @@ def finding(root, session_id, level, rule, detail, may_refuse=None):
 
 
 def guard(root, session_id, rule, detail):
-    """A new guard found something to refuse. It refuses where gates.json says "new_guards": "on", in watch
-    mode too, on events that can be refused. Anywhere else it only logs WOULD-BLOCK."""
+    """A new guard found something to refuse. It refuses unless gates.json says "new_guards": "off" (or can't be
+    used), in watch mode too, on events that can be refused. Anywhere else it only logs WOULD-BLOCK."""
     finding(root, session_id, "WOULD-BLOCK", rule, detail, may_refuse=new_guards_on(root))
 
 
@@ -246,7 +265,7 @@ def safe_id(session_id):
 
 
 def notes_file(root, session_id):
-    return Path(root) / STATE_FOLDER / f"session-{safe_id(session_id)}.json"
+    return state_folder(root) / f"session-{safe_id(session_id)}.json"
 
 
 def read_json(root, file, fresh):

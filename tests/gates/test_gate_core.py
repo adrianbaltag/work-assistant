@@ -62,11 +62,21 @@ def test_config_fills_in_defaults(tmp_path):
     assert config["tokens_file"] == ""
 
 
-def test_new_guards_are_off_unless_the_project_says_on(tmp_path):
+def test_new_guards_are_on_unless_the_project_says_off(tmp_path):
+    """Milestone 31: the new guards run everywhere. Was: off unless "on" (GOAL L22, L129)."""
     write(tmp_path, ".claude/gates.json", "{}")
 
     assert gate_core.load_config(tmp_path)["new_guards"] == ""
-    assert gate_core.new_guards_on(tmp_path) is False
+    assert gate_core.new_guards_on(tmp_path) is True
+
+
+def test_with_no_project_the_claude_folder_stands_in_with_the_defaults_and_its_own_log(claude_home):
+    stand_in = gate_core.stand_in()
+
+    assert stand_in == claude_home
+    assert gate_core.load_config(stand_in) == gate_core.DEFAULTS
+    assert gate_core.new_guards_on(stand_in) is True
+    assert gate_core.project_log(stand_in) == claude_home / "state" / "gates.log"
 
 
 @pytest.mark.parametrize("value, on", [("on", True), ("off", False)])

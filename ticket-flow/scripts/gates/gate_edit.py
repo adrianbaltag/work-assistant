@@ -89,7 +89,7 @@ def note_skill(session_id, name):
 def check_skill(root, config, session_id, path):
     """A front-end edit needs ui-standards to have run in this session.
 
-    Refuses in block mode (an old check) and, since M23d, wherever "new_guards": "on" too.
+    Refuses in block mode (an old check) and, since M23d, wherever the new guards are on (gate_core.new_guards_on) too.
     """
     if Path(path).suffix.lower() not in FRONT_END_FILES or is_exempt(config, path):
         return

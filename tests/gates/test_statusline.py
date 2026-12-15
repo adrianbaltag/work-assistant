@@ -37,6 +37,12 @@ def switch_on(repo):
     write(repo, ".claude/gates.json", json.dumps({**config, "new_guards": "on"}))
 
 
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+
+
 def data(folder, pct=12.7, session=SESSION):
     return {
         "session_id": session,
@@ -114,7 +120,14 @@ def test_another_sessions_mark_does_not_count(repo, claude):
 
 
 def test_not_shown_where_the_flow_is_off(repo, claude):
-    assert "NOT SAVED" not in line(data(repo))           # gates.json without "new_guards": "on"
+    """Milestone 31: was "no key"; the flow is now on unless gates.json says "new_guards": "off"."""
+    file = repo / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+    assert "NOT SAVED" not in line(data(repo))
+
+
+def test_shown_in_a_gates_json_with_no_switch(repo, claude):
+    assert "NOT SAVED: type done" in line(data(repo))
 
 
 def test_not_shown_outside_a_project_without_a_brain(tmp_path, claude, monkeypatch):
@@ -146,6 +159,7 @@ def test_not_saved_outside_a_repo_with_a_brain(tmp_path, claude, brain_set):
 
 
 def test_a_git_repo_with_the_switch_off_stays_off_with_a_brain(repo, claude, brain_set):
+    guards_off(repo)
     assert "NOT SAVED" not in line(data(repo))
 
 

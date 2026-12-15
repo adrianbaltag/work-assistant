@@ -1,6 +1,6 @@
 """Milestone 17b: the test guards. e2e tests before Claude's commit, no deleted test file, and the test command.
 
-Each one refuses where gates.json has "new_guards": "on", else logs WOULD-BLOCK. Claude running set_test_command.py
+Each one refuses unless gates.json says "new_guards": "off" (31), there logs WOULD-BLOCK. Claude running set_test_command.py
 is refused everywhere. The e2e tests are a tiny made-up pytest folder in tmp_path: no network.
 """
 
@@ -23,6 +23,12 @@ PYTEST = f'"{sys.executable}" -m pytest -q -p no:cacheprovider'
 def guards_on(repo, **more):
     file = repo / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on", **more}), encoding="utf-8")
+
+
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
 
 
 def log_of(root):
@@ -112,9 +118,9 @@ def test_a_timed_out_run_refuses_with_plain_words(e2e_repo, monkeypatch, capsys)
     assert "e2e" in err and "1s" in err and "tests/e2e" in err
 
 
-def test_a_red_e2e_only_logs_without_the_switch(e2e_repo):
+def test_a_red_e2e_only_logs_where_the_project_turns_them_off(e2e_repo):
     file = e2e_repo / ".claude" / "gates.json"
-    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": ""}), encoding="utf-8")
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
     e2e_test(e2e_repo, passes=False)
     stage_code(e2e_repo)
 
@@ -254,7 +260,8 @@ def test_a_joined_test_deletion_and_commit_is_refused(repo, command, capsys):
     assert "the commit deletes a test file" in capsys.readouterr().err
 
 
-def test_a_delete_only_logs_without_the_switch(repo):
+def test_a_delete_only_logs_where_the_project_turns_them_off(repo):
+    guards_off(repo)
     write(repo, "tests/test_app.py", "def test_x():\n    assert True\n")
 
     assert fire(shell(repo, "rm tests/test_app.py")) == 0
@@ -314,7 +321,8 @@ def test_a_gates_json_edit_is_refused(repo, tool, capsys):
     assert "gates-file" in capsys.readouterr().err
 
 
-def test_a_gates_json_edit_only_logs_without_the_switch(repo):
+def test_a_gates_json_edit_only_logs_where_the_project_turns_them_off(repo):
+    guards_off(repo)
     event = {"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": str(repo), "tool_name": "Write",
              "tool_input": {"file_path": str(repo / ".claude" / "gates.json"), "content": "{}"}}
 
@@ -344,7 +352,8 @@ def test_a_set_test_command_means_no_text(repo, capsys):
     assert "no test command" not in start(repo, capsys)
 
 
-def test_without_the_switch_the_text_is_only_logged(repo, capsys):
+def test_where_the_project_turns_them_off_the_text_is_only_logged(repo, capsys):
+    guards_off(repo)
     file = repo / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "test_command": ""}), encoding="utf-8")
 
@@ -365,9 +374,10 @@ def test_a_git_repo_with_no_gates_json_gets_the_text_once_guards_run_everywhere(
     assert "This project has no test command." in start(plain_git_repo(tmp_path), capsys)
 
 
-def test_a_git_repo_with_no_gates_json_gets_nothing_until_then(tmp_path, capsys):
-    assert gate_core.GUARDS_EVERYWHERE is False
-    assert start(plain_git_repo(tmp_path), capsys) == ""
+def test_milestone_31_turned_guards_everywhere_on(tmp_path, capsys):
+    """Was "gets nothing until then" (GUARDS_EVERYWHERE False); 31 flips it (group 4 plan, 17b)."""
+    assert gate_core.GUARDS_EVERYWHERE is True
+    assert "This project has no test command." in start(plain_git_repo(tmp_path), capsys)
 
 
 def test_a_folder_outside_git_gets_nothing_even_then(tmp_path, monkeypatch, capsys):

@@ -3,8 +3,8 @@
 - SessionStart: the /doctor reminder (doctor_due.py, at most once a day) and the skill fixes still open.
 - PostToolUse of the Skill tool, or a typed /<skill>: the run is logged (skills/retro/scripts/skill_runs.py).
 - PostToolUse of a Write or Edit of a file named SKILL.md: the label check on it (check_labels.py), handed to Claude.
-- Stop: the skill_runs gate. A new guard: it refuses only where the project the session started in has
-  "new_guards": "on" in .claude/gates.json; there it blocks at most twice per run, whatever stop_hook_active says
+- Stop: the skill_runs gate. A new guard: it refuses unless the project the session started in says
+  "new_guards": "off" in .claude/gates.json; there it blocks at most twice per run, whatever stop_hook_active says
   (its own cap is the loop guard). A project with the switch off: WOULD-BLOCK in its gates.log, nothing counted.
   A session started outside any project: not guarded.
 Skipped: every other event and file. Prints at most one JSON answer. Returns the texts that block the stop.

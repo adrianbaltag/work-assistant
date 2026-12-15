@@ -1,6 +1,6 @@
 """Milestone 10: the handoff guard. Claude writes the handoff only in the agreed shape and in handoffs/.
 
-Refused where gates.json has "new_guards": "on", else logged as WOULD-BLOCK. Made-up repo (tmp_path).
+Refused unless gates.json says "new_guards": "off" (31), there logged as WOULD-BLOCK. Made-up repo (tmp_path).
 """
 import io
 import json
@@ -18,6 +18,12 @@ from test_handoff import GOOD  # noqa: E402
 def guards_on(repo):
     file = repo / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
+
+
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
 
 
 def log_of(root):
@@ -94,7 +100,8 @@ def test_an_edit_is_judged_on_the_text_after_it(repo, capsys):
     assert "## Watch out" in capsys.readouterr().err
 
 
-def test_without_the_switch_it_only_logs(repo):
+def test_where_the_project_turns_them_off_it_only_logs(repo):
+    guards_off(repo)
     assert fire(write(repo, "handoffs/HANDOFF.md", GOOD.replace("## Next up\n", ""))) == 0
     assert "WOULD-BLOCK handoff-shape" in log_of(repo)
 
@@ -138,7 +145,8 @@ def test_open_items_in_a_repo_is_refused(repo, name, capsys):
     assert "open-items-place" in capsys.readouterr().err
 
 
-def test_open_items_in_a_repo_only_logs_without_the_switch(repo):
+def test_open_items_in_a_repo_only_logs_where_the_project_turns_them_off(repo):
+    guards_off(repo)
     assert fire(write(repo, "OPEN_ITEMS.md", "- a topic -> O.I._HANDOFFS/a-topic.md\n")) == 0
     assert "WOULD-BLOCK open-items-place" in log_of(repo)
 
@@ -170,6 +178,7 @@ def test_the_swap_script_and_other_commands_go_through(repo, command):
     assert "handoff-shell" not in log_of(repo)
 
 
-def test_a_shell_command_only_logs_without_the_switch(repo):
+def test_a_shell_command_only_logs_where_the_project_turns_them_off(repo):
+    guards_off(repo)
     assert fire(shell(repo, "rm handoffs/HANDOFF.md")) == 0
     assert "WOULD-BLOCK handoff-shell" in log_of(repo)

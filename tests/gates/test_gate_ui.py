@@ -2,7 +2,7 @@
 
 23b: when ui-standards loads, Claude gets the picture names in the brain's ui_references/, or a line to tell the
 engineer there are none, and whether they changed since the last time.
-23d: three guards, each refusing with "new_guards": "on" and only logging WOULD-BLOCK without it: the skill ran
+23d: three guards, each refusing unless "new_guards": "off" (31) and only logging WOULD-BLOCK with it: the skill ran
 before a page edit, new colours are hex inside :root, and no new page without an approved mock-up.
 """
 
@@ -32,6 +32,12 @@ NONE_LINE = "No pictures in ui_references/: add some, or say go on without"
 def guards_on(root):
     file = root / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
+
+
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
 
 
 def log_of(root):
@@ -134,6 +140,7 @@ def test_a_change_since_the_last_hand_is_said(repo, brain, capsys):
 
 
 def test_switch_off_logs_would_hand(repo, brain, capsys):
+    guards_off(repo)
     (brain / "ui_references" / "calm.png").write_bytes(b"x")
     _, context, _ = fire(skill_loaded(repo), capsys)
     assert "calm.png" not in context
@@ -151,6 +158,7 @@ def test_a_page_edit_without_the_skill_is_refused_with_the_switch_on(repo, capsy
 
 
 def test_a_page_edit_without_the_skill_is_only_logged_with_the_switch_off(repo, capsys):
+    guards_off(repo)
     code, _, _ = fire(write_event(repo, "static/app.css", ":root { --bg: #101820; }\n"), capsys)
     assert code == 0
     assert "WOULD-BLOCK skipped-skill static/app.css" in log_of(repo)
@@ -176,6 +184,7 @@ def test_a_non_hex_colour_is_refused_with_the_switch_on(repo, capsys):
 
 
 def test_a_raw_colour_is_only_logged_with_the_switch_off(repo, capsys):
+    guards_off(repo)
     ready(repo)
     code, _, _ = fire(write_event(repo, "static/app.css", ".card { color: #ff0000; }\n"), capsys)
     assert code == 0
@@ -238,6 +247,7 @@ def test_a_new_page_without_a_mockup_is_refused_with_the_switch_on(repo, capsys)
 
 
 def test_a_new_page_without_a_mockup_is_only_logged_with_the_switch_off(repo, capsys):
+    guards_off(repo)
     ready(repo)
     code, _, _ = fire(write_event(repo, "templates/orders.html"), capsys)
     assert code == 0

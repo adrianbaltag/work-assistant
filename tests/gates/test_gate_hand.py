@@ -2,7 +2,7 @@
 
 Refuse once (test file, page file, PLAN.md, requirements.md): the first edit is refused with the text, the second
 goes through. Late (reviewer back, new ticket folder, done or reopen): the text rides on the event's answer.
-Only where gates.json has "new_guards": "on"; elsewhere a WOULD-HAND line is logged. All folders are made up.
+Not where gates.json says "new_guards": "off" (31): there a WOULD-HAND line is logged. All folders are made up.
 """
 
 import io
@@ -30,6 +30,12 @@ PASTED = "# NEW-1 — requirements\n\n## The ticket, as pasted (never change)\nM
 def guards_on(root):
     file = root / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
+
+
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
 
 
 def log_of(root):
@@ -128,7 +134,8 @@ def test_refuse_once_hands_again_in_a_new_session(repo, moment, capsys):
 
 
 @pytest.mark.parametrize("moment", REFUSE_ONCE)
-def test_refuse_once_only_logs_without_the_switch(repo, moment, capsys):
+def test_refuse_once_only_logs_where_the_project_turns_them_off(repo, moment, capsys):
+    guards_off(repo)
     code, _, err = fire(edit(repo, REFUSE_ONCE[moment]), capsys)
 
     assert code == 0 and f"rules-{moment}" not in err
@@ -241,7 +248,8 @@ def test_reviewer_back_hands_again_in_a_new_session(repo, capsys):
     assert text_of("reviewer-back") in context
 
 
-def test_reviewer_back_only_logs_without_the_switch(repo, capsys):
+def test_reviewer_back_only_logs_where_the_project_turns_them_off(repo, capsys):
+    guards_off(repo)
     fire(reviewer_stop(repo), capsys)
 
     _, context, _ = fire(typed(repo, "go on"), capsys)
@@ -300,7 +308,8 @@ def test_done_hands_again_in_a_new_session(repo, capsys):
     assert text_of("ticket-done") in context
 
 
-def test_done_only_logs_without_the_switch(repo, capsys):
+def test_done_only_logs_where_the_project_turns_them_off(repo, capsys):
+    guards_off(repo)
     _, context, _ = fire(typed(repo, "ticket done"), capsys)
 
     assert context == ""
@@ -363,8 +372,8 @@ def test_a_project_outside_the_work_folder_is_not_a_new_ticket(repo, work, capsy
     assert text_of("new-folder") not in context
 
 
-def test_the_new_folder_only_logs_without_the_switch(work, capsys):
-    write(work, ".claude/gates.json", json.dumps({}))
+def test_the_new_folder_only_logs_where_the_project_turns_them_off(work, capsys):
+    write(work, ".claude/gates.json", json.dumps({"new_guards": "off"}))
 
     _, context, _ = fire(event(work, "SessionStart", source="startup"), capsys)
 

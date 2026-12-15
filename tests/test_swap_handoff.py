@@ -4,7 +4,7 @@
     swap_handoff.py swap               his yes: HANDOFF.md -> COMPLETED_HANDOFFS/, HANDOFF-new.md -> HANDOFF.md
     swap_handoff.py finish             his yes to "Is <name> finished?": HANDOFF.md -> COMPLETED_HANDOFFS/
 
-Made-up repo in tmp_path, with "new_guards": "on" (the switch, until milestone 31).
+Made-up repo in tmp_path, with "new_guards": "on" (on by default from milestone 31; "off" turns the flow off).
 """
 import importlib.util
 import json
@@ -173,9 +173,9 @@ def test_swap_with_a_locked_new_handoff_puts_the_old_one_back(repo, monkeypatch,
     assert not done_file(repo).exists()
 
 
-def test_swap_is_off_without_the_switch(repo, monkeypatch, capsys):
+def test_swap_is_off_where_the_project_turns_the_new_guards_off(repo, monkeypatch, capsys):
     his_yes_given(monkeypatch)
-    (repo / ".claude" / "gates.json").write_text("{}", encoding="utf-8")
+    (repo / ".claude" / "gates.json").write_text(json.dumps({"new_guards": "off"}), encoding="utf-8")
     assert run(repo, "swap") == 1
     assert "new_guards" in capsys.readouterr().err
     assert not (repo / "COMPLETED_HANDOFFS").exists()

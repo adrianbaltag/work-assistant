@@ -39,6 +39,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   brain page `projects/<key>.md` (through `brain_save.py`); the plugin's `scripts/run_ticket_start.py` starts it.
   `--layout python|cold_fusion` (plan-milestones Step 5): `script/src` + `standalone` + `tests` + `pytest.ini`, or
   `script/cold_fusion`; `job_kit.py` copied from `tools/`.
+- `tools/check_pack.py`: `PACK` = the one list of what the plugin must hold; clones the repo, installs it into an empty
+  scratch Claude folder (`CLAUDE_CONFIG_DIR`) and checks it. `tests/test_pack.py` checks the same list against git.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
@@ -57,7 +59,7 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `ticket-flow/scripts/glue.py`: a ticket's `script/src` -> one file in `script/standalone/`; `--check` runs
   `script/tests` on src and on the glued file (`glue_shim.py` loads it under every src module name).
 - `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents + handoff + grilling, grill-me,
-  domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`). Every
+  domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`, the `plain-short` output style in `output-styles/`). Every
   hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`;
   `gate_ui.py` = ui-standards' pictures hand + page guards, its mock-up yes via `skills/ui-standards/scripts/mockup_yes.py`)
   + the helpers half (`scripts/small_helpers.py`, every folder). Bump `version` in

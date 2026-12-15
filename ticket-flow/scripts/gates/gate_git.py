@@ -12,7 +12,7 @@ Skips (each guard leaves these alone):
 - delete guard: files not matching test_globs, `mv` and `git mv` (a moved test is kept);
 - set_test_command.py: reading or testing it (`cat`, `grep`, `pytest`), only running it counts.
 
-Each finding refuses where gates.json has "new_guards": "on", else it logs WOULD-BLOCK (gate_core.guard).
+Each finding refuses unless gates.json says "new_guards": "off", else it logs WOULD-BLOCK (gate_core.guard).
 The `Git:` line: `Git: main, no push` or `Git: branch, push`, any case, spaces free. Another shape counts as missing.
 """
 

@@ -11,8 +11,8 @@ lines reach the card's history. No dashboard card = nothing to sync; a card that
 and his yes is kept (the sync runs before his yes is used up, so a rerun after closing note.md still counts it).
 
 A handoff moves only when every box under ## Next up is ticked, and only after his yes (his_yes.py: typed by him,
-after the ask, counted once). Until milestone 31 it works only in a project whose .claude/gates.json has
-"new_guards": "on". A refusal = one sentence on stderr, exit 1, nothing moved. Success = one line on stdout, exit 0.
+after the ask, counted once). It works in every project unless its .claude/gates.json says "new_guards": "off"
+(milestone 31; a gates.json that can't be used = off). A refusal = one sentence on stderr, exit 1, nothing moved. Success = one line on stdout, exit 0.
 Problems are logged in the project's .claude/state/gates.log (no new log file).
 """
 import logging
@@ -180,7 +180,7 @@ def main(argv, cwd=None, now=None, log_to_file=False, settings_file=None):
             gate_core.open_log(gate_core.project_log(repo))
         if not gate_core.new_guards_on(repo):
             raise Refusal('Nothing was done: the new handoff flow is off in this project (its .claude/gates.json has '
-                          'no "new_guards": "on"); tell the user.')
+                          '"new_guards": "off", or it can\'t be read); tell the user.')
         what = argv[-1]
         old = ready(repo, what, handoff)
         if argv[0] == "ask":

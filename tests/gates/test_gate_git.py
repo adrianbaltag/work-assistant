@@ -1,6 +1,6 @@
 """Milestone 17a: the git guards. No force-push, no `git add .`, and the `Git:` line in the project's CLAUDE.md.
 
-Each one refuses where gates.json has "new_guards": "on", else logs WOULD-BLOCK. All repos are fake (tmp_path).
+Each one refuses unless gates.json says "new_guards": "off" (31), there logs WOULD-BLOCK. All repos are fake (tmp_path).
 """
 
 import io
@@ -25,6 +25,12 @@ def wrote_for_agents():
 def guards_on(repo):
     file = repo / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
+
+
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
 
 
 def log_of(root):
@@ -120,7 +126,8 @@ def test_a_command_that_is_not_git_is_left_alone(repo):
     assert "force-push" not in log_of(repo)
 
 
-def test_a_force_push_only_logs_without_the_switch(repo):
+def test_a_force_push_only_logs_where_the_project_turns_them_off(repo):
+    guards_off(repo)
     assert fire(shell(repo, "git push --force")) == 0
     assert "WOULD-BLOCK force-push" in log_of(repo)
 
@@ -266,7 +273,8 @@ def test_a_git_line_means_no_ask_at_session_start(repo, capsys):
     assert "no Git: line" not in start(repo, capsys)
 
 
-def test_without_the_switch_the_ask_is_only_logged(repo, capsys):
+def test_where_the_project_turns_them_off_the_ask_is_only_logged(repo, capsys):
+    guards_off(repo)
     text = start(repo, capsys)
 
     assert "no Git: line" not in text
@@ -363,7 +371,8 @@ def test_a_claude_md_in_a_subfolder_is_not_the_top_one(repo):
     assert "git-line" not in log_of(repo)
 
 
-def test_a_git_line_edit_only_logs_without_the_switch(repo):
+def test_a_git_line_edit_only_logs_where_the_project_turns_them_off(repo):
+    guards_off(repo)
     write(repo, "CLAUDE.md", "# Project\n")
 
     assert fire(claude_md_write(repo, "# Project\n\nGit: branch, push\n")) == 0

@@ -3,7 +3,7 @@
 (1) A shell move or copy of a folder from outside work_repos into it is refused: the bring-in script moves all or
 nothing, a shell command can leave half a folder in each place. (2) After the bring-in script ran, a Write/Edit inside
 the folder it brought in is refused for the rest of that session: "Open Claude in that folder to start work on it".
-Both refuse where the project the session started in has "new_guards": "on", else log WOULD-BLOCK.
+Both refuse unless the project the session started in says "new_guards": "off" (milestone 31), there log WOULD-BLOCK.
 Here the session's project is work_repos itself. All folders are fake (tmp_path).
 """
 
@@ -36,6 +36,12 @@ def outside(tmp_path):
 def guards_on(root):
     file = root / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
+
+
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
 
 
 def log_of(root):
@@ -89,7 +95,8 @@ def test_a_shell_move_into_work_repos_is_refused_where_new_guards_are_on(number,
 
 
 @pytest.mark.parametrize("number", range(6))
-def test_a_shell_move_into_work_repos_only_logs_without_the_switch(number, work_repos, outside):
+def test_a_shell_move_into_work_repos_only_logs_where_the_project_turns_them_off(number, work_repos, outside):
+    guards_off(work_repos)
     assert fire(shell(work_repos, moves(outside, work_repos)[number])) == 0
     assert "WOULD-BLOCK bring-in-shell" in log_of(work_repos)
 
@@ -139,7 +146,8 @@ def test_an_edit_in_the_folder_brought_in_is_refused_for_that_session(tool, work
     assert "BLOCKED bring-in-edit" in log_of(work_repos)
 
 
-def test_an_edit_in_the_folder_brought_in_only_logs_without_the_switch(work_repos, outside):
+def test_an_edit_in_the_folder_brought_in_only_logs_where_the_project_turns_them_off(work_repos, outside):
+    guards_off(work_repos)
     bring_in_ran(work_repos, outside)
 
     assert fire(edit(work_repos, work_repos / "OLD_REPORT" / "report.py")) == 0

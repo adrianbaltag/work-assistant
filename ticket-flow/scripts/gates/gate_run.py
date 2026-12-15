@@ -198,6 +198,8 @@ def run(event):
             gate_handoff.check_shell(root, event.get("session_id"), event)
         elif root is None and where == "SessionStart":
             write_outside_text(event)
+        elif root is None:
+            root = no_project(event)
         refused = (gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
                    + bring_in_guards(event))
         write_texts(event)
@@ -210,8 +212,8 @@ def run(event):
 
 
 def write_outside_text(event):
-    """Session start in a folder with no gates.json: a git repo gets the test command text once
-    GUARDS_EVERYWHERE is on (milestone 31). Before that, nothing."""
+    """Session start in a folder with no gates.json: a git repo gets the test command text
+    (GUARDS_EVERYWHERE, on from milestone 31). Any other folder: nothing."""
     text = gate_git.start_text_outside(gate_core.start_folder(event))
     if text:
         gate_core.add_text(text)
@@ -270,19 +272,37 @@ def bring_in_guards(event):
         return []
 
 
+def no_project(event):
+    """An edit in no project (no gates.json at or above the file): Claude's folder stands in, and only the new
+    guards run there (milestone 31). Today that is the writing-for-agents guard, on any text Claude reads,
+    ~/.claude's own included. Skips: every event but an edit before it happens; every file that is not
+    agent text (gate_edit.is_agent_text); the old checks (they need a gates.json's test command).
+    Returns the stand-in when it ran, else None."""
+    if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") not in EDIT_TOOLS:
+        return None
+    path = (event.get("tool_input") or {}).get("file_path")
+    if not path:
+        return None
+    root = gate_core.stand_in()
+    gate_core.start_refusing(old_checks=False)
+    gate_edit.check_agent_text(root, gate_core.DEFAULTS, event.get("session_id"), Path(path).as_posix())
+    return root
+
+
 def brain_guards(event):
     """Before a file tool or a shell command: Claude writes the brain only through brain_save.py. Returns the
     refusals.
 
     A brain file sits in no project, so these go by the project the session started in: its gates.json says whether
-    they refuse (new_guards) or only log. A session started outside any project is not guarded.
+    they refuse (new_guards) or only log. A session started outside any project is guarded too (milestone 31):
+    Claude's folder stands in, its log gets the line.
     """
     name, tool = event.get("hook_event_name"), event.get("tool_name")
     if name != "PreToolUse" or tool not in (*BRAIN_EDIT_TOOLS, SHELL):
         return []
     start = gate_core.start_folder(event)
-    root = gate_core.find_project(start) if start else None
-    brain = gate_edit.brain_folder(root) if root else None
+    root = (gate_core.find_project(start) if start else None) or gate_core.stand_in()
+    brain = gate_edit.brain_folder(root)
     if brain is None:
         return []
     try:
