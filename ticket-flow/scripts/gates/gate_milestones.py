@@ -12,6 +12,7 @@ from functools import partial
 from pathlib import Path
 
 import gate_core
+import gate_git
 import gate_proof
 
 REQUIREMENTS = "requirements.md"
@@ -181,7 +182,7 @@ def apply_change(text, change):
 
 
 def text_after(root, event, name=REQUIREMENTS):
-    """The text the file (requirements.md unless named) would hold after this Write, Edit or MultiEdit. None if a
+    """The text a file (requirements.md unless named) would hold after this Write, Edit or MultiEdit. None if a
     change can't be applied.
 
     A MultiEdit holds a list of Edit changes, applied in turn, each to the text the one before left.
@@ -230,7 +231,8 @@ def before_edit(root, config, session_id, path, event):
         log("WOULD-BLOCK", "no-milestones", f"{path}: {missing}")
         return
     current, branch = first_open(milestones), gate_core.branch(root)
-    if current and branch in {"main", "master", config["base_branch"]}:
+    on_main_by_choice = (gate_git.read_git_line(root) or ("",))[0] == "main"  # `Git: main, ...` (17a)
+    if current and branch in {"main", "master", config["base_branch"]} and not on_main_by_choice:
         log("WOULD-BLOCK", "git", f"{path}: edit on {branch} while {current} is open")
 
 

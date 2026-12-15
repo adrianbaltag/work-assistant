@@ -44,7 +44,10 @@ The ticket-flow hooks (README, "Sync with work_repos") check part of it.
   user's reason. And not before the user answered every finding:
   "No answer yet" and "Open" in review-notes.md both say none.
 - No branches in a ticket folder: every commit goes straight on the
-  main line.
+  main line, as its CLAUDE.md line `Git: main, no push` says. A hook
+  holds Claude to the `Git:` line (`Git: main, no push` or
+  `Git: branch, push`). No line: ask the user which, and add only the
+  line they type.
 - A lasting fact the user gives (a server, a path, who owns what) goes
   in the second brain, `_2nd_brain`, with ticket-flow:second-brain,
   not in auto memory: auto memory is kept per folder.
