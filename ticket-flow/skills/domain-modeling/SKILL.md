@@ -2,7 +2,7 @@
 name: domain-modeling
 description: Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing a decision record.
 ---
-<!-- Based on github.com/mattpocock/skills (skills/engineering/domain-modeling, commit dc4eb4d), MIT: see ticket-flow/LICENSE-mattpocock-skills.txt. Ours: decision records named so, in docs/decisions/, the line on where the glossary is, the line on names. -->
+<!-- Based on github.com/mattpocock/skills (skills/engineering/domain-modeling, commit dc4eb4d), MIT: see ticket-flow/LICENSE-mattpocock-skills.txt. Ours: decision records named so, in docs/decisions/, the line on where the glossary is, the line on names, the link to at-new-decision.md. -->
 
 # Domain Modeling
 
@@ -38,7 +38,7 @@ If a `GLOSSARY-MAP.md` exists at the root, the repo has multiple contexts. The m
 │       └── docs/decisions/
 ```
 
-Where the glossary is: inside the work folder (the folder `work_repos_folder=` in the Work Assistant's settings.ini names), it is the one `GLOSSARY.md` at the top of that folder, for every repo in it; outside the work folder, it is the repo's own `GLOSSARY.md`, made only if the repo needs one. Create files lazily: only when you have something to write. If no `GLOSSARY.md` exists, create one when the first term is resolved. If no `docs/decisions/` exists, create it when the first decision record is needed.
+Where the glossary is: inside the work folder (the folder `work_repos_folder=` in the Work Assistant's settings.ini names), it is the one `GLOSSARY.md` at the top of that folder, for every repo in it; outside the work folder, it is the repo's own `GLOSSARY.md`, made only if the repo needs one. Create files lazily: only when you have something to write. If no `GLOSSARY.md` exists, create one when the first term is resolved. If no `docs/decisions/` exists, create it when the first decision record is needed. When a new record lands, a hook hands `at-new-decision.md` (next to this file).
 
 ## During the session
 

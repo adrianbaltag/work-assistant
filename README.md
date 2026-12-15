@@ -493,6 +493,17 @@ Good to know:
   The hook makes the folder at your first session and gives Claude its index at every session start,
   in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
   gets a warning at every start. Ask for a new category ("add a category for queues") or a tidy any time.
+- **Newer guards (ticket-flow 0.2.52).** In a project whose `.claude\gates.json` has `"new_guards": "on"`
+  (elsewhere they only write to `gates.log`):
+  - No tick while `review-notes.md` holds a finding under "No answer yet" or "Open", and the
+    "Repair checks so far" number never goes down.
+  - After two repair checks, no new reviewer until you type `another round` (one round per time you type it).
+  - `machine=work` or `machine=personal` in `settings.ini` (missing = work). Personal: only the standard
+    `logging` library. Work: the team's logging wins, and Claude never edits the ticket-flow plugin.
+    Claude gets the logging rules for that laptop at its first `.py` write of the session.
+  - You type `?` or "I don't understand": Claude gets the wait-what steps and explains again, simpler.
+  - No web address or login in a `GLOSSARY.md`: those go in the brain.
+  - A new file in `docs\decisions\`: Claude is told to add its brain line, after your yes.
   From ticket-flow 0.2.19 you can also say "save what we learned" (Claude lists the session's new facts
   and saves them after your yes) or "learn my tools from `<folder>`" (one page per script in `utils`,
   listed first, saved after your yes; the folder is only read). A tidy never moves or deletes a line:
@@ -705,9 +716,10 @@ one project folder, Claude Code no longer reads the settings inside `work_repos\
   If a hook asks, run the project_note.py command it gives you.
 ```
 
-Then add the rules for milestones and dashboard messages: copy the block from `work_repos_rules.md`
+Then add the rules for milestones: copy the block from `work_repos_rules.md`
 (in the work-assistant folder) into `work_repos\CLAUDE.md`, in place of the older "Milestones" block
-if there is one. Pasted it before the "Dashboard messages" part was added? Paste the new block over it.
+if there is one. Your copy still has a "Dashboard messages" part? Paste the new block over it: since
+ticket-flow 0.2.52 the hook hands the Note / Blocker / Unblock how-to with each message.
 
 **9. Trust the folder once.** Open `work_repos` in VS Code and start Claude. When Claude Code asks
 whether you trust this folder, say yes. Hooks only run in trusted folders, and trusting `work_repos`
@@ -840,7 +852,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `tdd` (skill) | How to write a good test, one at a time, before the code: agreed test points, fakes only for the outside world (and only doing what the real thing does). |
 | `research` (skill) | A helper reads a tool's official docs in the background and saves one short note, a source beside each fact. |
 | `retro` (skill) | Type `/ticket-flow:retro`. Looks back at the session and lists what to change in the setup, worst first, and where each fix goes. Changes nothing until you pick. At work, a plugin finding is saved in your second brain's `retro_issues\` (one file per retro) to build on the Mac. Its `skill_runs.py` remembers each skill run and each correction: a fix you want every time becomes one line in that skill, after your OK. |
-| `wait-what` (skill) | Say "wait what": Claude explains its last message again, in simple words, with one example. |
+| `wait-what` (skill) | Say "wait what": Claude explains its last message again, in simple words, with one example. You type `?` or "I don't understand" and a hook hands Claude its steps. |
 | `to-questionnaire` (skill) | A question only someone else can answer: Claude asks you who gets it and what you need back, then writes a question sheet for them. |
 | `caveman` (skill) | Type `/ticket-flow:caveman`: very short answers, every technical fact kept, until you say "normal mode". |
 | `handoff` (skill) | Keeps one handoff per project, `handoffs\HANDOFF.md`: tick boxes that carry the work from one session to the next. When every box is ticked, Claude writes the next one and, after your `yes`, the old one moves to `COMPLETED_HANDOFFS\`. The handoff stays on your laptop (a hook adds it to `.gitignore`). From ticket-flow 0.2.28, in test repos only (`"new_guards": "on"`) until the switch-over. |
