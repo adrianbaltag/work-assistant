@@ -33,6 +33,8 @@ REFUSED = 2            # Claude Code reads exit 2 as "refused" and shows stderr 
 WORDS = {"SessionStart": "session-start", "UserPromptSubmit": "prompt", "Stop": "stop"}
 GATE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")        # the ticket gate, before a write
 AFTER_EDIT_TOOLS = ("Write", "Edit", "MultiEdit")                  # the milestone check, after one
+TEXT_LIMIT = 10_000     # Claude Code's limit for one hook event's text (setup rethink M11)
+CUT_END = "\n... (cut here: this hook's text is at most 10,000 characters)"
 
 
 def off_file(env):
@@ -81,6 +83,7 @@ def ticket_half(event, plugin_root, claude):
         return 0
     if str(home) not in sys.path:
         sys.path.insert(0, str(home))
+    gates_on_path()                             # the handoff flow asks the running plugin's switch (setup rethink M11)
     import work_repos_hooks
     return work_repos_hooks.main([word], event=event)
 
@@ -170,7 +173,7 @@ def merge(event_name, pieces, refusals, ticket_code):
         reasons.append(text.rstrip("\n"))
     inner = {}
     if contexts:
-        inner["additionalContext"] = "\n\n".join(contexts)
+        inner["additionalContext"] = capped("\n\n".join(contexts))
     if reasons:
         inner.update(permissionDecision="deny", permissionDecisionReason="\n\n".join(reasons))
     answer = {}
@@ -181,6 +184,14 @@ def merge(event_name, pieces, refusals, ticket_code):
     if answer:
         return 0, json.dumps(answer), ""        # JSON counts only with exit 0
     return ticket_code, "", ""
+
+
+def capped(text):
+    """At most TEXT_LIMIT characters, cut at the end with one line that says so. The ticket half's text comes first and
+    is already at most TEXT_LIMIT (handoff.assemble), so a cut here trims the gates' brief, in a rare full start."""
+    if len(text) <= TEXT_LIMIT:
+        return text
+    return text[:TEXT_LIMIT - len(CUT_END)] + CUT_END
 
 
 def read_event(stdin):

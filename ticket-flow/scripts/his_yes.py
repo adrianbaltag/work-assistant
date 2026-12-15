@@ -3,6 +3,10 @@
     ask(folder, what)     a script asks; the ask waits in <folder>/.claude/state/yes.json (a new ask forgets an old yes)
     note(event)           the door, on every prompt: a message that is only a yes word, with an ask waiting, is kept
     given(folder, what)   True once: a yes came after this ask and the transcript marks it typed by a person
+    drop(folder, what)    he said no: the ask is forgotten
+
+Outside a repo (setup rethink M13) folder is None: the ask waits in <Claude folder>/state/yes-outside.json, and
+ask(None, what, session) ties it to the session that asked, so a yes typed in another session never counts.
 
 Yes words: the whole message is yes, y or ok (any capitals, one . or ! after it).
 Typed by him = the transcript row of that message has origin.kind "human" (gate_proof.is_human, the check the
@@ -16,12 +20,15 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))             # run_hook.py sits next to this file
 sys.path.insert(0, str(Path(__file__).resolve().parent / "gates"))
 import gate_proof  # noqa: E402
+import run_hook  # noqa: E402
 
 log = logging.getLogger("his_yes")
 
 YES_FILE = Path(".claude") / "state" / "yes.json"
+OUTSIDE_FILE = Path("state") / "yes-outside.json"            # in Claude Code's folder (~/.claude)
 YES = re.compile(r"^(?:yes|y|ok)[.!]?$", re.I)
 
 
@@ -45,9 +52,15 @@ def write_ask(file, data):
     os.replace(temporary, file)
 
 
-def ask(folder, what):
-    """A script asks him now. Any yes from before this ask no longer counts."""
-    write_ask(Path(folder) / YES_FILE, {"what": what, "asked": time.time(), "yes": None})
+def ask_file(folder):
+    """Where an ask waits: <folder>/.claude/state/yes.json, or (folder None, outside a repo) the Claude folder's."""
+    return Path(folder) / YES_FILE if folder is not None else run_hook.claude_folder(os.environ) / OUTSIDE_FILE
+
+
+def ask(folder, what, session=None):
+    """A script (or a hook) asks him now. Any yes from before this ask no longer counts.
+    session: only a yes typed in this session counts (None: any session)."""
+    write_ask(ask_file(folder), {"what": what, "asked": time.time(), "yes": None, "session": session})
 
 
 def waiting_file(cwd):
@@ -59,16 +72,17 @@ def waiting_file(cwd):
 
 
 def note(event):
-    """Keep a yes word sent while an ask waits. The transcript row is checked later, in given()."""
+    """Keep a yes word sent while an ask waits: the repo's ask above cwd, and the ask outside a repo.
+    The transcript row is checked later, in given()."""
     if not YES.match(gate_proof.typed_text(event.get("prompt") or "")):
         return
-    file = waiting_file(event.get("cwd"))
-    data = read_ask(file) if file else None
-    if data is None:
-        return
-    data["yes"] = {"prompt_id": event.get("prompt_id"), "transcript": event.get("transcript_path"),
-                   "when": time.time()}
-    write_ask(file, data)
+    for file in (waiting_file(event.get("cwd")), ask_file(None)):
+        data = read_ask(file) if file else None
+        if data is None or data.get("session") not in (None, event.get("session_id")):
+            continue
+        data["yes"] = {"prompt_id": event.get("prompt_id"), "transcript": event.get("transcript_path"),
+                       "when": time.time()}
+        write_ask(file, data)
 
 
 def typed_by_him(yes):
@@ -85,7 +99,7 @@ def typed_by_him(yes):
 
 def given(folder, what):
     """True once: his yes to this ask, after it, typed by him. The ask is then used up."""
-    file = Path(folder) / YES_FILE
+    file = ask_file(folder)
     data = read_ask(file)
     if data is None or data["what"] != what:
         return False
@@ -94,3 +108,15 @@ def given(folder, what):
         return False
     file.unlink()
     return True
+
+
+def drop(folder, what):
+    """He said no: forget this ask, so a later yes can't count for it. Another ask is left as it is."""
+    file = ask_file(folder)
+    data = read_ask(file)
+    if data is None or data["what"] != what:
+        return
+    try:
+        file.unlink()
+    except OSError as err:
+        log.warning("The ask %s was not removed after his no: %s", file, err)

@@ -6,6 +6,10 @@
                                   then handoffs/HANDOFF-new.md -> handoffs/HANDOFF.md
     swap_handoff.py finish        after his yes: handoffs/HANDOFF.md -> COMPLETED_HANDOFFS/, no new one
 
+Before the move, the project's dashboard card syncs from the old handoff (setup rethink M12a), so its Last update
+lines reach the card's history. No dashboard card = nothing to sync; a card that can't be written = nothing moved,
+and his yes is kept (the sync runs before his yes is used up, so a rerun after closing note.md still counts it).
+
 A handoff moves only when every box under ## Next up is ticked, and only after his yes (his_yes.py: typed by him,
 after the ask, counted once). Until milestone 31 it works only in a project whose .claude/gates.json has
 "new_guards": "on". A refusal = one sentence on stderr, exit 1, nothing moved. Success = one line on stdout, exit 0.
@@ -37,15 +41,50 @@ class Refusal(Exception):
     """One sentence for Claude and the user: what is wrong and what to do. Nothing has been moved."""
 
 
-def load_handoff():
-    """handoff.py from the Work Assistant folder, found the way the hooks find it."""
+def find_home():
+    """The Work Assistant folder, found the way the hooks find it; put on sys.path so its modules import."""
     home = run_hook.find_home(HERE.parent, run_hook.claude_folder(os.environ))
     if home is None:
         raise Refusal(NOT_FOUND)
     if str(home) not in sys.path:
         sys.path.insert(0, str(home))
+    return Path(home)
+
+
+def load_handoff():
+    """handoff.py from the Work Assistant folder."""
+    find_home()
     import handoff
     return handoff
+
+
+def sync_card(repo, settings_file, now):
+    """Sync the repo's dashboard card from the old handoff, before it moves (setup rethink M12a).
+
+    After the move the card reads the new handoff, which carries only the newest Last update line: the older ones
+    reach the card now or never. Nothing to sync (no settings.ini, the repo not in work_repos, no card) = return.
+    """
+    import notes
+    import project_note as pn
+    if not Path(settings_file).is_file():
+        return
+    try:
+        settings = notes.load_settings(settings_file)
+    except SystemExit as err:                   # unreadable: same as no dashboard, but say so in the log
+        log.warning("Handoff swap: card not synced, %s", err)
+        return
+    projects = settings.get("projects_folder", "").strip()
+    work = pn.work_project(settings.get("work_repos_folder", "").strip(), repo)
+    if not projects or work is None or not Path(projects).is_dir():
+        return
+    try:
+        pn.sync(projects, work, now)
+    except pn.NoCard:
+        return
+    except Exception as err:                    # a locked note.md, a bad handoff, anything: nothing has moved yet
+        log.warning("Handoff swap refused: card of %s not synced: %s: %s", work.name, type(err).__name__, err)
+        raise Refusal(f"Nothing was moved: the dashboard card of {work.name} could not be updated ({err}); close "
+                      "its note.md in other programs, then run this again.") from None
 
 
 def find_repo(cwd, handoff):
@@ -129,8 +168,9 @@ def ask_text(repo, what, old, handoff):
             f"swap_handoff.py finish: {handoff.FOLDER}/{handoff.NAME} moves to {handoff.DONE_FOLDER}/, no new one.")
 
 
-def main(argv, cwd=None, now=None, log_to_file=False):
-    """Returns 0 when done, 1 when refused. cwd and now: tests pass their own."""
+def main(argv, cwd=None, now=None, log_to_file=False, settings_file=None):
+    """Returns 0 when done, 1 when refused. cwd, now and settings_file: tests pass their own
+    (settings_file None = settings.ini in the Work Assistant folder)."""
     try:
         if argv not in (["ask", "swap"], ["ask", "finish"], ["swap"], ["finish"]):
             raise Refusal(USAGE)
@@ -147,10 +187,12 @@ def main(argv, cwd=None, now=None, log_to_file=False):
             his_yes.ask(repo, what)
             sys.stdout.write(ask_text(repo, what, old, handoff) + "\n")
             return 0
-        if not his_yes.given(repo, what):
+        now = now or datetime.now()
+        sync_card(repo, settings_file or find_home() / "settings.ini", now)    # before his yes is used up: a
+        if not his_yes.given(repo, what):                                       # refused sync keeps it for the rerun
             raise Refusal(f"Nothing was moved: his yes is missing; run swap_handoff.py ask {what}, ask him, and run "
                           f"{what} again after he replies yes.")
-        target = move(repo, what, now or datetime.now(), handoff)
+        target = move(repo, what, now, handoff)
     except Refusal as refusal:
         log.warning("Handoff swap refused: %s", refusal)
         sys.stderr.write(f"{refusal}\n")

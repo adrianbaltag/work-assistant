@@ -282,6 +282,23 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    after the question, counted once). Like every newer guard, it refuses only in a repo with
    `"new_guards": "on"`. In every folder: after a Write of the handoff, a hook stamps the real time and
    adds the handoff files to the folder's `.gitignore` (it never makes one); no skill adds the handoff to git.
+   From 0.2.29 start and close in a repo: session start shows the handoff's `This session:` line and its open
+   boxes (in any repo that has one), and the whole start text is at most 10,000 characters (the start-up note
+   slot first; a part that does not fit becomes "read <file> yourself"). With `"new_guards": "on"`: no handoff =
+   Claude offers 3-5 boxes; the last tick hands Claude the close (new facts for your yes, `HANDOFF-new.md`, the swap
+   after your yes, or "Is <name> finished?"); typing `done` closes early (Now working on + a dated Last update
+   line; the handoff stays while a box is open); Stop sends Claude back once while the close is unfinished; a
+   finished close writes `~/.claude/state/saved/<session id>`, which clears the status line's NOT SAVED.
+   From 0.2.30 the swap (and `finish`) first syncs the project's dashboard card from the old handoff, so its
+   Last update lines reach the card's History; a card that can't be written (note.md open elsewhere) = nothing moved.
+   From 0.2.32 that refusal keeps your `yes`: close note.md and Claude runs the swap again, no new ask.
+   From 0.2.31 outside a repo (with the brain folder there): session start lists the brain's OPEN ITEMS topics;
+   `done` on a new talk asks "Should I add this to the OPEN ITEMS?" (yes = `brain_save.py open-item add` + the
+   topic's handoff in `O.I._HANDOFFS/`, no = nothing); a resumed topic's last tick asks "Is <topic> finished?"
+   (yes = `open-item close`). The yes is his, typed in that session (`his_yes.py`, kept in
+   `~/.claude/state/yes-outside.json`). Only brain_save.py writes `OPEN_ITEMS.md`; a topic's handoff must have the
+   handoff shape; an `OPEN_ITEMS.md` in a repo is refused (`open-items-place`, switched). Stop sends Claude back
+   once while the close is unfinished, and a finished close writes the saved mark (the status line's NOT SAVED).
    Since 0.2.15 the checks also see `MultiEdit`, and the reviewer by either name (`code-reviewer`
    or `ticket-flow:code-reviewer`). Their texts say "the user", never a name.
 

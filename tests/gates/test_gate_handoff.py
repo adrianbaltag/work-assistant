@@ -129,6 +129,20 @@ def test_files_it_skips_are_not_judged(repo, name):
     assert "handoff" not in log_of(repo)
 
 
+# ---------- OPEN_ITEMS.md lives in the brain only (milestone 13) ----------
+
+@pytest.mark.parametrize("name", ["OPEN_ITEMS.md", "docs/open_items.md"])
+def test_open_items_in_a_repo_is_refused(repo, name, capsys):
+    guards_on(repo)
+    assert fire(write(repo, name, "- a topic -> O.I._HANDOFFS/a-topic.md\n")) == 2
+    assert "open-items-place" in capsys.readouterr().err
+
+
+def test_open_items_in_a_repo_only_logs_without_the_switch(repo):
+    assert fire(write(repo, "OPEN_ITEMS.md", "- a topic -> O.I._HANDOFFS/a-topic.md\n")) == 0
+    assert "WOULD-BLOCK open-items-place" in log_of(repo)
+
+
 # ---------- shell commands ----------
 
 @pytest.mark.parametrize("command", [

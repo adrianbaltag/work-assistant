@@ -5,11 +5,14 @@ Checked before a Write, Edit or MultiEdit in a project:
   (handoff.py's problems: headings in order, tick boxes under ## Next up, dated Last update lines, no secret);
 - a file named HANDOFF*.md (any capitals) anywhere else: refused, the handoff lives in handoffs/;
 - any other file inside handoffs/ (any depth): refused, handoffs/ holds only those two;
-- any file inside COMPLETED_HANDOFFS/: refused, only swap_handoff.py moves files there.
+- any file inside COMPLETED_HANDOFFS/: refused, only swap_handoff.py moves files there;
+- a file named OPEN_ITEMS.md (any capitals, any folder): refused, OPEN ITEMS live in the second brain only (M13).
 Checked before a shell command: a part of it that names handoffs/HANDOFF or COMPLETED_HANDOFFS is refused, unless
 that part runs swap_handoff.py.
 
-Files it skips: every path outside handoffs/ and COMPLETED_HANDOFFS/ not named HANDOFF*.md.
+Files it skips: every path outside handoffs/ and COMPLETED_HANDOFFS/ not named HANDOFF*.md or OPEN_ITEMS.md.
+The brain's own OPEN_ITEMS.md and O.I._HANDOFFS/*.md sit in no project: the ticket half's gate checks those
+(work_repos_hooks.outside_gate: OPEN_ITEMS.md only through brain_save.py, a topic's handoff in the agreed shape).
 
 It refuses only where gates.json has "new_guards": "on" (gate_core.guard); anywhere else it logs WOULD-BLOCK.
 handoff.py comes from the Work Assistant folder; not found = the shape check is skipped and that is logged.
@@ -28,6 +31,7 @@ DONE_FOLDER = "completed_handoffs"          # compared without capitals: Windows
 ALLOWED = ("handoffs/HANDOFF.md", "handoffs/HANDOFF-new.md")
 SWAP_SCRIPT = "swap_handoff.py"
 SHELL_NAMES = ("handoffs/handoff", "completed_handoffs")
+OPEN_ITEMS = "open_items.md"
 
 
 def load_handoff(root):
@@ -52,7 +56,9 @@ def check_edit(root, session_id, path, event):
     if path in ALLOWED:
         check_shape(root, session_id, path, event)
         return
-    if top == FOLDER:
+    if parts[-1].casefold() == OPEN_ITEMS:
+        gate_core.guard(root, session_id, "open-items-place", f"{path}: OPEN_ITEMS.md lives in the second brain only")
+    elif top == FOLDER:
         gate_core.guard(root, session_id, "handoff-place",
                         f"{path}: handoffs/ holds only HANDOFF.md and HANDOFF-new.md")
     elif fnmatch.fnmatch(parts[-1].casefold(), "handoff*.md"):

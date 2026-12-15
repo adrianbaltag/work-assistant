@@ -18,3 +18,10 @@ def brain_off_unless_marked(request, monkeypatch):
     if request.node.get_closest_marker("real_brain") is None:
         monkeypatch.setattr(hooks, "brain_context", lambda *_args, **_kwargs: "")
         monkeypatch.setattr(hooks, "me_context", lambda *_args, **_kwargs: "")
+
+
+@pytest.fixture(autouse=True)
+def claude_folder_in_tmp(tmp_path, monkeypatch):
+    """Scripts that write to the Claude folder (~/.claude, or CLAUDE_CONFIG_DIR) write into tmp_path in tests,
+    never the real one. A test that needs its own Claude folder sets CLAUDE_CONFIG_DIR again."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude-config-in-tests"))
