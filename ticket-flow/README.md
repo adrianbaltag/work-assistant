@@ -328,7 +328,7 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    The test guards (0.2.34): before Claude's `git commit` with code staged, the test command runs on
    `tests/e2e` (up to 300 s; red or too slow refuses the commit; a green run for the same code is not
    run again). The hook fires before the command runs, so what an earlier `git add` or `git rm` in the
-   same command names counts as staged (0.2.36). A shell delete of a test file (`rm`, `git rm`, `del`, `erase`, `Remove-Item`, `ri`), or a
+   same command names counts as staged (0.2.36), and so do the paths `git commit <path>` names (0.2.37). A shell delete of a test file (`rm`, `git rm`, `del`, `erase`, `Remove-Item`, `ri`), or a
    commit that deletes one, is refused; your own hand-typed commit only logs it. Claude never edits
    `.claude/gates.json` and never runs `scripts/set_test_command.py`: with no test command set, Claude
    reads the repo and gives you one line to type, `python <plugin>/scripts/set_test_command.py "<command>"`.

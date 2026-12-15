@@ -155,6 +155,38 @@ def test_a_joined_add_of_docs_only_never_calls_the_runner(e2e_repo, monkeypatch)
     assert fire(shell(e2e_repo, 'git add notes.md && git commit -m "docs"')) == 0
 
 
+@pytest.mark.parametrize("command", [
+    'git commit -m "save" app.py', 'git commit app.py -m "save"', 'git commit -m "save" -- app.py',
+    'git commit --only -m "save" app.py', 'git -C sub commit -m "save" ../app.py',
+])
+def test_a_commit_that_names_a_code_file_still_runs_the_red_e2e(e2e_repo, command, capsys):
+    """`git commit <path>` commits the file as it is on disk, staged or not."""
+    e2e_test(e2e_repo, passes=False)
+    write(e2e_repo, "app.py", "VALUE = 2\n")
+    commit_all(e2e_repo, "red e2e")
+    write(e2e_repo, "app.py", "VALUE = 3\n")
+    (e2e_repo / "sub").mkdir()
+
+    assert fire(shell(e2e_repo, command)) == 2
+    assert "e2e" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", [
+    'git commit -m app.py notes.md', 'git commit --message app.py notes.md', 'git commit -F app.py notes.md',
+    'git commit -m "app.py" -- notes.md',
+])
+def test_a_commit_value_that_looks_like_a_path_is_not_a_path(e2e_repo, command, monkeypatch):
+    """The value after -m, -F and the like is a message or a file to read, not a path to commit."""
+    write(e2e_repo, "app.py", "VALUE = 3\n")
+    write(e2e_repo, "notes.md", "# Notes\n")
+    commit_all(e2e_repo, "notes")
+    write(e2e_repo, "app.py", "VALUE = 4\n")
+    write(e2e_repo, "notes.md", "# More notes\n")
+    monkeypatch.setattr(gate_git, "run_e2e", lambda root, config: pytest.fail("ran for docs"))
+
+    assert fire(shell(e2e_repo, command)) == 0
+
+
 def test_an_add_after_the_commit_does_not_count(e2e_repo, monkeypatch):
     write(e2e_repo, "app.py", "VALUE = 3\n")
     monkeypatch.setattr(gate_git, "run_e2e", lambda root, config: pytest.fail("ran for a later add"))
@@ -207,14 +239,15 @@ def test_a_staged_test_deletion_refuses_claudes_commit(repo, capsys):
 @pytest.mark.parametrize("command", [
     'git -C sub rm ../tests/test_app.py && git commit -m "drop"',
     'git add tests/test_app.py && git commit -m "drop"',
+    'git commit tests/test_app.py -m "drop"',
 ])
 def test_a_joined_test_deletion_and_commit_is_refused(repo, command, capsys):
-    """`git -C` moves where git rm starts, and a deleted file named by `git add` is staged by it."""
+    """`git -C` moves where git rm starts, and a deleted file named by `git add` or `git commit` is staged by it."""
     guards_on(repo)
     write(repo, "tests/test_app.py", "def test_x():\n    assert True\n")
     commit_all(repo, "test")
     (repo / "sub").mkdir()
-    if "git add" in command:
+    if "git rm" not in command:
         (repo / "tests" / "test_app.py").unlink()
 
     assert fire(shell(repo, command)) == 2

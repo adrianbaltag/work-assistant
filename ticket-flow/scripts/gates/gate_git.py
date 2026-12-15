@@ -216,7 +216,7 @@ def check_shell(root, session_id, event):
         elif sub == "commit":
             if commits_all(args):
                 gate_core.guard(root, session_id, "add-all", "git commit -a adds every changed file")
-            check_commit(root, session_id, adds, removes)
+            check_commit(root, session_id, adds + commit_pathspecs(root, folder, args), removes)
 
 
 def check_push(root, session_id, args):
@@ -356,6 +356,34 @@ def pathspecs(root, folder, args):
     Paths outside the project are left out."""
     words = [word for word in args if not word.startswith("-")] or ["."]
     specs = (gate_core.relative(root, folder / word) for word in words)
+    return [spec for spec in specs if spec]
+
+
+def commit_words(args):
+    """The paths a `git commit` names (`git commit -m "save" app.py`). The value after -m, -F and the like is
+    skipped; every word after `--` is a path."""
+    words, skip, paths_only = [], False, False
+    for word in args:
+        if skip:
+            skip = False
+        elif paths_only or not word.startswith("-"):
+            words.append(word)
+        elif word == "--":
+            paths_only = True
+        elif word.split("=", 1)[0] in COMMIT_VALUE_OPTIONS:
+            skip = "=" not in word
+        elif is_short_flag(word):
+            for position, letter in enumerate(word[1:], start=1):
+                if letter in COMMIT_VALUE_LETTERS:
+                    skip = position == len(word) - 1
+                    break
+    return words
+
+
+def commit_pathspecs(root, folder, args):
+    """The paths a `git commit` names, relative to the project: git commits them as they are on disk.
+    No path = none (unlike `git add`). Paths outside the project are left out."""
+    specs = (gate_core.relative(root, folder / word) for word in commit_words(args))
     return [spec for spec in specs if spec]
 
 
