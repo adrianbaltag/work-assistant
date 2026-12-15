@@ -1770,6 +1770,18 @@ def test_after_reopen_the_loop_builds_the_first_reopened_milestone_next(tmp_path
     assert (step.kind, step.group.name, step.milestone.id) == ("build", "Group 3: handoff", "11")
 
 
+def test_the_default_loop_folder_is_outside_the_repo():
+    assert bl.parse_args([]).loop_dir == Path.home() / "Desktop" / "build-loop"
+
+
+def test_a_loop_folder_inside_the_repos_handoffs_is_refused_in_plain_words(capsys):
+    inside = Path(bl.__file__).resolve().parent.parent / "handoffs" / "loop"
+    with pytest.raises(SystemExit):
+        bl.parse_args(["--loop-dir", str(inside)])
+    said = capsys.readouterr().err
+    assert "handoffs" in said and "--loop-dir" in said
+
+
 def test_reopen_is_a_command_line_choice_that_saves_the_state_file(tmp_path, caplog):
     path = parked_state(tmp_path)
     assert bl.parse_args(["--reopen", "--loop-dir", str(tmp_path)]).reopen is True

@@ -2,7 +2,7 @@
 
 Run by the build-loop front desk, in the background:
 
-    .venv/bin/python tools/build_loop.py                 # uses handoffs/loop/
+    .venv/bin/python tools/build_loop.py                 # uses ~/Desktop/build-loop/ (never inside handoffs/)
     .venv/bin/python tools/build_loop.py --loop-dir X    # a made-up loop folder, for a try
 
 It finds its place only from its own state file (`state.md` in the loop folder). Every stop writes
@@ -1297,13 +1297,20 @@ def main(loop_dir, claude=run_claude, sleep=time.sleep, now=time.monotonic, reco
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Open one claude -p session after another.")
-    default = Path(__file__).resolve().parent.parent / "handoffs" / "loop"
+    # Outside the repo: the handoff guard keeps handoffs/ for the handoff alone (his ruling 2026-12-15).
+    default = Path.home() / "Desktop" / "build-loop"
     parser.add_argument("--loop-dir", type=Path, default=default, help="the loop's own folder")
     parser.add_argument("--lock-goal", action="store_true",
                         help="save GOAL.md's fingerprint (after your yes on the page), then exit")
     parser.add_argument("--reopen", action="store_true",
                         help="make every waiting milestone open again (after your yes), then exit")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    handoffs = Path(__file__).resolve().parent.parent / "handoffs"
+    if args.loop_dir.resolve().is_relative_to(handoffs):
+        parser.error(f"the loop folder {args.loop_dir} is inside {handoffs}, where the handoff guard refuses "
+                     f"every file but the handoff. Give a folder outside the repo with --loop-dir, "
+                     f"for example --loop-dir {default}")
+    return args
 
 
 if __name__ == "__main__":
