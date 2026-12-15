@@ -3,10 +3,10 @@
 The pictures (23b): when ui-standards loads (the Skill tool's PostToolUse, whose answer carries a text, or a typed
 /ui-standards or /ticket-flow:ui-standards), Claude gets the picture names in the brain's ui_references/ (png, jpg,
 jpeg, webp), or, with none, the line to tell the engineer. It says whether the pictures changed since the last hand
-(a hash of the file list, kept in the project's state, so it counts across sessions). Off unless gates.json has
-"new_guards": "on": then only a WOULD-HAND line is logged.
+(a hash of the file list, kept in the project's state, so it counts across sessions). On unless gates.json says
+"new_guards": "off" (milestone 31): there only a WOULD-HAND line is logged.
 
-The guards (23d). Each refuses where gates.json has "new_guards": "on", else logs WOULD-BLOCK:
+The guards (23d). Each refuses unless gates.json says "new_guards": "off", there logs WOULD-BLOCK:
 1. ui-standards ran before a page edit: gate_edit.check_skill (also refuses in block mode, as before).
 2. new colours are hex inside :root: guard_colours, before the edit, on the text the edit would leave.
    Skips: non-page files (gate_edit.PAGE_FILES), `exempt` globs, flowcharts (docs/diagrams/), chart code in
@@ -17,7 +17,8 @@ The guards (23d). Each refuses where gates.json has "new_guards": "on", else log
    event after it (keep_mockup_yes, every event of a project but SessionEnd, shell commands too) and before the
    next mock-up ask: his_yes keeps one ask only, so a later ask would wipe it.
    Skips: the mock-up files themselves (design-system/), flowcharts (docs/diagrams/), explain pages (any .html
-   under docs/, or outside the project), every non-.html file, an Edit (only a Write makes a new page), and a page
+   under docs/, or outside the project: a page in no git repo; a git repo with no gates.json is judged as a project,
+   gate_run.outside, milestone 31), every non-.html file, an Edit (only a Write makes a new page), and a page
    already in git HEAD or on disk (a change to an existing page passes).
 """
 

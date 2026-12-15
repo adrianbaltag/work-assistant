@@ -6,10 +6,10 @@ Claude Code sends the session's data as JSON on stdin and shows what this prints
 The reminder: a dot that switches bright / dim every second (with "refreshInterval": 1 in the
 statusLine setting) and "NOT SAVED: type done". It shows while the session has no saved mark
 (<claude folder>/state/saved/<session_id>, written when a close finishes, milestones 11 and 13)
-and the flow is on: the start folder's .claude/gates.json has "new_guards": "on" (group 3 plan,
-decision 2), or the session started outside a repo while the second brain folder exists (milestone 13:
-`done` there asks to add the talk to the OPEN ITEMS). Outside a repo = no .git at or above the start
-folder, and not a project folder inside work_repos (settings.ini of the Work Assistant folder).
+and the flow is on: the start folder has a .claude/gates.json that does not say "new_guards": "off"
+(milestone 31; group 3 plan, decision 2), or the session started outside a repo while the second brain
+folder exists (milestone 13: `done` there asks to add the talk to the OPEN ITEMS). Outside a repo = no .git
+at or above the start folder, and not a project folder inside work_repos (settings.ini of the Work Assistant folder).
 
 Mac setting (~/.claude/settings.json):
   "statusLine": {"type": "command", "command": "python3 <clone>/ticket-flow/scripts/statusline.py",
@@ -69,7 +69,7 @@ def context_part(used):
 
 
 def flow_on(start):
-    """Is the new flow on where this session started? "new_guards": "on" in its gates.json, or outside a repo."""
+    """Is the new flow on where this session started? Yes in a project unless its gates.json says "off", or outside a repo."""
     if not start:
         return False
     root = gate_core.find_project(start)

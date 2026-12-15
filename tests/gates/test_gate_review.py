@@ -27,6 +27,12 @@ def notes_text(*blocks):
     return "# Review notes\n\nWhat the code reviews found, and what happened to it.\n\n" + "\n".join(blocks)
 
 
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+
+
 def guards_on(repo):
     file = repo / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
@@ -122,6 +128,7 @@ def test_no_review_notes_or_no_block_skips_the_tick_guard(repo, tmp_path):
 
 
 def test_an_open_finding_only_logs_without_the_switch(repo):
+    guards_off(repo)
     setup(repo, notes_text(block(waiting="MUST FIX: the total is off by one")), on=False)
 
     assert fire(edit_event(repo, "requirements.md", "- [ ] M1", "- [x] M1")) == 0
@@ -189,6 +196,7 @@ def test_another_round_from_a_row_that_is_not_a_person_does_not_count(repo):
 
 
 def test_a_third_round_only_logs_without_the_switch(repo):
+    guards_off(repo)
     setup(repo, notes_text(block(count=2)), on=False)
 
     assert fire(reviewer_start(repo)) == 0
@@ -219,6 +227,7 @@ def test_raising_the_repair_count_goes_through(repo):
 
 
 def test_a_lowered_count_only_logs_without_the_switch(repo):
+    guards_off(repo)
     setup(repo, notes_text(block(count=2)), on=False)
 
     assert fire(edit_event(repo, "review-notes.md", "Repair checks so far: 2", "Repair checks so far: 1")) == 0

@@ -104,8 +104,11 @@ def brief_of(repo, capsys, session="s1"):
 
 @pytest.fixture
 def planned(repo):
-    """A project with M1 ticked and M2 open, on its own branch, with fast tests."""
-    settings(repo, test_command=PASSES)
+    """A project with M1 ticked and M2 open, on its own branch, with fast tests.
+
+    The milestone checks alone: "new_guards": "off" (on by default from milestone 31), so the new guards' first-write
+    rule hands (gate_hand) don't refuse first. The new guards have their own tests."""
+    settings(repo, test_command=PASSES, new_guards="off")
     write(repo, "requirements.md", REQUIREMENTS)
     write(repo, "tracking_log.md", TRACKING)
     write(repo, "tests/test_app.py", "def test_total(): pass\n")

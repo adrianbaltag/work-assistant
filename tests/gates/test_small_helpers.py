@@ -1,8 +1,8 @@
 """The small helpers' hooks (M26): the door's third half, ticket-flow/scripts/small_helpers.py.
 
 It runs in every folder: the /doctor reminder at session start, each skill run logged, the skill label check after a
-SKILL.md edit, and the skill_runs gate at Stop. The gate is a new guard: it refuses only where the session's
-project has "new_guards": "on", else it logs WOULD-BLOCK. The other two halves are fakes here.
+SKILL.md edit, and the skill_runs gate at Stop. The gate is a new guard: it refuses unless the session's
+project says "new_guards": "off" (31), there it logs WOULD-BLOCK. The other two halves are fakes here.
 """
 import importlib.util
 import io
@@ -76,6 +76,12 @@ def switch_on(repo):
     write(repo, ".claude/gates.json", json.dumps({**config, "new_guards": "on"}))
 
 
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+
+
 # ---------- the /doctor reminder ----------
 
 def test_session_start_shows_the_doctor_line_once_a_day(tmp_path, claude):
@@ -120,6 +126,7 @@ def test_the_gate_blocks_twice_then_lets_go_even_while_stop_hook_active(repo, cl
 
 
 def test_the_gate_with_the_switch_off_only_logs_would_block(repo, claude):
+    guards_off(repo)
     knock(claude, skill_ran(repo))
     code, _, err = knock(claude, stop(repo))
     assert (code, err) == (0, "")
@@ -128,9 +135,12 @@ def test_the_gate_with_the_switch_off_only_logs_would_block(repo, claude):
     assert [line["kind"] for line in runs_log(claude)] == ["log"]          # no block was counted
 
 
-def test_the_gate_outside_any_project_does_nothing(tmp_path, claude):
+def test_the_gate_outside_any_project_blocks_a_stop_too(tmp_path, claude):
+    """Milestone 31, ruling d1: was "does nothing". With no project Claude's folder stands in, guards on."""
     knock(claude, skill_ran(tmp_path))
-    assert knock(claude, stop(tmp_path))[:2] == (0, "")
+    code, _, err = knock(claude, stop(tmp_path))
+    assert code == door.REFUSED
+    assert "Skill ticket-flow:retro ran" in err
 
 
 def test_a_recorded_clean_lets_the_stop_through(repo, claude):

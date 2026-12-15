@@ -19,6 +19,12 @@ TEMPLATE = (Path(__file__).resolve().parents[2] / "ticket-flow" / "skills" / "fl
 BAD = TEMPLATE.replace("Alarm comes in", "When a new alarm comes in here")
 
 
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+
+
 def guards_on(root):
     file = root / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
@@ -59,6 +65,7 @@ def test_a_bad_chart_is_refused_with_the_switch_on(repo, capsys):
 
 
 def test_a_bad_chart_is_only_logged_with_the_switch_off(repo, capsys):
+    guards_off(repo)
     code, err = fire(write_event(repo, "docs/diagrams/alarms.html", BAD), capsys)
     assert code == 0
     assert "WOULD-BLOCK chart docs/diagrams/alarms.html: check 5 (words)" in log_of(repo)

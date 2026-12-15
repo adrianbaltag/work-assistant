@@ -1,6 +1,6 @@
 """Milestone 17a: the git guards. No force-push, no `git add .`, and the `Git:` line in the project's CLAUDE.md.
 
-Each one refuses where gates.json has "new_guards": "on", else logs WOULD-BLOCK. All repos are fake (tmp_path).
+Each one refuses unless gates.json says "new_guards": "off" (31), there logs WOULD-BLOCK. All repos are fake (tmp_path).
 """
 
 import io
@@ -25,6 +25,12 @@ def wrote_for_agents():
 def guards_on(repo):
     file = repo / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
+
+
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
 
 
 def log_of(root):
@@ -120,7 +126,8 @@ def test_a_command_that_is_not_git_is_left_alone(repo):
     assert "force-push" not in log_of(repo)
 
 
-def test_a_force_push_only_logs_without_the_switch(repo):
+def test_a_force_push_only_logs_where_the_project_turns_them_off(repo):
+    guards_off(repo)
     assert fire(shell(repo, "git push --force")) == 0
     assert "WOULD-BLOCK force-push" in log_of(repo)
 
@@ -266,7 +273,8 @@ def test_a_git_line_means_no_ask_at_session_start(repo, capsys):
     assert "no Git: line" not in start(repo, capsys)
 
 
-def test_without_the_switch_the_ask_is_only_logged(repo, capsys):
+def test_where_the_project_turns_them_off_the_ask_is_only_logged(repo, capsys):
+    guards_off(repo)
     text = start(repo, capsys)
 
     assert "no Git: line" not in text
@@ -363,7 +371,8 @@ def test_a_claude_md_in_a_subfolder_is_not_the_top_one(repo):
     assert "git-line" not in log_of(repo)
 
 
-def test_a_git_line_edit_only_logs_without_the_switch(repo):
+def test_a_git_line_edit_only_logs_where_the_project_turns_them_off(repo):
+    guards_off(repo)
     write(repo, "CLAUDE.md", "# Project\n")
 
     assert fire(claude_md_write(repo, "# Project\n\nGit: branch, push\n")) == 0
@@ -379,12 +388,13 @@ def test_every_new_rule_has_its_fix_line():
         assert rule in gate_run.FIXES
 
 
-def test_outside_a_project_nothing_is_checked(tmp_path):
+def test_outside_a_project_a_force_push_is_refused_and_leaves_no_state(tmp_path):
+    """Milestone 31, group 7 ruling d1: was "nothing is checked". Every new guard runs with no gates.json."""
     folder = tmp_path / "loose"
     folder.mkdir()
     git(folder, "init", "-q")
 
-    assert fire(shell(folder, "git push --force")) == 0
+    assert fire(shell(folder, "git push --force")) == 2
     assert not (folder / ".claude").exists()
     assert gate_core.find_project(folder) is None
 
@@ -398,3 +408,59 @@ def test_a_shell_command_meets_the_git_guard_and_the_handoff_guard(repo, capsys)
     err = capsys.readouterr().err
     assert "force-push" in err
     assert "handoff-shell" in err
+
+
+def loose_repo(tmp_path):
+    """A git repo with no gates.json at or above it (like work-assistant)."""
+    folder = tmp_path / "loose"
+    folder.mkdir()
+    git(folder, "init", "-q")
+    return folder
+
+
+def test_outside_a_project_no_git_line_tells_claude_to_ask_at_session_start(tmp_path, capsys):
+    """Group 7 fix round: the push guard runs with no gates.json, so the ask must be handed there too."""
+    folder = loose_repo(tmp_path)
+
+    text = start(folder, capsys)
+
+    assert "no Git: line" in text
+    assert "`Git: main, no push` or `Git: branch, push`" in text
+    assert "no test command" in text
+
+
+def test_outside_a_project_a_git_line_means_no_ask_at_session_start(tmp_path, capsys):
+    folder = loose_repo(tmp_path)
+    git_line(folder, "Git: branch, push")
+
+    text = start(folder, capsys)
+
+    assert "no Git: line" not in text
+    assert "no test command" in text
+
+
+def test_outside_a_project_a_push_with_no_git_line_is_refused_and_says_to_ask(tmp_path, capsys):
+    folder = loose_repo(tmp_path)
+
+    assert fire(shell(folder, "git push")) == 2
+    err = capsys.readouterr().err
+    assert "no Git: line" in err
+    assert "Ask the user to type the pick" in err
+    assert "the user pushes" not in err
+
+
+def test_in_a_project_a_push_with_no_git_line_says_to_ask(repo, capsys):
+    guards_on(repo)
+
+    assert fire(shell(repo, "git push")) == 2
+    err = capsys.readouterr().err
+    assert "Ask the user to type the pick" in err
+    assert "the user pushes" not in err
+
+
+def test_under_no_push_the_refusal_still_says_the_user_pushes(repo, capsys):
+    guards_on(repo)
+    git_line(repo, "Git: main, no push")
+
+    assert fire(shell(repo, "git push")) == 2
+    assert "the user pushes" in capsys.readouterr().err

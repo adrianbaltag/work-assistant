@@ -5,6 +5,7 @@ finding refuses the event, but only while gate_run says this event can be refuse
 """
 
 import fnmatch
+import hashlib
 import json
 import logging
 import os
@@ -41,8 +42,8 @@ DEFAULTS = {
 LIST_FIELDS = ("source_globs", "test_globs", "exempt")
 TEXT_FIELDS = ("test_command", "tokens_file", "base_branch", "mode", "new_guards")
 MODES = ("watch", "block")
-NEW_GUARDS = ("", "on", "off")  # "" = not in gates.json = off
-GUARDS_EVERYWHERE = False  # True (milestone 31): a git repo with no gates.json gets the session-start texts too
+NEW_GUARDS = ("", "on", "off")  # "" = not in gates.json = on (milestone 31: the new guards run everywhere)
+GUARDS_EVERYWHERE = True  # milestone 31: a git repo with no gates.json gets the session-start texts too
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
 
 logger = logging.getLogger("gates")
@@ -82,8 +83,57 @@ def start_folder(event):
     return os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
 
 
+def stand_in():
+    """With no project (no gates.json at or above), Claude's own folder stands in: the defaults, the new guards on,
+    its log in <Claude folder>/state/. Only the new guards run there: the old checks need a gates.json."""
+    return claude_folder(os.environ)
+
+
+def is_stand_in(root):
+    return Path(root).resolve() == stand_in().resolve()
+
+
+# ---------- a folder with no gates.json (milestone 31, group 7 rulings d1 and d2) ----------
+
+lent = {}  # folder with no gates.json -> the project whose switch and log it uses. One hook event is one process.
+
+
+def lend(folder, owner):
+    """Judge folder's files with the defaults, but owner's switch and log. owner = the project the session started
+    in, else the stand-in (ruling d2: the start project's switch wins for every outside file). folder's session
+    notes and proofs go in a folder of their own inside owner's state, never in folder itself."""
+    if Path(folder).resolve() != Path(owner).resolve():
+        lent[Path(folder).resolve()] = Path(owner)
+
+
+def is_lent(root):
+    return Path(root).resolve() in lent
+
+
+def owner_of(root):
+    """The project whose switch and log root uses: itself, unless it was lent."""
+    return lent.get(Path(root).resolve(), Path(root))
+
+
+def own_state(root):
+    """A project's own state folder. The stand-in keeps it in its own state/ folder."""
+    return Path(root) / "state" if is_stand_in(root) else Path(root) / STATE_FOLDER
+
+
+def state_folder(root):
+    """Where a project keeps its session notes and proofs. A lent folder: a folder named after it in its owner's."""
+    if not is_lent(root):
+        return own_state(root)
+    resolved = Path(root).resolve()
+    key = hashlib.sha256(resolved.as_posix().encode("utf-8")).hexdigest()[:12]
+    return own_state(owner_of(root)) / "outside" / f"{resolved.name}-{key}"
+
+
 def load_config(root):
-    """The project's gates.json with defaults filled in. Raises ConfigError if it can't be used."""
+    """The project's gates.json with defaults filled in. Raises ConfigError if it can't be used.
+    The stand-in and a lent folder have no gates.json: the defaults."""
+    if is_stand_in(root) or is_lent(root):
+        return dict(DEFAULTS)
     path = Path(root) / GATES_FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -106,13 +156,15 @@ def load_config(root):
 
 
 def new_guards_on(root):
-    """May the new guards refuse in this project? Only with "new_guards": "on" in its gates.json.
+    """May the new guards refuse in this project? Yes, unless its gates.json says "new_guards": "off"
+    (milestone 31: on everywhere, the stand-in too).
 
     Every new guard asks this. Off = the guard only logs that it would refuse. A gates.json that can't be used
     keeps them off: a broken file must never start refusals.
+    A lent folder asks its owner (lend).
     """
     try:
-        return load_config(root)["new_guards"] == "on"
+        return load_config(owner_of(root))["new_guards"] != "off"
     except ConfigError:
         return False
 
@@ -142,12 +194,15 @@ def open_log(path):
 
 
 def project_log(root):
-    return Path(root) / STATE_FOLDER / LOG_NAME
+    """The project's log. A lent folder writes to its owner's."""
+    return own_state(owner_of(root)) / LOG_NAME
 
 
 def record(root, level, rule, detail):
-    """Write one line to the project's log."""
+    """Write one line to the project's log. A lent folder's line names the folder."""
     open_log(project_log(root))
+    if is_lent(root):
+        detail = f"{detail} (in {Path(root).resolve().as_posix()})"
     logger.info("%s %s %s", level, rule, detail)
 
 
@@ -204,8 +259,8 @@ def finding(root, session_id, level, rule, detail, may_refuse=None):
 
 
 def guard(root, session_id, rule, detail):
-    """A new guard found something to refuse. It refuses where gates.json says "new_guards": "on", in watch
-    mode too, on events that can be refused. Anywhere else it only logs WOULD-BLOCK."""
+    """A new guard found something to refuse. It refuses unless gates.json says "new_guards": "off" (or can't be
+    used), in watch mode too, on events that can be refused. Anywhere else it only logs WOULD-BLOCK."""
     finding(root, session_id, "WOULD-BLOCK", rule, detail, may_refuse=new_guards_on(root))
 
 
@@ -246,7 +301,7 @@ def safe_id(session_id):
 
 
 def notes_file(root, session_id):
-    return Path(root) / STATE_FOLDER / f"session-{safe_id(session_id)}.json"
+    return state_folder(root) / f"session-{safe_id(session_id)}.json"
 
 
 def read_json(root, file, fresh):
@@ -282,7 +337,7 @@ def save_notes(root, session_id, notes):
 
 def proof_file(root, name):
     """Each proof has its own file, so a hook saving one can't overwrite another."""
-    return Path(root) / STATE_FOLDER / f"proof-{name}.json"
+    return state_folder(root) / f"proof-{name}.json"
 
 
 def read_proof(root, name):
@@ -295,7 +350,7 @@ def save_proof(root, name, proof):
 
 
 def waiting_file(root):
-    return Path(root) / STATE_FOLDER / WAITING_NAME
+    return state_folder(root) / WAITING_NAME
 
 
 def read_waiting(root):

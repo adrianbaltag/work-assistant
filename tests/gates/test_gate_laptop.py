@@ -39,6 +39,12 @@ def plugin(tmp_path):
     return folder
 
 
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+
+
 def guards_on(repo):
     file = repo / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
@@ -127,6 +133,7 @@ def test_the_standard_logging_and_other_files_are_allowed(repo, home):
 
 
 def test_another_logging_package_only_logs_without_the_switch(repo, home):
+    guards_off(repo)
     set_machine(home, "personal")
 
     assert fire(write(repo, repo / "app.py", "import loguru\n")) == 0
@@ -168,6 +175,7 @@ def test_no_logging_text_for_other_files(repo, home, capsys):
 
 
 def test_the_logging_text_is_only_logged_without_the_switch(repo, home, capsys):
+    guards_off(repo)
     set_machine(home, "personal")
 
     fire(write(repo, repo / "app.py", name="PostToolUse"))
@@ -177,6 +185,7 @@ def test_the_logging_text_is_only_logged_without_the_switch(repo, home, capsys):
 
 
 def test_the_logging_text_still_comes_when_the_switch_goes_on_mid_session(repo, home, capsys):
+    guards_off(repo)
     set_machine(home, "personal")
     fire(write(repo, repo / "app.py", name="PostToolUse"))
     capsys.readouterr()
@@ -227,6 +236,7 @@ def test_no_machine_line_counts_as_work_for_the_plugin(repo, home, plugin):
 def test_a_plugin_edit_is_allowed_on_personal(repo, home, plugin):
     set_machine(home, "personal")
     guards_on(repo)
+    gate_edit.note_skill("s1", "writing-for-agents")   # a SKILL.md is text Claude reads: its own guard (on since M31)
 
     assert fire(write(repo, plugin / "skills" / "build-milestone" / "SKILL.md")) == 0
 
@@ -244,6 +254,7 @@ def test_another_plugin_and_files_outside_it_are_allowed_at_work(repo, home, plu
 
 
 def test_a_plugin_edit_at_work_only_logs_without_the_switch(repo, home, plugin):
+    guards_off(repo)
     set_machine(home, "work")
 
     assert fire(write(repo, plugin / "README.md")) == 0

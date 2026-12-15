@@ -3,10 +3,10 @@
 - SessionStart: the /doctor reminder (doctor_due.py, at most once a day) and the skill fixes still open.
 - PostToolUse of the Skill tool, or a typed /<skill>: the run is logged (skills/retro/scripts/skill_runs.py).
 - PostToolUse of a Write or Edit of a file named SKILL.md: the label check on it (check_labels.py), handed to Claude.
-- Stop: the skill_runs gate. A new guard: it refuses only where the project the session started in has
-  "new_guards": "on" in .claude/gates.json; there it blocks at most twice per run, whatever stop_hook_active says
+- Stop: the skill_runs gate. A new guard: it refuses unless the project the session started in says
+  "new_guards": "off" in .claude/gates.json; there it blocks at most twice per run, whatever stop_hook_active says
   (its own cap is the loop guard). A project with the switch off: WOULD-BLOCK in its gates.log, nothing counted.
-  A session started outside any project: not guarded.
+  A session started outside any project is guarded too (milestone 31, group 7 ruling d1): Claude's folder stands in.
 Skipped: every other event and file. Prints at most one JSON answer. Returns the texts that block the stop.
 """
 import json
@@ -74,9 +74,7 @@ def on_stop(event, claude):
     """The skill_runs gate, under the switch. Returns the texts that block the stop."""
     import gate_core
     start = gate_core.start_folder(event)
-    root = gate_core.find_project(start) if start else None
-    if root is None:
-        return []
+    root = (gate_core.find_project(start) if start else None) or gate_core.stand_in()
     session = event.get("session_id")
     if gate_core.new_guards_on(root):
         message = skill_runs.gate(claude, session)

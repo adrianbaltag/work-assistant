@@ -13,12 +13,14 @@ Each other text once per session (the decision text once per file: the caller na
 them again. A text file that is missing or longer than MAX_TEXT
 hands nothing and logs one FLAG line; the cap holds on the text that is handed.
 
-Off unless the project's gates.json has "new_guards": "on": then each would-be hand only logs WOULD-HAND and marks
-nothing, so a switch turned on mid-session still hands the text.
+On unless the project's gates.json says "new_guards": "off" (milestone 31): there each would-be hand only logs
+WOULD-HAND and marks nothing, so a switch turned on mid-session still hands the text. A folder with no gates.json
+gets them too, judged from its git top (gate_run.outside, ruling d1).
 
 Skips:
 - refuse once: every file not in the table (PLAN.md and requirements.md count only at the project's top), files
-  outside the project, `exempt` globs, writes from a shell command (Bash).
+  outside the project (a folder with no gates.json is judged as its own, gate_run.outside), `exempt` globs, writes
+  from a shell command (Bash), a page in no git repo (an explain page: gate_run.outside skips it).
 - reviewer back: agents that are not reviewers.
 - done or reopen: a bare `done` (that word closes the session), and any message that names neither.
 - new ticket folder: a folder outside the work folder (settings.ini `work_repos_folder=`), or one with files of its

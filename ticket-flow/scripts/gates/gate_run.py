@@ -211,6 +211,7 @@ def run(event):
     """
     root, where = None, "gates"
     gate_core.take_texts()
+    gate_core.lent.clear()
     try:
         where = str(event.get("hook_event_name"))
         skill = skill_of(event)
@@ -224,8 +225,10 @@ def run(event):
         elif root and event.get("hook_event_name") == "PreToolUse":
             gate_core.start_refusing(old_checks=False)
             gate_handoff.check_shell(root, event.get("session_id"), event)
-        elif root is None and where == "SessionStart":
-            write_outside_text(event)
+        elif root is None:
+            if where == "SessionStart":
+                write_outside_text(event)
+            root = outside(event)
         refused = (gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
                    + bring_in_guards(event) + plugin_guards(event) + outside_glossary_guards(event))
         write_texts(event)
@@ -238,10 +241,9 @@ def run(event):
 
 
 def write_outside_text(event):
-    """Session start in a folder with no gates.json: a git repo gets the test command text once
-    GUARDS_EVERYWHERE is on (milestone 31). Before that, nothing."""
-    text = gate_git.start_text_outside(gate_core.start_folder(event))
-    if text:
+    """Session start in a folder with no gates.json: a git repo gets the Git: line ask (none in its CLAUDE.md) and
+    the test command text (GUARDS_EVERYWHERE, on from milestone 31). Any other folder: nothing."""
+    for text in gate_git.start_texts_outside(gate_core.start_folder(event)):
         gate_core.add_text(text)
 
 
@@ -261,9 +263,10 @@ def set_test_command_guard(root, event):
 
 
 def shell_guards(root, event):
-    """Before Claude's shell command in a project: the git guards (17a). Returns the refusals.
+    """Before Claude's shell command: the git guards (17a). Returns the refusals. root: the project, or the folder
+    outside() judged (milestone 31, ruling d1). None (no folder known): nothing.
 
-    They are new guards: gates.json's new_guards says whether they refuse or only log.
+    They are new guards: gates.json's new_guards says whether they refuse or only log (a judged folder: its owner's).
     """
     if root is None or event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") != SHELL:
         return []
@@ -280,14 +283,13 @@ def shell_guards(root, event):
 def bring_in_guards(event):
     """Before a file tool or a shell command: the two bring-in guards (gate_bring_in). Returns the refusals.
 
-    They go by the project the session started in, as the brain guards do.
+    They go by the project the session started in, as the brain guards do. A session started outside any project is
+    guarded too (milestone 31, ruling d1): Claude's folder stands in.
     """
     if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") not in (*BRAIN_EDIT_TOOLS, SHELL):
         return []
     start = gate_core.start_folder(event)
-    root = gate_core.find_project(start) if start else None
-    if root is None:
-        return []
+    root = (gate_core.find_project(start) if start else None) or gate_core.stand_in()
     try:
         gate_core.start_refusing(old_checks=False)
         gate_bring_in.guard_event(root, event.get("session_id"), event, BRAIN_EDIT_TOOLS)
@@ -298,19 +300,101 @@ def bring_in_guards(event):
         return []
 
 
+def outside(event):
+    """An event in no project (no gates.json at or above its file, or its folder): every new guard runs there too
+    (milestone 31; group 7 ruling d1). Returns the folder it judged, for the shell guards, else None.
+
+    The folder: the git top of the file (a file tool) or of the event's folder, else that folder itself. It is lent
+    (gate_core.lend): the defaults, and the switch and log of the project the session started in, else Claude's
+    folder stands in (ruling d2). What runs: the edit guards (writing-for-agents, ui-standards, handoff, Git: line,
+    gates.json, page guards), the handoff shell guard, the rule-text hands and the page hands; gate_run.run adds
+    the git, brain and bring-in guards. A typed word is noted, so a typed Git: pick counts here too.
+    Skips: SessionEnd (it only closes the milestone list, an old check); an event with no file to edit whose folder
+    is in a project (a Read of an outside file names it, but the event is that project's); a file in the brain folder (the brain
+    guards judge it); a file outside the judged folder; a page (front-end file) in no git repo: an explain page,
+    which the page guards and the page hand skip (gate_ui's skip list: "outside the project"); the old checks (test
+    first, proof, mode, ruff, colours on save, milestones): they need a gates.json's test command.
+    """
+    name, tool = event.get("hook_event_name"), event.get("tool_name")
+    if name == "SessionEnd":
+        return None
+    tool_input = event.get("tool_input") or {}
+    file = tool_input.get("file_path") if tool in EDIT_TOOLS else None
+    if not file and event.get("cwd") and gate_core.find_project(event["cwd"]):
+        return None                                 # a Read of an outside file: the session's project's event
+    folder, in_git = judged_folder(file or event.get("cwd"))
+    if folder is None:
+        return None
+    start = gate_core.start_folder(event)
+    owner = (gate_core.find_project(start) if start else None) or gate_core.stand_in()
+    if file:
+        brain = gate_edit.brain_folder(owner)
+        if brain is not None and gate_edit.is_brain_file(Path(brain).resolve(), Path(file).resolve()):
+            return None
+    gate_core.lend(folder, owner)
+    gate_ui.keep_mockup_yes(folder)
+    if can_refuse(event):
+        gate_core.start_refusing(old_checks=False)
+    if tool == SHELL:
+        if name == "PreToolUse":
+            gate_handoff.check_shell(folder, event.get("session_id"), event)
+        return folder
+    config = gate_core.load_config(folder)
+    explain_page = bool(file) and not in_git and Path(file).suffix.lower() in gate_edit.FRONT_END_FILES
+    if name == "UserPromptSubmit":
+        gate_proof.note_typed(folder, config, event)
+    elif name == "PreToolUse" and file:
+        outside_edit(folder, config, event, file, explain_page)
+    gate_ui.on_event(folder, event)
+    if not explain_page:
+        gate_hand.on_event(folder, config, event)
+    return folder
+
+
+def judged_folder(path):
+    """(the git top folder of path, True), else (path's own folder, False): a file's is its nearest folder that
+    exists. (None, False): no path."""
+    if not path:
+        return None, False
+    folder = Path(path)
+    while not folder.is_dir() and folder != folder.parent:
+        folder = folder.parent
+    try:
+        return Path(gate_core.git_strict(folder, "rev-parse", "--show-toplevel").strip()), True
+    except gate_core.GitError:
+        return folder, False
+
+
+def outside_edit(folder, config, event, file, explain_page):
+    """The new edit guards on a file in no project. writing-for-agents sees the whole path, as before (a ~/.claude
+    text is agent text wherever the judged folder is). An explain page skips the page guards (outside's skips)."""
+    session = event.get("session_id")
+    gate_edit.check_agent_text(folder, config, session, Path(file).as_posix())
+    path = gate_core.relative(folder, file)
+    if path is None:
+        return
+    gate_handoff.check_edit(folder, session, path, event)
+    gate_git.check_claude_md(folder, session, path, event)
+    gate_edit.check_gates_file(folder, session, path)
+    if not explain_page:
+        gate_edit.check_skill(folder, config, session, path)
+        gate_ui.before_edit(folder, config, session, path, event)
+
+
 def brain_guards(event):
     """Before a file tool or a shell command: Claude writes the brain only through brain_save.py. Returns the
     refusals.
 
     A brain file sits in no project, so these go by the project the session started in: its gates.json says whether
-    they refuse (new_guards) or only log. A session started outside any project is not guarded.
+    they refuse (new_guards) or only log. A session started outside any project is guarded too (milestone 31):
+    Claude's folder stands in, its log gets the line.
     """
     name, tool = event.get("hook_event_name"), event.get("tool_name")
     if name != "PreToolUse" or tool not in (*BRAIN_EDIT_TOOLS, SHELL):
         return []
     start = gate_core.start_folder(event)
-    root = gate_core.find_project(start) if start else None
-    brain = gate_edit.brain_folder(root) if root else None
+    root = (gate_core.find_project(start) if start else None) or gate_core.stand_in()
+    brain = gate_edit.brain_folder(root)
     if brain is None:
         return []
     try:

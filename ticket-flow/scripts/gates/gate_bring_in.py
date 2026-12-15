@@ -8,11 +8,12 @@
     The run is noted before it starts (PreToolUse), with the folder it moves from; it counts only once that folder is
     gone. The script moves all or nothing, so a refused run leaves it where it was and guards nothing.
 
-Both go by the project the session started in (its gates.json "new_guards": "on" refuses, else WOULD-BLOCK is logged),
-as the brain guards do. Where work_repos is: work_repos_folder= in the Work Assistant's settings.ini.
+Both go by the project the session started in (they refuse unless its gates.json says "new_guards": "off", there
+WOULD-BLOCK is logged), as the brain guards do. A session started outside any project: Claude's folder stands in
+(milestone 31, group 7 ruling d1). Where work_repos is: work_repos_folder= in the Work Assistant's settings.ini.
 
 Skips:
-- a session that started outside any project, or with no usable work_repos_folder= line;
+- a session with no usable work_repos_folder= line;
 - a command or an edit that names no path inside work_repos;
 - the bring-in script's own run (run_bring_in.py, bring_in.py): it is what records the folder for guard (2);
 - a move or copy whose source is a file, or a folder already inside work_repos, or whose destination is outside it;

@@ -93,7 +93,7 @@ DIAGRAMS = "docs/diagrams/"          # charts: the flowchart skill's own look, n
 def check_skill(root, config, session_id, path):
     """A front-end edit needs ui-standards to have run in this session.
 
-    Refuses in block mode (an old check) and, since M23d, wherever "new_guards": "on" too.
+    Refuses in block mode (an old check) and, since M23d, wherever the new guards are on (gate_core.new_guards_on) too.
     Skips a chart (docs/diagrams/): the flowchart skill gives it its own look (M24b).
     """
     if Path(path).suffix.lower() not in FRONT_END_FILES or is_exempt(config, path) or path.startswith(DIAGRAMS):

@@ -382,7 +382,7 @@ With this set up, the dashboard follows that work by itself:
 | The folder has a `handoffs/HANDOFF.md` but still no card (rare: the start-up hook could not make it) | After Claude's reply, a hook asks Claude to run one `project_note.py create` command. | a few |
 | Claude updates `handoffs/HANDOFF.md` | After Claude's reply, a hook copies it to the card. The same copy also runs when Claude Code starts and every 30 seconds while the dashboard is open, so a session you ended with Esc, or a line you typed in the log by hand, still reaches the card. What is copied: *Next up* → `next:`, *Last update* → a History line, *Now working on* starting with `PENDING (who, date): reason` → status pending + `blocked_by:`. If `requirements.md` has milestones, they win: first unticked → `working_on:` (e.g. `M8 of 12 · hourly job runs`), the one after it → `next:` (e.g. `M9 · email the report`; short name = text before "· Done when"; a line with a `<placeholder>` is template text and not counted, unless the `<...>` sits inside a `code` quote). Last milestone or all done: `next:` from *Next up*. No milestones: `working_on:` = *Now working on* (when PENDING, only the text after the reason). The dashboard re-reads the cards every 30 seconds, fits the window width, and cuts long text with "…" (hover for all). | none |
 | You send any message to Claude, in any folder | A hook reminds Claude: when you must do something, give you ONE step, then wait for your result. | ~25 per message |
-| You start Claude in a repo with `handoffs/HANDOFF.md`, or tick its last box, or type `done` | Session start shows the handoff's `This session:` line and its open boxes. From ticket-flow 0.2.29, in test repos only (`"new_guards": "on"`) until the switch-over: no handoff = Claude offers 3-5 boxes; the last tick = Claude shows new facts for your `yes`, writes the next handoff and, after your `yes`, swaps the two (nothing left: it asks "Is <name> finished?"); `done` = Claude writes where things stand and a dated Last update line, the handoff stays. From 0.2.30 the swap first copies the old handoff's news to the dashboard card (if that card can't be saved, nothing moves; from 0.2.32 your `yes` still counts once note.md is closed). Then: "Session ended, start a new one", and the status line's NOT SAVED goes away. | a few |
+| You start Claude in a repo with `handoffs/HANDOFF.md`, or tick its last box, or type `done` | Session start shows the handoff's `This session:` line and its open boxes. From ticket-flow 0.2.29 (in every repo from 0.3.0, unless its `.claude\gates.json` says `"new_guards": "off"`): no handoff = Claude offers 3-5 boxes; the last tick = Claude shows new facts for your `yes`, writes the next handoff and, after your `yes`, swaps the two (nothing left: it asks "Is <name> finished?"); `done` = Claude writes where things stand and a dated Last update line, the handoff stays. From 0.2.30 the swap first copies the old handoff's news to the dashboard card (if that card can't be saved, nothing moves; from 0.2.32 your `yes` still counts once note.md is closed). Then: "Session ended, start a new one", and the status line's NOT SAVED goes away. | a few |
 | You start Claude outside a repo (Desktop, home folder), or type `done` there | From ticket-flow 0.2.31, on wherever the second brain folder exists: session start lists the brain's OPEN ITEMS topics (`OPEN_ITEMS.md`) and asks which one to resume, or a new talk. `done` on a new talk = Claude asks "Should I add this to the OPEN ITEMS?"; your `yes` = `brain_save.py open-item add` + the topic's handoff in `O.I._HANDOFFS/`, `no` = nothing saved. A resumed topic ticks like a repo handoff; every box ticked = "Is <topic> finished?", your `yes` = `open-item close` (the handoff moves to the brain's `COMPLETED_HANDOFFS/`). The status line shows NOT SAVED there too until the close ends. An `OPEN_ITEMS.md` inside a repo is refused (test repos only). | a few |
 | Claude ticks a milestone (`- [x] M2 …`) in the project's `requirements.md` | Right after that edit, a hook gives Claude the end-of-milestone checklist: update `handoffs/HANDOFF.md`, one local git commit of the reviewed files (if the folder has git; never pushed), tell you what's next, then stop. A code milestone is ticked only after the plugin's strict reviewer looked at it. Every later message in that session reminds Claude: one milestone per session, start a new session (or `/clear`). Until then Claude can only write notes in that folder. | ~80 once, then ~40 per message |
 | Claude ticked a milestone but did not update `handoffs/HANDOFF.md` | After Claude's reply, a hook asks Claude once to add today's *Last update* line and move the next milestone up. | a few |
@@ -453,16 +453,17 @@ Good to know:
 - **Plan checks (ticket-flow 0.2.48).** Three hooks check a plan before it is written: a milestone line in
   the shape `- [ ] M<n> — <what> · Done when: <proof>`, no `TBD` left in `PLAN.md`, and, on a `RISKY:`
   ticket, a dry run, undo steps and the approver's name before `Plan approved by`. The undo steps are an
-  `Undo:` line in `PLAN.md`, under the milestone that makes the real change, not the dry run. Until the plugin is
-  packed (milestone 31) they refuse only in a test folder whose `.claude\gates.json` says
-  `"new_guards": "on"`; elsewhere they only write a WOULD-BLOCK line in `.claude\state\gates.log`.
+  `Undo:` line in `PLAN.md`, under the milestone that makes the real change, not the dry run. From 0.3.0 they refuse
+  everywhere, unless the folder's `.claude\gates.json` says `"new_guards": "off"`; there they only write
+  a WOULD-BLOCK line in `.claude\state\gates.log`.
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its
   own folder. Claude can read the old folder's code from there.
 - **Git rules (ticket-flow 0.2.34).** A ticket folder's `CLAUDE.md` holds one `Git:` line:
   `Git: main, no push` (commits on main, you push) or `Git: branch, push`. A hook holds Claude to it,
-  and refuses a force-push and `git add .` everywhere (in a project with `"new_guards": "on"`, else only
-  logged). No line yet: Claude asks you which at the start. Type `main, no push` or `branch, push`
-  yourself; Claude adds only that line. The pasted `work_repos\CLAUDE.md` block says the same.
+  and refuses a force-push and `git add .` everywhere (only logged in a project whose gates.json says
+  `"new_guards": "off"`). No line yet: Claude asks you which at the start. Type `main, no push` or `branch, push`
+  yourself; Claude adds only that line. From 0.3.3 Claude also asks in a git repo with no `.claude\gates.json`,
+  and a push refused for a missing line says to ask you. The pasted `work_repos\CLAUDE.md` block says the same.
 - **Test rules (ticket-flow 0.2.34).** Before Claude commits code, the tests in `tests\e2e` run (if
   that folder exists); red stops the commit, also when `git add` and `git commit` are joined in one
   command (0.2.36), or when `git commit app.py` names the files (0.2.37). Claude can't delete a test file. No test command set
@@ -470,13 +471,13 @@ Good to know:
   `python <plugin folder>\scripts\set_test_command.py "python -m pytest -q"`. It saves the command in
   the project's `.claude\gates.json`, which only you change.
 - **Page rules (ticket-flow 0.2.39).** When `ui-standards` loads, Claude gets the names of your pictures in
-  the second brain's `ui_references\` (none = it tells you: add some, or say go on without). In a project with
-  `"new_guards": "on"` three checks refuse (elsewhere they only log): a page edit before `ui-standards` ran; a
+  the second brain's `ui_references\` (none = it tells you: add some, or say go on without). Unless the project's
+  gates.json says `"new_guards": "off"` (then they only log), three checks refuse: a page edit before `ui-standards` ran; a
   new colour that is not a hex token inside `:root`; a new `.html` page with no mock-up you approved
   (`design-system\mockup-<page>.html`, your typed `yes` after Claude asks), unless you typed
   `no mock-up for this one` in that session. A change to an existing page, a mock-up, a flowchart and any page
   under `docs\` pass.
-- **Chart check (ticket-flow 0.2.54).** In a project with `"new_guards": "on"`, a chart in `docs\diagrams\`
+- **Chart check (ticket-flow 0.2.54).** Unless `"new_guards": "off"` (from 0.3.0), a chart in `docs\diagrams\`
   that fails one of the flowchart skill's 7 checks is refused before it is written, naming the box or arrow
   (elsewhere it is only logged). A chart no longer needs `ui-standards` to have run.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
@@ -490,14 +491,14 @@ Good to know:
   (ticket-flow 0.2.17). Every save goes through one script, `ticket-flow\scripts\brain_save.py`
   (`add`, `new-page`, `new-category`, `add-name`): it stamps each fact, refuses a secret and keeps
   `index.md` in step. Claude runs it for you. From ticket-flow 0.2.18 a hook keeps it that way: Claude's
-  own file edits and shell commands on the brain are stopped (in a project with `"new_guards": "on"`,
-  else only logged). A fact Claude read from a code file says which file; when that file changes,
+  own file edits and shell commands on the brain are stopped (from ticket-flow 0.3.0 everywhere; only logged
+  in a project whose `.claude\gates.json` has `"new_guards": "off"`). A fact Claude read from a code file says which file; when that file changes,
   Claude is told to check the fact the next time you name its page.
   The hook makes the folder at your first session and gives Claude its index at every session start,
   in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
   gets a warning at every start. Ask for a new category ("add a category for queues") or a tidy any time.
-- **Newer guards (ticket-flow 0.2.52).** In a project whose `.claude\gates.json` has `"new_guards": "on"`
-  (elsewhere they only write to `gates.log`):
+- **Newer guards (ticket-flow 0.2.52).** In every project unless its `.claude\gates.json` says `"new_guards": "off"`
+  (from 0.3.0; there they only write to `gates.log`):
   - No tick while `review-notes.md` holds a finding under "No answer yet" or "Open", and the
     "Repair checks so far" number never goes down.
   - After two repair checks, no new reviewer until you type `another round` (one round per time you type it).
@@ -536,7 +537,7 @@ Good to know:
   project's (a ticket folder with only its notes, say). Pick its number and the script joins the two:
   one folder, one card. Say "none of these" and the folder comes in under its own name. The steps are
   in `ticket-flow/README.md` under "The project already has a folder in work_repos".
-  Where the new flow is on (`"new_guards": "on"`), Claude cannot move a folder into `work_repos` with
+  Where the new flow is on (everywhere, unless gates.json says `"new_guards": "off"`), Claude cannot move a folder into `work_repos` with
   its own shell command, and cannot edit the folder it just brought in: open Claude in that folder.
 - **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
   what the code does, A to Z: one short story in simple words, every branch and special case in the
@@ -773,8 +774,8 @@ file gets `script\cold_fusion` (no glue). A ticket that already has its code str
 ### The status line (optional)
 
 From ticket-flow 0.2.23 the plugin has a status line script: model, folder, Git branch and how full
-the context is. Where the new flow is on (a project whose `.claude\gates.json` has `"new_guards": "on"`),
-it also shows a blinking dot and **NOT SAVED: type done** until the session's close has finished.
+the context is. Where the new flow is on (a project with a `.claude\gates.json`, unless it has
+`"new_guards": "off"`), it also shows a blinking dot and **NOT SAVED: type done** until the session's close has finished.
 
 Open `$HOME\.claude\settings.json` (`notepad $HOME\.claude\settings.json`) and put this block in it,
 with your own path, written with `/`:
@@ -798,8 +799,10 @@ From ticket-flow 0.2.33 the hooks hand Claude a rule text at the moment it needs
 before the first test file, page file, `PLAN.md` or `requirements.md` edit (that first edit is refused once,
 with the rules as the reason; the same edit then goes through), after a code review comes back, when a session
 starts in a new ticket folder, and when you type "ticket done" or `reopen: ...`. Each text once per session.
-Only in a project whose `.claude\gates.json` has `"new_guards": "on"`. The list: the plugin's README.md,
-"Rules handed at the moment".
+In every project, unless its `.claude\gates.json` says `"new_guards": "off"`. From 0.3.1 also in a folder with no
+`gates.json`, and so are the other new guards (git, handoff, bring-in, page, brain, skill-runs): there the switch
+and the log are the ones of the project Claude started in, else Claude Code's folder (`~\.claude\state\gates.log`).
+The list: the plugin's README.md, "Rules handed at the moment".
 
 ### The handoff headings the hooks read
 
@@ -843,7 +846,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 
 | Part | What it does |
 |---|---|
-| `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. A script sets the folder up (starter files, folders, the project's page in your second brain). You answer the four pillars first; "I don't know" is fine. Then one grill message: team defaults and Claude's checks, a recommended answer on each. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". The questions go first, the contract only after the answers. Hooks check `requirements.md` (Status line, headings) and that a "Confirmed" has the creator's yes under it (only where `.claude/gates.json` has `"new_guards": "on"`, until the switch-on milestone). |
+| `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. A script sets the folder up (starter files, folders, the project's page in your second brain). You answer the four pillars first; "I don't know" is fine. Then one grill message: team defaults and Claude's checks, a recommended answer on each. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". The questions go first, the contract only after the answers. Hooks check `requirements.md` (Status line, headings) and that a "Confirmed" has the creator's yes under it (only logged where `.claude/gates.json` says `"new_guards": "off"`). |
 | `plan-milestones` (skill) | Cuts the confirmed ticket into as few milestones as the work needs, each with a proof. Says the price (sessions and reviews) before you approve. Lines in `requirements.md`, short steps in `PLAN.md`. You approve the plan. |
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. A script checks each chart (7 checks: map = drawing, no overlap, no arrow through a box, legend, words, no outside link, no secret) before you see it. |
@@ -862,12 +865,13 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `wait-what` (skill) | Say "wait what": Claude explains its last message again, in simple words, with one example. You type `?` or "I don't understand" and a hook hands Claude its steps. |
 | `to-questionnaire` (skill) | A question only someone else can answer: Claude asks you who gets it and what you need back, then writes a question sheet for them. |
 | `caveman` (skill) | Type `/ticket-flow:caveman`: very short answers, every technical fact kept, until you say "normal mode". |
-| `handoff` (skill) | Keeps one handoff per project, `handoffs\HANDOFF.md`: tick boxes that carry the work from one session to the next. When every box is ticked, Claude writes the next one and, after your `yes`, the old one moves to `COMPLETED_HANDOFFS\`. The handoff stays on your laptop (a hook adds it to `.gitignore`). From ticket-flow 0.2.28, in test repos only (`"new_guards": "on"`) until the switch-over. |
+| `handoff` (skill) | Keeps one handoff per project, `handoffs\HANDOFF.md`: tick boxes that carry the work from one session to the next. When every box is ticked, Claude writes the next one and, after your `yes`, the old one moves to `COMPLETED_HANDOFFS\`. The handoff stays on your laptop (a hook adds it to `.gitignore`). From ticket-flow 0.2.28; in every repo from 0.3.0, unless its `.claude\gates.json` says `"new_guards": "off"`. |
 | `doctor_due.py` (script) | Reminds you, once a day at most, when a setup checkup is due: run `/doctor`, say no to every fix, save the reports in `doctor-reports\` in Claude Code's folder. Due 30 days after the last one, or sooner when skills, hooks, plugins or settings changed. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. |
 | the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder, and in every folder: the `/doctor` reminder, the skill label check after a `SKILL.md` edit, and each skill run logged (with the new guards on, Claude records each run as clean or a correction before it stops). |
+| `plain-short` (output style) | Optional. Plain, simple English and short replies. In Claude Code type `/output-style` and pick `ticket-flow:plain-short`. It is never switched on for you. |
 
 You don't have to remember the names: the hooks name the right skill at the right moment, and you
 can also just say "clear this ticket", "plan the milestones" or "build the next milestone".
@@ -968,6 +972,14 @@ If you use the ticket-flow plugin, bring it up to date too, then start Claude ag
 
 ```powershell
 claude plugin update ticket-flow@work-assistant
+```
+
+To check that a fresh install of the plugin has every part (skills, agents, hooks, output style, licence
+files), run this. It clones the app into a temp folder and installs it into an empty scratch Claude folder,
+so your own setup is not touched. It ends with `OK`, or says what is missing:
+
+```powershell
+.venv\Scripts\python tools\check_pack.py
 ```
 
 ### Moving your second brain out of work_repos (ticket-flow 0.2.16)

@@ -26,6 +26,12 @@ def home(monkeypatch):
     monkeypatch.setattr(gate_edit, "work_assistant_folder", lambda: REPO)
 
 
+def guards_off(root):
+    """Milestone 31: the new guards are on unless gates.json says "off"; this project says it."""
+    file = root / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
+
+
 def guards_on(repo):
     file = repo / ".claude" / "gates.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "on"}), encoding="utf-8")
@@ -89,6 +95,7 @@ def test_other_words_hand_nothing(repo, capsys, words):
 
 
 def test_the_steps_are_only_logged_without_the_switch(repo, capsys):
+    guards_off(repo)
     fire(prompt(repo, "?"))
 
     assert handed(capsys) == ""
@@ -150,6 +157,7 @@ def test_plain_words_in_the_glossary_and_addresses_elsewhere_are_allowed(repo):
 
 
 def test_a_glossary_address_only_logs_without_the_switch(repo):
+    guards_off(repo)
     assert fire(write(repo, "GLOSSARY.md", "https://wiki.example.test\n")) == 0
     assert "WOULD-BLOCK glossary" in log_of(repo)
 

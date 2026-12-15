@@ -17,11 +17,11 @@ The gate: inside a ticket folder Claude can write notes only (.md files, charts 
 PLAN.md, and code only with an approved plan and an open milestone. After a tick in the session, and in a
 closed ticket: notes only. A closed ticket opens again with a `## Reopened` heading under its `## Closed`.
 The requirements guard (M27): a write of requirements.md needs clear-ticket's Status line and headings, and a
-CONFIRMED line the creator's yes under it. It refuses only where the ticket's .claude/gates.json says
-"new_guards": "on" (it loads the gates half for that); elsewhere it logs WOULD-BLOCK in the ticket's gates.log.
+CONFIRMED line the creator's yes under it. It refuses unless the ticket's .claude/gates.json says
+"new_guards": "off" (it loads the gates half for that); there it logs WOULD-BLOCK in the ticket's gates.log.
 The plan guards (M28): a new milestone line in its shape, a RISKY plan with its dry run, undo steps and approver,
-no TBD in PLAN.md. They refuse only where the ticket's .claude/gates.json says "new_guards": "on" (they load the
-gates half for that); elsewhere they log WOULD-BLOCK in the ticket's gates.log.
+no TBD in PLAN.md. They refuse unless the ticket's .claude/gates.json says "new_guards": "off" (they load the
+gates half for that); there they log WOULD-BLOCK in the ticket's gates.log.
 
 Milestone guard: one milestone per session. session-start writes a notepad in the ticket's .claude folder
 (which milestones in requirements.md were ticked at the start); a box ticked since then = this session's milestone.
@@ -996,7 +996,7 @@ def tick_checklist(event, now, path):
 # ---------- start and close in a repo (setup rethink M11) ----------
 
 # The flow's texts and checks are in handoff.py. These run them where the flow is on: the repo's .claude/gates.json
-# has "new_guards": "on" (gate_core.new_guards_on, the switch every new guard asks, until milestone 31).
+# does not say "new_guards": "off" (gate_core.new_guards_on, the switch every new guard asks; on by default from 31).
 START_NOTE = ""            # the start-up note slot: first in the start text, filled by milestone 15
 PLUGIN_SCRIPTS = Path(__file__).resolve().with_name("ticket-flow") / "scripts"
 SWAP_SCRIPT = PLUGIN_SCRIPTS / "swap_handoff.py"
@@ -1579,7 +1579,7 @@ def gates_module(name):
 
 
 def guards_on(work):
-    """May the new guards refuse in this ticket folder? Only with "new_guards": "on" in its .claude/gates.json.
+    """May the new guards refuse in this ticket folder? Yes, unless its .claude/gates.json says "new_guards": "off".
 
     The gates half missing (a broken plugin copy) = off, logged: a broken install must never start refusals.
     """
@@ -1667,7 +1667,7 @@ def requirements_problems(before, after):
 def requirements_guard(work, event):
     """Guards A and B on a write of this ticket's requirements.md. "" = go ahead, else the refusal.
 
-    Refuses only where the ticket folder's .claude/gates.json says "new_guards": "on"; elsewhere each problem is
+    Refuses unless the ticket folder's .claude/gates.json says "new_guards": "off"; there each problem is
     logged as WOULD-BLOCK in that folder's .claude/state/gates.log. Only Write, Edit and MultiEdit are judged,
     and an edit that can't be applied is left to Claude Code, which refuses it itself.
     """

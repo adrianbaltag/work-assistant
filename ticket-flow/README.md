@@ -27,12 +27,13 @@ and `settings.ini` live there, not in the plugin.
 | `wait-what` (skill) | Explains the last message again, in simple words, with one example. A hook hands its steps when you type `?` or "I don't understand". |
 | `to-questionnaire` (skill) | Writes a question sheet for the one person who can answer what you cannot. |
 | `caveman` (skill) | Very short answers, every technical fact kept, until "normal mode". |
-| `handoff` (skill) | The project's handoff, `handoffs/HANDOFF.md`: tick boxes that carry the work from one session to the next (from 0.2.28, test repos only). |
+| `handoff` (skill) | The project's handoff, `handoffs/HANDOFF.md`: tick boxes that carry the work from one session to the next (from 0.2.28; every repo from 0.3.0). |
 | `doctor_due.py` (script) | Reminds you, once a day at most, when a setup checkup (`/doctor`) is due: 30 days after the last one, or sooner when skills, hooks, plugins or settings changed. `done` records a checkup, `diff` shows what is new in the newest report. |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
-| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder, and in every folder: the `/doctor` reminder, the skill label check after a `SKILL.md` edit, and each skill run logged (in a test repo with `"new_guards": "on"`, Claude records each run as clean or a correction before it stops). |
+| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder, and in every folder: the `/doctor` reminder, the skill label check after a `SKILL.md` edit, and each skill run logged (with the new guards on, Claude records each run as clean or a correction before it stops). |
+| `plain-short` (output style) | Optional. Plain, simple English and short replies. Pick it with `/output-style` -> `ticket-flow:plain-short`; it is never switched on for you. |
 
 ## The flow
 
@@ -47,7 +48,7 @@ and `settings.ini` live there, not in the plugin.
    until the creator says a clear yes. A word the answers settle goes in the team's word list,
    `work_repos\GLOSSARY.md` (the domain-modeling skill writes it). Two hooks check
    `requirements.md`: its Status line and headings, and a "Confirmed" needs the creator's yes
-   written under it (on only in a folder whose `.claude/gates.json` says `"new_guards": "on"`).
+   written under it (only logged in a folder whose `.claude/gates.json` says `"new_guards": "off"`).
 2. **plan-milestones.** The confirmed ticket is cut into milestones. You approve the plan. The
    dashboard card counts the milestone lines; a line with a `<placeholder>` outside a `code` quote is
    template text and not counted. A
@@ -86,8 +87,8 @@ From 0.2.48 a `reopen:` prompt gets 3 parts from the prompt hook (the Status lin
 folder), and the gate checks a plan: the milestone line's shape,
 no `TBD` in `PLAN.md`, and on a `RISKY:` ticket a dry run, `Undo:` steps (a line under the milestone that
 makes the real change, not the dry run) and a `Change approved by:`
-line before `Plan approved by`. These refuse only where the ticket's `.claude/gates.json` says
-`"new_guards": "on"`; elsewhere they log WOULD-BLOCK. Limits, and what to do when a write is stopped:
+line before `Plan approved by`. These refuse unless the ticket's `.claude/gates.json` says
+`"new_guards": "off"`; there they log WOULD-BLOCK. Limits, and what to do when a write is stopped:
 the app's README.md, "The gate: no code before the yes".
 
 ## The second brain
@@ -103,8 +104,8 @@ session (again after a compact), up to 4,000 characters. Saves go through one sc
 `scripts/brain_save.py` (`add`, `new-page`, `new-category`, `add-name`), from 0.2.17. Each page
 handed and each save is logged in `usage.log` (one New York time line each). From 0.2.18 Claude
 writes the brain only through the script: a Write or Edit on a brain file, or a shell command that
-names the brain folder, is refused where `.claude/gates.json` has `"new_guards": "on"` (logged as
-`WOULD-BLOCK` elsewhere). A fact saved with `--from-code <file>` keeps the file's full path: when
+names the brain folder, is refused (from 0.3.0 everywhere, also outside any project; only logged as
+`WOULD-BLOCK` where `.claude/gates.json` has `"new_guards": "off"`). A fact saved with `--from-code <file>` keeps the file's full path: when
 its page is handed and that file is gone or changed since, Claude is told to read it and fix the fact. A long paste
 gets a reminder to save a lasting fact right away (`Saved: ...`). The gate stops a password or
 token written into it; Claude saves the steps instead. After each edit in it, a hook checks that
@@ -179,8 +180,8 @@ After the join:
 
 Delete the backup yourself, once you are sure nothing is missing.
 
-From 0.2.44 two guards keep the move in one piece, where the session's project has `"new_guards": "on"` in
-`.claude/gates.json` (logged as `WOULD-BLOCK` elsewhere): a shell move or copy of a folder from outside
+From 0.2.44 two guards keep the move in one piece, unless the session's project says `"new_guards": "off"` in
+`.claude/gates.json` (logged as `WOULD-BLOCK` there): a shell move or copy of a folder from outside
 `work_repos` into it (`mv`, `cp`, `robocopy`, or the PowerShell move and copy) is refused, and after a bring-in,
 an edit inside the folder brought in is refused for the rest of that session ("Open Claude in that folder
 to start work on it"). The bring-in script's own run passes. `scripts/gates/gate_bring_in.py`.
@@ -247,8 +248,8 @@ The folders come at the plan step, only when the ticket needs them: plan-milesto
 ## The status line
 
 From 0.2.23: `scripts/statusline.py`, Python only, so Windows runs it too (no bash, no jq).
-It shows model, folder, Git branch and context %. Where `.claude/gates.json` has `"new_guards": "on"`,
-it adds a blinking dot and `NOT SAVED: type done` until the session's close has finished
+It shows model, folder, Git branch and context %. In a project with `.claude/gates.json` (unless it has
+`"new_guards": "off"`), it adds a blinking dot and `NOT SAVED: type done` until the session's close has finished
 (the close writes `state/saved/<session id>` in Claude Code's own folder).
 Turn it on in `~/.claude/settings.json` (path written with `/`; on a Mac `python3`):
 
@@ -275,8 +276,8 @@ From 0.2.33: the hooks hand a rule text when it is needed, not at every session 
 | A session starts in a new ticket folder | handed at the start | `clear-ticket/at-new-folder.md` |
 | You type "ticket done" or `reopen: ...` | handed with your message | `build-milestone/at-ticket-done.md`, `plan-milestones/at-reopen.md` |
 
-Each text once per session (again after `/compact`), 2,000 characters at most. Only where `.claude/gates.json`
-has `"new_guards": "on"`; elsewhere `.claude/state/gates.log` gets a `WOULD-HAND` line.
+Each text once per session (again after `/compact`), 2,000 characters at most. Not where `.claude/gates.json`
+says `"new_guards": "off"`: there `.claude/state/gates.log` gets a `WOULD-HAND` line.
 
 ## Install (Windows PowerShell)
 
@@ -293,6 +294,13 @@ The last line checks the install and saves where the app folder is (`ticket-flow
 Code's own folder), so the hooks can find it. Start Claude again afterwards.
 
 The hooks start with the plain command `python`, so `python --version` must work in a new window.
+
+To check that a fresh install has every part (it installs a clone into an empty scratch folder, so your own
+setup is not touched):
+
+```powershell
+.venv\Scripts\python tools\check_pack.py
+```
 
 ## Update and remove
 
@@ -333,9 +341,15 @@ reads what Claude Code sends once, then runs two halves in that same Python:
 
 1. **The ticket half:** `work_repos_hooks.py` in the app folder (the gate, the dashboard sync, the
    milestone guard, the dashboard messages).
-2. **The project checks:** `scripts/gates/`. They do something only in a folder with
-   `.claude/gates.json`. `"mode": "watch"` only logs, to `.claude/state/gates.log`.
-   `"new_guards": "on"` lets the newer guards refuse, in watch mode too; without it they only log.
+2. **The project checks:** `scripts/gates/`. The old checks (test first, proof, one milestone) run only in a
+   folder with `.claude/gates.json`. `"mode": "watch"` only logs, to `.claude/state/gates.log`.
+   The newer guards refuse everywhere from 0.3.0, in watch mode too. To make them only log in one project,
+   put `"new_guards": "off"` in its `.claude/gates.json`. A `gates.json` that can't be read keeps them
+   logging only. In a folder with no `gates.json` every newer guard runs too (0.3.1): git, handoff, bring-in,
+   page and brain guards, the rule texts, the skill-runs check at Stop. Paths count from the folder's git top.
+   The on/off switch and the log are the ones of the project the session started in; a session started outside
+   any project uses Claude Code's own folder (log: `~/.claude/state/gates.log`). So an edit to `~/.claude` texts
+   (`CLAUDE.md`, rules, skills, agents) meets them too. A page outside any git repo (an explain page) passes.
    The first newer guard (0.2.13): an edit to a `SKILL.md`, a `CLAUDE.md`, or an `.md` in a
    `skills`, `rules` or `agents` folder waits until the `writing-for-agents` skill has run in that
    session. Once per session is enough.
@@ -343,12 +357,12 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    shape (every heading in order, tick boxes under `## Next up`, dated `## Last update` lines, no login);
    no other file in `handoffs/`, no `HANDOFF*.md` anywhere else, and only `scripts/swap_handoff.py`
    moves a handoff into `COMPLETED_HANDOFFS/`, after your yes (`scripts/his_yes.py`: a `yes` you typed
-   after the question, counted once). Like every newer guard, it refuses only in a repo with
-   `"new_guards": "on"`. In every folder: after a Write of the handoff, a hook stamps the real time and
+   after the question, counted once). Like every newer guard, it refuses unless the repo's gates.json says
+   `"new_guards": "off"`. In every folder: after a Write of the handoff, a hook stamps the real time and
    adds the handoff files to the folder's `.gitignore` (it never makes one); no skill adds the handoff to git.
    From 0.2.29 start and close in a repo: session start shows the handoff's `This session:` line and its open
    boxes (in any repo that has one), and the whole start text is at most 10,000 characters (the start-up note
-   slot first; a part that does not fit becomes "read <file> yourself"). With `"new_guards": "on"`: no handoff =
+   slot first; a part that does not fit becomes "read <file> yourself"). Unless gates.json says `"new_guards": "off"`: no handoff =
    Claude offers 3-5 boxes; the last tick hands Claude the close (new facts for your yes, `HANDOFF-new.md`, the swap
    after your yes, or "Is <name> finished?"); typing `done` closes early (Now working on + a dated Last update
    line; the handoff stays while a box is open); Stop sends Claude back once while the close is unfinished; a
@@ -369,7 +383,8 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    repo; no `git add .` / `-A` / `--all` / `*` and no `git commit -a` (name the files). The `Git:` line
    at the top of the project's `CLAUDE.md` says the rest: `Git: main, no push` or `Git: branch, push`.
    `no push`, or no line, refuses `git push`; `main` lets Claude edit code on main with a milestone open.
-   No line: at session start Claude asks you which. Claude writes or changes that line only after you
+   No line: at session start Claude asks you which (from 0.3.3 also in a git repo with no gates.json; the
+   push refusal then says to ask you). Claude writes or changes that line only after you
    typed the pick yourself (`main, no push` or `branch, push`), and only as you typed it.
    The test guards (0.2.34): before Claude's `git commit` with code staged, the test command runs on
    `tests/e2e` (up to 300 s; red or too slow refuses the commit; a green run for the same code is not
@@ -378,7 +393,7 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    commit that deletes one, is refused; your own hand-typed commit only logs it. Claude never edits
    `.claude/gates.json` and never runs `scripts/set_test_command.py`: with no test command set, Claude
    reads the repo and gives you one line to type, `python <plugin>/scripts/set_test_command.py "<command>"`.
-   Since 0.2.52 (setup rethink M18), also behind `"new_guards": "on"`:
+   Since 0.2.52 (setup rethink M18), also behind the switch (on unless `"new_guards": "off"`, from 0.3.0):
    - `gate_review.py`: no tick while `review-notes.md` holds a finding under "No answer yet" or
      "Open"; after 2 repair checks no reviewer starts (`Agent` or `Task`) until the user types
      `another round` (one per time typed); "Repair checks so far" never goes down, and a block with a
