@@ -37,6 +37,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   bring-in-repo skill. Pure Python, no Flask.
 - `ticket_start.py`: a ticket folder's missing starter files (shapes in clear-ticket's `STARTER-FILES.md`), folders and
   brain page `projects/<key>.md` (through `brain_save.py`); the plugin's `scripts/run_ticket_start.py` starts it.
+  `--layout python|cold_fusion` (plan-milestones Step 5): `script/src` + `standalone` + `tests` + `pytest.ini`, or
+  `script/cold_fusion`; `job_kit.py` copied from `tools/`.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.

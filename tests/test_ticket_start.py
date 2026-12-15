@@ -232,3 +232,112 @@ def test_the_plugin_runner_without_the_app_folder_says_what_to_do(tmp_path, caps
     assert runner.main(["/x/DEMO-12", "--key", "DEMO-12"], home=None, claude=tmp_path / "claude",
                        plugin_root=tmp_path / "plugin") == 1
     assert "check_setup.py" in capsys.readouterr().err
+
+
+# ---------- the script layout, at the plan step (M30) ----------
+
+ROOT = Path(__file__).resolve().parent.parent
+GLUE = ROOT / "ticket-flow" / "scripts" / "glue.py"
+
+
+def layout(ticket, home, kind):
+    return ts.main([str(ticket), "--layout", kind], home=home, now=NOW)
+
+
+def test_a_python_layout_makes_src_standalone_tests_pytest_ini_and_job_kit(ticket, home, capsys):
+    assert layout(ticket, home, "python") == 0
+
+    script = ticket / "script"
+    for name in ("src", "standalone", "tests"):
+        assert (script / name).is_dir(), name
+    assert not (script / "cold_fusion").exists()
+    assert (script / "src" / "job_kit.py").read_bytes() == (ROOT / "tools" / "job_kit.py").read_bytes()
+    assert (script / "tests" / "test_job_kit.py").read_bytes() == (ROOT / "tools" / "test_job_kit.py").read_bytes()
+    ini = (script / "pytest.ini").read_text(encoding="utf-8")
+    assert "[pytest]" in ini and "pythonpath = src" in ini and "testpaths = tests" in ini
+    out = capsys.readouterr().out
+    assert "script/src/" in out and "script/pytest.ini" in out
+
+
+def test_a_layout_needs_no_key_and_leaves_the_brain_and_starter_files_alone(ticket, home):
+    assert layout(ticket, home, "python") == 0
+    assert not (ticket / "CLAUDE.md").exists() and not (ticket / "handoffs").exists()
+    assert not (brain(home) / "projects" / "demo-12.md").exists()
+
+
+def test_a_cold_fusion_layout_makes_only_the_cold_fusion_folder(ticket, home):
+    assert layout(ticket, home, "cold_fusion") == 0
+    script = ticket / "script"
+    assert sorted(path.name for path in script.iterdir()) == ["cold_fusion"]
+
+
+def test_a_second_layout_run_makes_nothing_and_never_overwrites(ticket, home, capsys):
+    assert layout(ticket, home, "python") == 0
+    (ticket / "script" / "pytest.ini").write_text("[pytest]\npythonpath = src\n# mine\n", encoding="utf-8")
+    before = snapshot(ticket)
+    capsys.readouterr()
+
+    assert layout(ticket, home, "python") == 0
+
+    assert snapshot(ticket) == before
+    assert "Nothing to make" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("old", ["script/report.py", "CLAUDE.md"])
+def test_a_ticket_with_code_straight_in_script_stays_as_it_is(ticket, home, capsys, old):
+    """Code straight in script/, or a `Layout: old` ticket: refused in one line, nothing made."""
+    (ticket / "script").mkdir()
+    (ticket / old).write_text("Layout: old\n" if old == "CLAUDE.md" else "x = 1\n", encoding="utf-8")
+    before = snapshot(ticket)
+
+    assert layout(ticket, home, "python") == 1
+
+    assert snapshot(ticket) == before
+    err = capsys.readouterr().err
+    assert "stays as it is" in err and "Nothing was made" in err
+
+
+def test_a_layout_for_a_missing_folder_is_a_plain_error(tmp_path, home, capsys):
+    assert layout(tmp_path / "NOPE-1", home, "python") == 1
+    err = capsys.readouterr().err
+    assert "NOPE-1" in err and "Nothing was made" in err
+
+
+def test_a_locked_file_in_the_layout_takes_back_what_was_made(ticket, home, capsys, monkeypatch):
+    before = snapshot(ticket)
+    write = ts.write_new
+
+    def locked(path, text):
+        if path.name == "pytest.ini":
+            raise PermissionError(13, "Permission denied", str(path))
+        write(path, text)
+
+    monkeypatch.setattr(ts, "write_new", locked)
+
+    assert layout(ticket, home, "python") == 1
+
+    assert snapshot(ticket) == before
+    err = capsys.readouterr().err
+    assert "pytest.ini" in err and "Nothing was made" in err
+
+
+def test_no_key_and_no_layout_is_refused(ticket, home, capsys):
+    assert ts.main([str(ticket)], home=home, now=NOW) == 1
+    assert "--key" in capsys.readouterr().err
+
+
+def test_a_python_layout_is_ready_for_the_glue_check(ticket, home, capsys):
+    """The made layout + one main.py: --check runs job_kit's tests on src and on the glued file, same count."""
+    assert layout(ticket, home, "python") == 0
+    (ticket / "script" / "src" / "main.py").write_text(
+        'from job_kit import JobKit\n\nkit = JobKit("demo")\n\n\ndef main():\n    kit.log.info("hi")\n\n\n'
+        'if __name__ == "__main__":\n    kit.run(main)\n', encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("glue", GLUE)
+    glue = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(glue)
+    capsys.readouterr()
+
+    assert glue.main([str(ticket), "--check"]) == 0
+
+    shown = [line for line in capsys.readouterr().out.splitlines() if line.startswith(("src:", "glued:"))]
+    assert len(shown) == 2 and shown[0].split(":")[1] == shown[1].split(":")[1] and "passed" in shown[0]

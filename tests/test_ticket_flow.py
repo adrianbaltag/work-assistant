@@ -2284,3 +2284,15 @@ def test_milestones_and_a_reopen_go_above_the_pasted_ticket():
     for text in (step_4, reopening):
         assert "above `## The ticket, as pasted (never change)`" in text
     assert "at the end of `requirements.md`" not in step_4 + reopening
+
+
+def test_plan_milestones_makes_the_script_folders_at_step_5_and_the_folder_table_lists_them():
+    """M30: script/src, standalone, cold_fusion only when the ticket needs them, at the plan step."""
+    text = skill_text("plan-milestones")
+    step5 = text[text.index("## Step 5"):text.index("## Step 6")]
+    assert "run_ticket_start.py" in step5 and "--layout python" in step5 and "--layout cold_fusion" in step5
+    assert "scripts/glue.py" in step5 and "--check" in step5
+    assert "pythonpath = ." not in text
+    table = (PLUGIN / "skills" / "clear-ticket" / "at-new-folder.md").read_text(encoding="utf-8")
+    for folder in ("`script/src/`", "`script/standalone/`", "`script/cold_fusion/`"):
+        assert f"| {folder} |" in table, folder

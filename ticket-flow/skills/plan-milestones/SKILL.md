@@ -84,9 +84,9 @@ behind, or moved, without the engineer.
    uses its words.
 
 New code and its tests go in `script/` (the folder layout: `ticket-flow:clear-ticket`, "Folder
-layout"). The first milestone with code also writes `script/pytest.ini` (`[pytest]`,
-`pythonpath = .`, `testpaths = tests`), so the tests run from `script/`. A ticket whose
-`CLAUDE.md` has a `Layout: old` line keeps its code in the top folder: no `script/` there.
+layout"). Its inner folders come at Step 5. A ticket whose `CLAUDE.md` has a `Layout: old` line
+keeps its code in the top folder: no `script/` there. A ticket with code straight in `script/`
+stays as it is.
 
 **Code in the top folder** (an old ticket): offer a Tidy milestone once. Read `TIDY.md`, next
 to this file.
@@ -188,6 +188,21 @@ Rules for the lines:
 A hook checks these three before the `Plan approved by` line goes in.
 
 ## Step 5: the steps, in PLAN.md
+
+First the script folders, once the language is known. A new Python script:
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/../../scripts/run_ticket_start.py" "<ticket folder>" --layout python
+```
+
+It makes `script/src/` (`main.py` and its modules, `job_kit.py` copied in), `script/standalone/`,
+`script/tests/` and `script/pytest.ini`. A ColdFusion file: `--layout cold_fusion` makes
+`script/cold_fusion/`. No new code (SQL only, notes only): skip it. Windows: `python` and `\`. It
+refuses a ticket with code straight in `script/`: that one stays as it is.
+
+With `script/src/`, the milestone that ships the script ends with the glue, run with the Python
+that runs the ticket's tests: `"${CLAUDE_SKILL_DIR}/../../scripts/glue.py" "<ticket folder>" --check`
+writes the one file in `script/standalone/` and runs the same tests on it (both counts match).
 
 The rules for `PLAN.md`: `at-plan.md`, next to this file (the hook hands it at the first
 `PLAN.md` edit). An example section:

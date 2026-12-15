@@ -226,6 +226,11 @@ Start it with the Python that runs the ticket's tests (the one with pytest).
 python $HOME\Desktop\work-assistant\ticket-flow\scripts\glue.py "<ticket folder>" --check
 ```
 
+The folders come at the plan step, only when the ticket needs them: plan-milestones runs
+`scripts/run_ticket_start.py "<ticket folder>" --layout python` (`script/src/` with `job_kit.py`,
+`script/standalone/`, `script/tests/` with `test_job_kit.py`, `script/pytest.ini`) or `--layout cold_fusion`
+(`script/cold_fusion/`, no glue). A ticket with code straight in `script/` stays as it is.
+
 ## The status line
 
 From 0.2.23: `scripts/statusline.py`, Python only, so Windows runs it too (no bash, no jq).

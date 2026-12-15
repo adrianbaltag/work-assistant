@@ -1,8 +1,10 @@
 """A ticket folder's starter files and folders, and its project page in the second brain (setup rethink M27).
 
     python ticket_start.py "<ticket folder>" --key DEMO-12
+    python ticket_start.py "<ticket folder>" --layout python        (or --layout cold_fusion)
 
-The clear-ticket skill runs it at its Step 0, through ticket-flow/scripts/run_ticket_start.py. Pure Python, no Flask.
+The clear-ticket skill runs it at its Step 0 (--key), plan-milestones at its Step 5 (--layout), both through
+ticket-flow/scripts/run_ticket_start.py. Pure Python, no Flask.
 
 What it makes, each only when it is missing (it never overwrites):
   - CLAUDE.md, handoffs/HANDOFF.md, .gitignore, from the shapes in the clear-ticket skill's STARTER-FILES.md;
@@ -10,6 +12,12 @@ What it makes, each only when it is missing (it never overwrites):
     `Layout: old` line in CLAUDE.md): plan-milestones offers that one a tidy instead;
   - the project's page in the brain, projects/<key in small letters>.md, through brain_save.py (dated fact lines:
     where it is, what it is for). No brain_folder= in settings.ini: skipped, with one line.
+--layout, at the plan step, which knows the language (setup rethink M30), each only when it is missing:
+  - python: script/src/ (main.py and its modules go here; job_kit.py copied in), script/standalone/ (glue.py writes
+    the one glued file there), script/tests/ (test_job_kit.py copied in), script/pytest.ini (pythonpath = src);
+  - cold_fusion: script/cold_fusion/ (the one CF file is worked on there, no glue).
+  job_kit.py and test_job_kit.py come from tools/ in this folder: the one copy, never rewritten.
+  A ticket with code straight in script/ (or an old ticket) stays as it is: refused, nothing made.
 It prints one line per thing made. A second run makes nothing.
 A file that can't be written: what this run made goes again, nothing reaches the brain, exit 1 with the reason.
 """
@@ -45,6 +53,17 @@ NOTHING_MADE = "Nothing was made."
 NOTHING_TO_MAKE = "Nothing to make: every starter file and folder is already there."
 NO_BRAIN = "Second brain: no brain_folder= in settings.ini, so no project page was made."
 NO_GOAL = "a ticket, its goal not written yet"
+JOB_KIT = HOME / "tools"                                  # job_kit.py + test_job_kit.py: copied, never rewritten
+PYTEST_INI = "[pytest]\npythonpath = src\ntestpaths = tests\n"
+LAYOUTS = {                                               # kind: (folders, {file: where its text comes from})
+    "python": (("script", "script/src", "script/standalone", "script/tests"),
+               {"script/src/job_kit.py": JOB_KIT / "job_kit.py",
+                "script/tests/test_job_kit.py": JOB_KIT / "test_job_kit.py",
+                "script/pytest.ini": PYTEST_INI}),
+    "cold_fusion": (("script", "script/cold_fusion"), {}),
+}
+NO_STEP = ("Give --key <ticket key> (a new ticket folder) or --layout python / cold_fusion (the plan step). "
+           + NOTHING_MADE)
 
 
 class Stop(Exception):
@@ -81,7 +100,12 @@ def is_old_ticket(work):
 
 
 def write_new(path, text):
-    """Write a file that is not there yet. "x" = never over a file that appeared in the meantime."""
+    """Write a file that is not there yet. "x" = never over a file that appeared in the meantime.
+    Bytes are written as they are (a copied file stays byte for byte the same)."""
+    if isinstance(text, bytes):
+        with open(path, "xb") as file:
+            file.write(text)
+        return
     with open(path, "x", encoding="utf-8", newline="\n") as file:
         file.write(text)
 
@@ -95,13 +119,16 @@ def take_back(made):
             log.warning("Starter files: could not take back %s: %s", path, err)
 
 
-def make_starter(work, key, now):
-    """Make the missing starter files and folders. Returns the lines to print. Raises Stop with nothing made."""
-    plan = [(name, filled(shape, key, now)) for name, shape in shapes().items() if not (work / name).exists()]
-    folders = [] if is_old_ticket(work) else [name for name in FOLDERS if not (work / name).exists()]
+def make_all(work, files, folders):
+    """Make files ([(name, text)]) then folders ([name]), all or nothing. Returns the lines to print."""
     made, lines, path = [], [], work
     try:
-        for name, text in plan:
+        for name in folders:
+            path = work / name
+            path.mkdir()
+            made.append(path)
+            lines.append(f"Made the folder {name}/")
+        for name, text in files:
             path = work / name
             if not path.parent.exists():
                 path.parent.mkdir()
@@ -109,17 +136,50 @@ def make_starter(work, key, now):
             write_new(path, text)
             made.append(path)
             lines.append(f"Made {name}")
-        for name in folders:
-            path = work / name
-            path.mkdir()
-            made.append(path)
-            lines.append(f"Made the folder {name}/")
     except OSError as err:
         take_back(made)
         log.warning("Starter files for %s not made: %s could not be written: %s", work, path, err)
         raise Stop(f"Could not write {path} ({err.strerror or err}). {NOTHING_MADE} Close it if it is open in "
                    "another program, and check you can write in that folder, then run this again.") from err
     return lines
+
+
+def make_starter(work, key, now):
+    """Make the missing starter files and folders. Returns the lines to print. Raises Stop with nothing made."""
+    files = [(name, filled(shape, key, now)) for name, shape in shapes().items() if not (work / name).exists()]
+    folders = [] if is_old_ticket(work) else [name for name in FOLDERS if not (work / name).exists()]
+    return make_all(work, files, folders)
+
+
+# ---------- the script layout, at the plan step ----------
+
+def code_straight_in_script(work):
+    script = work / "script"
+    return script.is_dir() and any(path.is_file() and path.suffix.casefold() in CODE_SUFFIXES
+                                   for path in script.iterdir())
+
+
+def make_layout(work, kind):
+    """Make the missing folders and files of one script layout. Returns the lines. Raises Stop with nothing made."""
+    work = Path(work).expanduser()
+    if not work.is_dir():
+        raise Stop(f"No ticket folder at {work}. {NOTHING_MADE} Give the whole path of the ticket folder.")
+    if is_old_ticket(work) or code_straight_in_script(work):
+        raise Stop(f"{work.name} keeps its code straight in script/ (or in the top folder), so it stays as it is. "
+                   f"{NOTHING_MADE} Build in the folder the code is in now.")
+    folders, sources = LAYOUTS[kind]
+    files = []
+    for name, source in sources.items():
+        if (work / name).exists():
+            continue
+        try:
+            files.append((name, source.read_bytes() if isinstance(source, Path) else source))
+        except OSError as err:
+            log.warning("Script layout for %s not made: %s could not be read: %s", work, source, err)
+            raise Stop(f"Could not read {source} ({err.strerror or err}). {NOTHING_MADE} Pull the Work Assistant "
+                       "folder again so the file is back, then run this again.") from err
+    lines = make_all(work, files, [name for name in folders if not (work / name).exists()])
+    return lines or [NOTHING_TO_MAKE]
 
 
 # ---------- the brain page ----------
@@ -185,10 +245,14 @@ def main(argv, home=HOME, now=None):
     """Returns 0 when the folder is set up, 1 with the reason on stderr and nothing made."""
     parser = argparse.ArgumentParser(prog="ticket_start.py", description="Set up a ticket folder.")
     parser.add_argument("folder", help="the whole path of the ticket folder, in quotes")
-    parser.add_argument("--key", required=True, help="the ticket key, like DEMO-12")
+    parser.add_argument("--key", help="the ticket key, like DEMO-12 (a new ticket folder)")
+    parser.add_argument("--layout", choices=sorted(LAYOUTS), help="the script folders, at the plan step")
     args = parser.parse_args(argv)
+    if not args.layout and args.key is None:
+        print(NO_STEP, file=sys.stderr)
+        return 1
     try:
-        lines = start(args.folder, args.key, home, now)
+        lines = make_layout(args.folder, args.layout) if args.layout else start(args.folder, args.key, home, now)
     except Stop as stop:
         print(stop, file=sys.stderr)
         return 1

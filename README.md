@@ -745,6 +745,10 @@ ticket's tests (the one with pytest):
 python $HOME\Desktop\work-assistant\ticket-flow\scripts\glue.py "<ticket folder>" --check
 ```
 
+Claude makes those folders when it plans the ticket, and only what the ticket needs: a Python script gets
+`script\src` (with `job_kit.py`), `script\standalone`, `script\tests` and `script\pytest.ini`; a ColdFusion
+file gets `script\cold_fusion` (no glue). A ticket that already has its code straight in `script` stays as it is.
+
 ### The status line (optional)
 
 From ticket-flow 0.2.23 the plugin has a status line script: model, folder, Git branch and how full
