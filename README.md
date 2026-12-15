@@ -507,13 +507,6 @@ Good to know:
   - You type `?` or "I don't understand": Claude gets the wait-what steps and explains again, simpler.
   - No web address or login in a `GLOSSARY.md`: those go in the brain.
   - A new file in `docs\decisions\`: Claude is told to add its brain line, after your yes.
-- **Start-up note and quick fix (ticket-flow 0.2.56).** Every session, in every folder, starts with the
-  plugin's start-up note (`ticket-flow\startup-note.md`): a few rules for every session, such as "a hook
-  stopped you: that is final" and "a milestone with an approved plan is built after your ok, no second plan".
-  Your personal `CLAUDE.md` then only needs to hold you (who you are, your laptops, how to talk to you).
-  When the gate stops code in a ticket folder and you want a small fix anyway, type only `quick fix`: the
-  gate and the milestone checks stay open for the rest of that session, and `gates.log` says so in one line.
-  Only a `quick fix` you type counts; Claude typing it opens nothing.
   From ticket-flow 0.2.19 you can also say "save what we learned" (Claude lists the session's new facts
   and saves them after your yes) or "learn my tools from `<folder>`" (one page per script in `utils`,
   listed first, saved after your yes; the folder is only read). A tidy never moves or deletes a line:

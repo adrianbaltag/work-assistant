@@ -11,15 +11,6 @@ import work_repos_hooks as hooks
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "real_brain: session start adds the second brain (plugin 0.2.4)")
-    config.addinivalue_line("markers", "startup_note: session start hands the start-up note first (setup rethink M15)")
-
-
-@pytest.fixture(autouse=True)
-def startup_note_off_unless_marked(request, monkeypatch):
-    """The start-up note (M15) leads every start text. The tests written before it check the rest of that text word
-    for word, so for them the note stays out. Tests marked `startup_note` get the real one (tests/test_startup_note.py)."""
-    if request.node.get_closest_marker("startup_note") is None:
-        monkeypatch.setattr(hooks, "start_note", lambda: "")
 
 
 @pytest.fixture(autouse=True)
