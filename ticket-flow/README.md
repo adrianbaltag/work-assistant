@@ -341,6 +341,13 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    `.claude/gates.json` and never runs `scripts/set_test_command.py`: with no test command set, Claude
    reads the repo and gives you one line to type, `python <plugin>/scripts/set_test_command.py "<command>"`.
 
+   The chart guard (0.2.42, `gates/gate_chart.py`): before a Write or Edit of an `.html` file under
+   `docs/diagrams/`, the flowchart skill's 7 checks (`skills/flowchart/scripts/check_chart.py`) run on the text
+   the edit would leave; each failure names its box or arrow. Switched like every newer guard. A chart is
+   skipped by the "ui-standards ran" check: the flowchart skill gives it its own look. On SubagentStop the door
+   records a `summary-checker` or `summary-reader` that stopped (`scripts/helper_checks.py`), for
+   `brain_save.py story`'s check 1.
+
    The page guards (0.2.39, `gates/gate_ui.py`): when `ui-standards` loads (the Skill tool, or typed), Claude
    gets the picture names in the brain's `ui_references/` (png, jpg, jpeg, webp) and whether they changed since
    the last time; none = the line for you, "No pictures in ui_references/: add some, or say go on without".

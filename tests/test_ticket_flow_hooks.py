@@ -95,9 +95,13 @@ def test_the_gate_runs_before_every_tool_that_writes_a_file():
 
 
 def test_the_reviewer_events_are_only_for_the_code_reviewer():
-    for event in ("SubagentStart", "SubagentStop"):
-        (group,) = hook_entries()[event]
-        assert set(group["matcher"].split("|")) == {"code-reviewer", "ticket-flow:code-reviewer"}
+    """SubagentStop also goes to the door for the two summary helpers (M24c: brain_save.py story checks they ran)."""
+    (group,) = hook_entries()["SubagentStart"]
+    assert set(group["matcher"].split("|")) == {"code-reviewer", "ticket-flow:code-reviewer"}
+    (group,) = hook_entries()["SubagentStop"]
+    assert set(group["matcher"].split("|")) == {"code-reviewer", "ticket-flow:code-reviewer", "summary-checker",
+                                                "ticket-flow:summary-checker", "summary-reader",
+                                                "ticket-flow:summary-reader"}
 
 
 @pytest.mark.parametrize("event", ["Stop", "PreToolUse", "PostToolUse"])

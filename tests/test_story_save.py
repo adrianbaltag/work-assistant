@@ -326,3 +326,21 @@ def test_a_damaged_record_file_counts_as_no_checks(claude):
     assert helper_checks.missing_since(0) == ["truth check", "fresh reader test"]
     both_checks_ran()
     assert helper_checks.missing_since(0) == []
+
+
+# ---------- the hook: the door records the helpers' stops (M24c check 1) ----------
+
+def test_the_door_records_a_summary_helper_that_stopped(claude, monkeypatch):
+    door = load("door")
+    event = {"hook_event_name": "SubagentStop", "session_id": SESSION, "cwd": str(claude),
+             "agent_type": "ticket-flow:summary-reader", "agent_id": "a1"}
+    stdin = type("In", (), {"read": lambda self: json.dumps(event)})()
+    door.main([], stdin=stdin, env={"CLAUDE_CONFIG_DIR": str(claude)}, halves=(lambda *a: 0, lambda *a: []))
+    assert helper_checks.missing_since(0) == ["truth check"]
+
+
+def test_the_hooks_send_the_summary_helpers_stop_to_the_door():
+    hooks = json.loads((SCRIPTS.parent / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    (group,) = hooks["SubagentStop"]
+    assert {"summary-checker", "ticket-flow:summary-checker", "summary-reader",
+            "ticket-flow:summary-reader"} <= set(group["matcher"].split("|"))

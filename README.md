@@ -464,6 +464,9 @@ Good to know:
   (`design-system\mockup-<page>.html`, your typed `yes` after Claude asks), unless you typed
   `no mock-up for this one` in that session. A change to an existing page, a mock-up, a flowchart and any page
   under `docs\` pass.
+- **Chart check (ticket-flow 0.2.42).** In a project with `"new_guards": "on"`, a chart in `docs\diagrams\`
+  that fails one of the flowchart skill's 7 checks is refused before it is written, naming the box or arrow
+  (elsewhere it is only logged). A chart no longer needs `ui-standards` to have run.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
   `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or

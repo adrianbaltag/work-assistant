@@ -8,7 +8,8 @@ import os
 import sys
 from pathlib import Path
 
-import gate_core
+import gate_core  # first: the broken-file test expects a crash here to be the one logged
+import gate_chart
 import gate_edit
 import gate_git
 import gate_hand
@@ -58,6 +59,7 @@ FIXES = {
     "hex-root": "Make each new colour a hex token in the one :root block, and use var(--name) where it is needed.",
     "mockup": "Follow the ui-standards mock-up flow (steps 4 to 6) for this page, or ask the user; only the user "
               "can type: no mock-up for this one.",
+    "chart": "Fix what the chart check names (the flowchart skill, step 3), then write the chart again.",
 }
 
 
@@ -119,6 +121,7 @@ def on_edit(root, config, event):
         gate_git.check_claude_md(root, session, path, event)
         gate_edit.check_gates_file(root, session, path)
         gate_ui.before_edit(root, config, session, path, event)
+        gate_chart.before_edit(root, session, path, event)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)
