@@ -789,7 +789,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `plan-milestones` (skill) | Cuts the confirmed ticket into as few milestones as the work needs, each with a proof. Says the price (sessions and reviews) before you approve. Lines in `requirements.md`, short steps in `PLAN.md`. You approve the plan. |
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
-| `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
+| `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. A new page starts from one HTML mock-up you approve (pictures you like, in the second brain's `ui_references/`, are its reference for colours, fonts and spacing, never a copy). Then the page is built exactly like it and compared with it (`compare_mockup.py`, with Playwright, 3 fix rounds at most; without Playwright you compare by eye). Laptop width only, unless the project's CLAUDE.md asks for phone. Works in any project. |
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in your second brain (`brain_folder=`) and finds them later. |
 | `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\` in your second brain. Also by hand on an old repo. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole: every file, committed or not. Nothing else. |
@@ -816,7 +816,7 @@ can also just say "clear this ticket", "plan the milestones" or "build the next 
 The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
 (`ticket-flow\LICENSE-superpowers.txt`). The `ui-standards` catalog and search tool come from
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
-(`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`). The `second-brain` skill adapts the "Remember" part of
+(`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`); the mock-up flow borrows a few lines from three MIT skills, each with its licence file there: `ui-designer` of [daymade/claude-code-skills](https://github.com/daymade/claude-code-skills) (`LICENSE-daymade-claude-code-skills.txt`), `mockup-parity` of [grasmash/drupal-claude-skills](https://github.com/grasmash/drupal-claude-skills) (`LICENSE-grasmash-drupal-claude-skills.txt`) and `pixel` of [simota/agent-skills](https://github.com/simota/agent-skills) (`LICENSE-simota-agent-skills.txt`). The `second-brain` skill adapts the "Remember" part of
 [mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
 (`ticket-flow\LICENSE-mattpocock-skills.txt`); the `handoff` skill uses its line "True then: check the code before acting". The `writing-for-agents` skill is Matt Pocock's
 `writing-for-agents` from the same repo, with a few lines of ours, MIT license

@@ -1,13 +1,16 @@
 ---
 name: ui-standards
-description: Design rules and a searchable design catalog (styles, colours, font pairs, UX rules, GSAP motion) for dashboards, tools and web pages. Use before writing or changing HTML, CSS, templates or page JavaScript, and when reviewing how a page looks.
+description: Design rules, a searchable design catalog (styles, colours, font pairs, UX rules, GSAP motion) and the mock-up flow for a new page, for dashboards, tools and web pages. Use before writing or changing HTML, CSS, templates or page JavaScript, and when reviewing how a page looks.
 ---
-<!-- Engine, data and references: copied unchanged from github.com/nextlevelbuilder/ui-ux-pro-max-skill
-     v2.15.0, commit eceaaca (2026-12-03), MIT (LICENSE-ui-ux-pro-max.txt). Recreated 2026-12-03. -->
+<!-- Engine, data and references: copied unchanged from github.com/nextlevelbuilder/ui-ux-pro-max-skill v2.15.0, commit 8b1c526 (2026-12-15, read 2026-12-14), MIT (LICENSE-ui-ux-pro-max.txt). -->
+<!-- Mock-up flow lines borrowed from github.com/daymade/claude-code-skills `ui-designer`, commit 911825e, MIT (LICENSE-daymade-claude-code-skills.txt): study the reference pictures for colours, fonts, components and spacing, a helper for many pictures. -->
+<!-- Mock-up flow lines borrowed from github.com/grasmash/drupal-claude-skills `mockup-parity`, commit 19514f4, MIT (LICENSE-grasmash-drupal-claude-skills.txt): the approved mock-up is the law for the look, read values from its CSS, element by element, never drop a working feature. -->
+<!-- Mock-up flow lines borrowed from github.com/simota/agent-skills `pixel`, commit 80dade0, MIT (LICENSE-simota-agent-skills.txt): a font name from a picture is a guess, JPEG colours drift, screenshot compare with 3 fix rounds at most. -->
 <!-- improvement: this file is our own, in plain English. Moved into the ticket-flow plugin 2026-12-05
      (0.2.3): colleagues call it ticket-flow:ui-standards. Our house rules sit on top of the catalog.
      Left out: the tests, validate_data.py, and the repo's other skills (brand, slides, logo, banner). -->
-<!-- Added 2026-12-04: step 2 offers "3 samples" (samples.md). -->
+<!-- Added 2026-12-04: step 2 offers "3 samples" (samples.md). 2026-12-14 (setup rethink M23): the mock-up flow
+     the engineer agreed 2026-12-12, laptop width only. -->
 
 # UI standards
 
@@ -75,9 +78,44 @@ general advice, not a catalog match. Results are suggestions. They never beat th
    | Icons | `--domain icons` |
    | How to do it in the stack | `--stack html-tailwind` (also `react`, `react-native`, `vue`, `nextjs`, ...) |
 5. **Check before the engineer tests.**
-   - Phone and desktop widths in a real browser, if this session has one. Say so if it doesn't.
+   - Laptop width only, unless the project's CLAUDE.md asks for phone. Look in a real browser, if this
+     session has one. Say so if it doesn't.
    - Run `design:accessibility-review`, if it's installed.
    - Mobile app UI: read `references/pro-rules.md` and go through its checklist.
+
+## A new page: the mock-up flow
+
+A new page file is built from a mock-up the engineer approved. A change to an existing page skips this.
+The engineer typed "no mock-up for this one": skip steps 4 to 6 for that page. The project checks refuse a
+new `.html` page without one of the two.
+
+1. **Pictures.** When this skill loads, the hook hands the names of the pictures in the second brain's
+   `ui_references/`. None there: tell the engineer the hook's line word for word, and wait until they add
+   pictures or say go on without.
+2. **Open them.** Read each picture with the Read tool. More than 4: one helper agent reads them and hands
+   back step 3's notes, so this chat stays small.
+3. **Write what you see:** colours (hex), fonts, text sizes, spacing, corners, shadows, how cards and
+   tables look. The pictures are a reference for colours, fonts and spacing, never a copy: the page is a
+   new design for this project. A font name read from a picture is a guess: say so. A JPEG's colours drift:
+   write "about #1E2A3A".
+4. **One mock-up.** One HTML file of the whole page: `design-system/mockup-<page>.html` (`<page>` = the
+   page file's name without `.html`). Made-up data, the house rules below, colours as hex in `:root`.
+   Laptop width (1440 px).
+5. **Ask.** Run `python3 "${CLAUDE_SKILL_DIR}/scripts/mockup_yes.py" ask design-system/mockup-<page>.html`
+   (Windows: `python`). Give the engineer the command to open it (`open <file>`; Windows `start <file>`)
+   and ask: "Is this the look? Type yes, or say what to change."
+6. **A change or a yes.** A change: edit the mock-up, then step 5 again. A yes: the mock-up is approved and
+   is now the reference. It is the law for the look, not a reason to drop a working feature it does not
+   show: ask about those.
+7. **The real page.** Exactly like the mock-up: same layout, colours, fonts, sizes and spacing;
+   only the data differs. Copy the exact values from the mock-up's CSS; never guess them from how it looks.
+8. **Compare.** Run `python3 "${CLAUDE_SKILL_DIR}/scripts/compare_mockup.py" <mock-up> <page file or
+   address>`. It saves both side by side and a difference picture (red = differs) next to the mock-up,
+   and prints the share of pixels that differ. Read both pictures.
+9. **Fix.** Go element by element, top to bottom: there or missing, size, colour, position, spacing. Fix,
+   then step 8 again. 3 rounds at most: then tell the engineer what is still different. No Playwright: the
+   script says so; the engineer compares by eye and says what to change.
+10. **The final look.** The engineer opens the page and says done, or what to change.
 
 ## House rules (these beat the catalog)
 
