@@ -1,15 +1,20 @@
 """Lazy loading (setup rethink M16): a rule text is handed at the moment it is needed, not at every session start.
 
-Seven moments, one table (MOMENTS: moment -> how, text file). Each text lives in the skill that does that job, one
-copy, and that skill's other files link to it. Two ways to hand one:
+Seven moments, one table (MOMENTS: moment -> how, text file). M18 adds its rows to the same table: the logging
+text per laptop (gate_laptop), the wait-what steps and the new decision record text (gate_words). Each text lives in
+the skill that does that job, one copy, and that skill's other files link to it; a whole SKILL.md is handed as its
+body (no front matter, no comments). Three ways to hand one:
 - refuse once: the first Write/Edit of such a file this session is refused, with the text as the reason. The same
   edit goes through the second time. Used where the rules shape a file before it is written.
 - late: the text rides on the event's answer (additionalContext). Used where nothing is about to be written: a
   review that came back, a session start, a typed message.
-Each text once per session; a /compact hands them again. A text file that is missing or longer than MAX_TEXT
-hands nothing and logs one FLAG line.
+- every time: late, with no mark: the wait-what steps come each time a message asks again.
+Each other text once per session (the decision text once per file: the caller names the mark); a /compact hands
+them again. A text file that is missing or longer than MAX_TEXT
+hands nothing and logs one FLAG line; the cap holds on the text that is handed.
 
-Off unless the project's gates.json has "new_guards": "on": then each would-be hand only logs WOULD-HAND.
+Off unless the project's gates.json has "new_guards": "on": then each would-be hand only logs WOULD-HAND and marks
+nothing, so a switch turned on mid-session still hands the text.
 
 Skips:
 - refuse once: every file not in the table (PLAN.md and requirements.md count only at the project's top), files
@@ -20,6 +25,7 @@ Skips:
   own beyond the pasted ticket.
 """
 
+import re
 from pathlib import Path
 
 import gate_core
@@ -28,7 +34,7 @@ import gate_proof
 
 SKILLS = gate_edit.PLUGIN_ROOT / "skills"
 MAX_TEXT = 2000  # Several texts on one event stay under Claude Code's 10,000-character cap.
-REFUSE, LATE = "refuse once", "late"
+REFUSE, LATE, EVERY = "refuse once", "late", "every time"
 MOMENTS = {
     "test-file": (REFUSE, "build-milestone/at-test-file.md"),
     "page-file": (REFUSE, "ui-standards/at-page-file.md"),
@@ -38,7 +44,13 @@ MOMENTS = {
     "new-folder": (LATE, "clear-ticket/at-new-folder.md"),
     "ticket-done": (LATE, "build-milestone/at-ticket-done.md"),     # done or reopen: one moment, two texts
     "reopen": (LATE, "plan-milestones/at-reopen.md"),
+    "python-personal": (LATE, "build-milestone/at-python-personal.md"),   # 18b: the first .py write, by laptop
+    "python-work": (LATE, "build-milestone/at-python-work.md"),
+    "wait-what": (EVERY, "wait-what/SKILL.md"),                          # 18c: the skill's body
+    "new-decision": (LATE, "domain-modeling/at-new-decision.md"),        # 18c: once per new record
 }
+FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.S)
+COMMENT = re.compile(r"<!--.*?-->", re.S)
 TOP_FILES = {"PLAN.md": "plan", "requirements.md": "requirements"}
 EDIT_TOOLS = ("Write", "Edit", "MultiEdit")
 CARRIERS = ("PostToolUse", "UserPromptSubmit", "Stop")  # events whose answer can carry a text that is due
@@ -55,14 +67,21 @@ def rule_of(moment):
     return f"rules-{moment}"
 
 
+def skill_body(text):
+    """A SKILL.md without its front matter and comments: the steps alone."""
+    return COMMENT.sub("", FRONT_MATTER.sub("", text)).strip()
+
+
 def text_for(root, session, moment):
-    """The moment's text, or None (missing or too long, with one FLAG line)."""
+    """The moment's text, or None (missing or too long, with one FLAG line). A SKILL.md gives its body."""
     name = MOMENTS[moment][1]
     try:
         text = (SKILLS / name).read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError) as err:
         gate_core.finding(root, session, "FLAG", "rules-text", f"{name} not handed, it can't be read: {err}")
         return None
+    if Path(name).name == "SKILL.md":
+        text = skill_body(text)
     if not text or len(text) > MAX_TEXT:
         gate_core.finding(root, session, "FLAG", "rules-text",
                           f"{name} not handed: {len(text)} characters, it must hold 1 to {MAX_TEXT}")
@@ -80,9 +99,14 @@ def mark(root, session, moment, key="handed"):
     gate_core.save_notes(root, session, notes)
 
 
-def hand(root, session, moment, what):
-    """Hand the moment's text once this session: as a refusal or a late text. Off = a WOULD-HAND line."""
-    if handed(root, session, moment):
+def hand(root, session, moment, what, key=None):
+    """Hand the moment's text once this session: as a refusal or a late text. Off = a WOULD-HAND line.
+
+    key = the mark in the session notes (the moment unless named, as the decision text is once per file).
+    An "every time" moment keeps no mark."""
+    how = MOMENTS[moment][0]
+    key = key or moment
+    if how != EVERY and handed(root, session, key):
         return
     text = text_for(root, session, moment)
     if text is None:
@@ -91,14 +115,14 @@ def hand(root, session, moment, what):
     if not gate_core.new_guards_on(root):
         gate_core.finding(root, session, "WOULD-HAND", rule, what)
         return
-    how = MOMENTS[moment][0]
     if how == REFUSE:
         if gate_core.refusals is None:          # only PreToolUse reaches here, and it can always be refused
             return
         gate_core.refusals.append((rule, text))
     else:
         gate_core.add_text(text)
-    mark(root, session, moment)
+    if how != EVERY:
+        mark(root, session, key)
     gate_core.record(root, "HANDED", rule, f"{how}: {what}")
 
 

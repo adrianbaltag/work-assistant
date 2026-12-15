@@ -10,7 +10,12 @@
 Skips: wait-what = nothing (every typed message is read); glossary = every file not named GLOSSARY.md, Bash;
 decisions = a file that exists already, files outside docs/decisions/, Bash.
 
-Refusals go through gate_core.guard and texts through gate_late, so both follow the new_guards switch.
+Refusals go through gate_core.guard and texts through gate_hand (its wait-what and new-decision rows), so both
+follow the new_guards switch.
+
+The glossary guard runs from the file's own project, or, for a GLOSSARY.md in no project (the work folder's one
+glossary sits at its top, outside the ticket folders), from the project the session started in
+(gate_run.outside_glossary_guards), as the brain guards do. A session started outside any project: no check.
 """
 
 import re
@@ -19,22 +24,18 @@ from pathlib import Path
 
 import gate_core
 import gate_edit
-import gate_late
+import gate_hand
 import gate_milestones
 import gate_proof
 
-WAIT_WHAT = gate_edit.PLUGIN_ROOT / "skills" / "wait-what" / "SKILL.md"
+WAIT_WHAT = gate_hand.SKILLS / gate_hand.MOMENTS["wait-what"][1]
 QUESTION = re.compile(r"\?{1,2}")
 NOT_WORD = re.compile(r"\b(?:dont|do\s+not)\s+([a-z]+)")
 UNDERSTAND = "understand"
 APOSTROPHES = ("'", "’")
-FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.S)
-COMMENT = re.compile(r"<!--.*?-->", re.S)
 GLOSSARY = "glossary.md"
 ADDRESS = re.compile(r"https?://|\bwww\.", re.I)
 DECISIONS = "docs/decisions/"
-DECISION_TEXT = ("A new decision record: add its brain line with the ticket-flow:second-brain skill, after the "
-                 "user's yes.")
 NEW_KEY = "new_decisions"
 
 
@@ -67,18 +68,11 @@ def asks_again(text):
     return any(one_off(word, UNDERSTAND) for word in NOT_WORD.findall(plain))
 
 
-def skill_body(text):
-    """A SKILL.md without its front matter and comments: the steps alone."""
-    return COMMENT.sub("", FRONT_MATTER.sub("", text)).strip()
-
-
 def on_prompt(root, event):
     """Hand the wait-what steps when the message asks again. Every time, not once per session."""
     if not asks_again(gate_proof.typed_text(event.get("prompt") or "")):
         return
-    session = event.get("session_id")
-    text = gate_late.read(root, session, WAIT_WHAT, limit=10 * gate_late.MAX_TEXT)
-    gate_late.hand(root, session, "wait-what", skill_body(text) if text else None, once=False)
+    gate_hand.hand(root, event.get("session_id"), "wait-what", "typed")
 
 
 # ---------- the glossary guard ----------
@@ -132,4 +126,4 @@ def after_edit(root, session_id, path):
         return
     notes[NEW_KEY] = [item for item in waiting if item != path]
     gate_core.save_notes(root, session_id, notes)
-    gate_late.hand(root, session_id, f"decision {path}", DECISION_TEXT)
+    gate_hand.hand(root, session_id, "new-decision", path, key=f"new-decision {path}")

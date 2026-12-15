@@ -2,7 +2,7 @@
 decisions guard. (The dashboard how-to is tested in tests/test_two_way_hooks.py.)
 
 Each guard refuses where the project has "new_guards": "on", else it logs; each text is handed there, else
-"would-hand" is logged. All folders are fake (tmp_path), every word made up.
+WOULD-HAND is logged (gate_hand). All folders are fake (tmp_path), every word made up.
 """
 
 import io
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import gate_edit
-import gate_late
+import gate_hand
 import gate_words
 import gates
 
@@ -92,17 +92,31 @@ def test_the_steps_are_only_logged_without_the_switch(repo, capsys):
     fire(prompt(repo, "?"))
 
     assert handed(capsys) == ""
-    assert "would-hand wait-what" in log_of(repo)
+    assert "WOULD-HAND rules-wait-what typed" in log_of(repo)
 
 
 def test_the_steps_are_the_wait_what_skill_body_with_its_credit():
     skill = gate_words.WAIT_WHAT.read_text(encoding="utf-8")
-    body = gate_words.skill_body(skill)
+    body = gate_hand.skill_body(skill)
 
     assert skill.startswith("---\nname: wait-what\n")
     assert "mattpocock/skills" in skill and "LICENSE-mattpocock-skills.txt" in skill
     assert body.startswith(STEPS) and "---" not in body and "mattpocock" not in body
-    assert 0 < len(body) <= gate_late.MAX_TEXT
+    assert 0 < len(body) <= gate_hand.MAX_TEXT
+
+
+def test_wait_what_steps_too_long_to_hand_hand_nothing_and_are_flagged(repo, capsys, monkeypatch, tmp_path):
+    """The cap holds on the body that is handed, at run time: a longer skill must not ride on the event."""
+    guards_on(repo)
+    monkeypatch.setattr(gate_hand, "SKILLS", tmp_path / "skills")
+    skill = tmp_path / "skills" / "wait-what" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("---\nname: wait-what\n---\n" + STEPS + "x" * gate_hand.MAX_TEXT + "\n", encoding="utf-8")
+
+    fire(prompt(repo, "?"))
+
+    assert handed(capsys) == ""
+    assert "FLAG rules-text" in log_of(repo) and "wait-what/SKILL.md" in log_of(repo)
 
 
 # ---------- the glossary guard ----------
@@ -146,6 +160,38 @@ def test_without_the_secret_shapes_the_address_check_still_runs(repo, monkeypatc
 
     assert fire(write(repo, "GLOSSARY.md", "https://wiki.example.test\n")) == 2
     assert "FLAG glossary" in log_of(repo)
+
+
+def team_glossary(tmp_path, switch="on"):
+    """The work folder's one GLOSSARY.md sits at its top, outside the ticket folders; a ticket folder below it."""
+    top = tmp_path / "work_jira"
+    ticket = top / "NEW-1"
+    (ticket / ".claude").mkdir(parents=True)
+    (ticket / ".claude" / "gates.json").write_text(json.dumps({"new_guards": switch}), encoding="utf-8")
+    return top / "GLOSSARY.md", ticket
+
+
+def test_the_team_glossary_outside_the_ticket_goes_by_the_ticket_session(tmp_path, capsys):
+    glossary, ticket = team_glossary(tmp_path)
+    event = write(ticket, "x", "https://wiki.example.test\n")
+    event["tool_input"]["file_path"] = str(glossary)
+
+    assert fire(event) == 2
+    assert "glossary" in capsys.readouterr().err
+    assert "BLOCKED glossary" in log_of(ticket)
+
+
+def test_the_team_glossary_only_logs_without_the_switch_and_plain_words_pass(tmp_path):
+    glossary, ticket = team_glossary(tmp_path, switch="off")
+    event = write(ticket, "x", "https://wiki.example.test\n")
+    event["tool_input"]["file_path"] = str(glossary)
+    plain = write(ticket, "x", "# Glossary\n\n- **Lab**: the test bench.\n")
+    plain["tool_input"]["file_path"] = str(glossary)
+
+    assert fire(event) == 0
+    assert "WOULD-BLOCK glossary" in log_of(ticket)
+    guards_on(ticket)
+    assert fire(plain) == 0
 
 
 # ---------- the decisions guard ----------

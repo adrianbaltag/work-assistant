@@ -4,7 +4,7 @@ Missing, or any other value, counts as work; another value also logs one FLAG li
 Three guards hang on it:
 1. Logging, personal only: a .py file whose text after the edit imports another logging package is refused
    (code-work.md "Logging": the standard logging library only). At work the team's logging wins.
-2. The logging text, once per session at the first .py write: the personal or the work one (gate_late).
+2. The logging text, once per session at the first .py write: the personal or the work one (a gate_hand row).
 3. No plugin edits at work: a file tool on a file inside a ticket-flow plugin folder (the clone, any cache copy).
    Goes by the project the session started in, as the brain guards do (gate_run.outside_guards).
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import gate_core
 import gate_edit
-import gate_late
+import gate_hand
 import gate_milestones
 
 SETTING = "machine"
@@ -26,8 +26,6 @@ LAPTOPS = ("work", "personal")
 DEFAULT = "work"
 OTHER_LOGGING = ("loguru", "structlog", "logbook", "logzero", "eliot")
 IMPORT = re.compile(rf"^\s*(?:import|from)\s+({'|'.join(OTHER_LOGGING)})\b", re.M)
-TEXTS = gate_edit.PLUGIN_ROOT / "skills" / "build-milestone"
-LOGGING_TEXTS = {"personal": TEXTS / "at-python-personal.md", "work": TEXTS / "at-python-work.md"}
 PLUGIN_NAME = "ticket-flow"
 PLUGIN_FILE = Path(".claude-plugin") / "plugin.json"
 
@@ -74,9 +72,7 @@ def after_python_edit(root, config, session_id, path):
     """The logging text for this laptop, once per session, after the first .py write."""
     if not is_python(config, path):
         return
-    file = LOGGING_TEXTS[machine(root, session_id)]
-    if file.name not in gate_core.read_notes(root, session_id).get(gate_late.NOTES_KEY, []):
-        gate_late.hand(root, session_id, file.name, gate_late.read(root, session_id, file))
+    gate_hand.hand(root, session_id, f"python-{machine(root, session_id)}", path)
 
 
 def plugin_folder(root, file_path):

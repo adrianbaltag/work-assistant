@@ -84,18 +84,24 @@ def work(tmp_path, monkeypatch):
 # ---------- the table ----------
 
 def test_every_text_file_exists_and_is_short():
-    assert len({moment for moment in gate_hand.MOMENTS}) == 8   # 7 moments: done or reopen has two texts
+    # 7 moments (done or reopen has two texts), and 18b-c's rows: logging per laptop, wait-what, a new decision
+    assert len({moment for moment in gate_hand.MOMENTS}) == 12
     for moment, (how, name) in gate_hand.MOMENTS.items():
         file = gate_hand.SKILLS / name
-        assert how in ("refuse once", "late"), moment
+        assert how in ("refuse once", "late", "every time"), moment
         assert file.is_file(), name
-        assert 0 < len(file.read_text(encoding="utf-8").strip()) <= gate_hand.MAX_TEXT, name
+        text = file.read_text(encoding="utf-8").strip()
+        if file.name == "SKILL.md":            # a whole skill is handed as its body: the cap holds on that
+            text = gate_hand.skill_body(text)
+        assert 0 < len(text) <= gate_hand.MAX_TEXT, name
 
 
 def test_each_skill_links_to_its_texts():
     """Moved, never copied: the skill points to its text file."""
     for _, name in gate_hand.MOMENTS.values():
         skill, file = name.split("/")
+        if file == "SKILL.md":                 # the skill's own steps: nothing moved out, nothing to link
+            continue
         linked = " ".join(path.read_text(encoding="utf-8") for path in (gate_hand.SKILLS / skill).glob("*.md")
                           if path.name != file)
         assert file in linked, name

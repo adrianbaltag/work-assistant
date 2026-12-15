@@ -1,7 +1,7 @@
 """Milestone 18b: which laptop (machine= in settings.ini), logging per laptop, no plugin edits at work.
 
 Missing or any other value = work. Each guard refuses where the project has "new_guards": "on", else it logs; each
-text is handed there, else "would hand" is logged. All folders are fake (tmp_path).
+text is handed there (gate_hand), else WOULD-HAND is logged. All folders are fake (tmp_path).
 """
 
 import io
@@ -10,8 +10,8 @@ import json
 import pytest
 
 import gate_edit
+import gate_hand
 import gate_laptop
-import gate_late
 import gates
 
 
@@ -173,13 +173,24 @@ def test_the_logging_text_is_only_logged_without_the_switch(repo, home, capsys):
     fire(write(repo, repo / "app.py", name="PostToolUse"))
 
     assert handed(capsys) == ""
-    assert "would-hand" in log_of(repo)
+    assert "WOULD-HAND rules-python-personal app.py" in log_of(repo)
+
+
+def test_the_logging_text_still_comes_when_the_switch_goes_on_mid_session(repo, home, capsys):
+    set_machine(home, "personal")
+    fire(write(repo, repo / "app.py", name="PostToolUse"))
+    capsys.readouterr()
+    guards_on(repo)
+
+    fire(write(repo, repo / "app.py", name="PostToolUse"))
+
+    assert "job_kit" in handed(capsys)
 
 
 def test_a_missing_text_file_hands_nothing_and_is_flagged(repo, home, capsys, monkeypatch, tmp_path):
     set_machine(home, "personal")
     guards_on(repo)
-    monkeypatch.setitem(gate_laptop.LOGGING_TEXTS, "personal", tmp_path / "gone.md")
+    monkeypatch.setattr(gate_hand, "SKILLS", tmp_path / "gone")
 
     fire(write(repo, repo / "app.py", name="PostToolUse"))
 
@@ -188,9 +199,9 @@ def test_a_missing_text_file_hands_nothing_and_is_flagged(repo, home, capsys, mo
 
 
 def test_both_logging_texts_exist_and_are_short():
-    for file in gate_laptop.LOGGING_TEXTS.values():
-        text = file.read_text(encoding="utf-8")
-        assert 0 < len(text) <= gate_late.MAX_TEXT
+    for laptop in gate_laptop.LAPTOPS:
+        text = (gate_hand.SKILLS / gate_hand.MOMENTS[f"python-{laptop}"][1]).read_text(encoding="utf-8")
+        assert 0 < len(text) <= gate_hand.MAX_TEXT
         assert "what failed and why" in text and "secret" in text
 
 

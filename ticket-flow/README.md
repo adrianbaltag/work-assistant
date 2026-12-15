@@ -380,9 +380,10 @@ reads what Claude Code sends once, then runs two halves in that same Python:
      (`skills/build-milestone/at-python-*.md`).
    - `gate_words.py`: a typed `?`, `??` or "don't understand" (loosely spelled) hands the steps of
      `skills/wait-what/SKILL.md`, every time; a `GLOSSARY.md` with a web address or a login is
-     refused; a new file in `docs/decisions/` hands "add its brain line, after the user's yes".
-   Texts ride on the event (`gate_late.py`), only where the switch is on; elsewhere `gates.log` gets
-   a `would-hand` line.
+     refused (the work folder's top `GLOSSARY.md` too, by the ticket the session started in); a new file
+     in `docs/decisions/` hands `skills/domain-modeling/at-new-decision.md`.
+   These texts are rows in `gate_hand.py`'s table, as the 0.2.33 ones: handed only where the switch
+   is on; elsewhere `gates.log` gets a `WOULD-HAND` line.
 
    The page guards (0.2.39, `gates/gate_ui.py`): when `ui-standards` loads (the Skill tool, or typed), Claude
    gets the picture names in the brain's `ui_references/` (png, jpg, jpeg, webp) and whether they changed since

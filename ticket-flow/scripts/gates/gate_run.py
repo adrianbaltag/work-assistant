@@ -14,7 +14,6 @@ import gate_git
 import gate_hand
 import gate_handoff
 import gate_laptop
-import gate_late
 import gate_milestones
 import gate_proof
 import gate_review
@@ -179,8 +178,6 @@ def handle(root, event):
     is_tool_event = name in ("PreToolUse", "PostToolUse")
     minutes = gate_milestones.on_event(root, config, event)
     if name == "SessionStart":
-        if event.get("source") == "compact":
-            gate_late.forget(root, event.get("session_id"))
         write_brief(root, config, minutes, event.get("session_id"))
     elif name == "UserPromptSubmit":
         gate_proof.note_typed(root, config, event)
@@ -227,7 +224,7 @@ def run(event):
         elif root is None and where == "SessionStart":
             write_outside_text(event)
         refused = (gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
-                   + bring_in_guards(event) + plugin_guards(event))
+                   + bring_in_guards(event) + plugin_guards(event) + outside_glossary_guards(event))
         write_texts(event)
         return set_test_command_guard(root, event) + refused
     except Exception:
@@ -347,6 +344,31 @@ def plugin_guards(event):
         gate_core.record_failure(root, "plugin guard")
         return []
 
+
+
+def outside_glossary_guards(event):
+    """Before a Write or Edit of a GLOSSARY.md in no project: the glossary guard (gate_words). Returns the refusals.
+
+    The work folder's one glossary sits at its top, outside the ticket folders, so this goes by the project the
+    session started in, as brain_guards does. A GLOSSARY.md inside a project is checked by that project (on_edit).
+    """
+    if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") not in EDIT_TOOLS:
+        return []
+    path = (event.get("tool_input") or {}).get("file_path") or ""
+    if Path(path).name.casefold() != gate_words.GLOSSARY or project_of(event) is not None:
+        return []
+    start = gate_core.start_folder(event)
+    root = gate_core.find_project(start) if start else None
+    if root is None:
+        return []
+    try:
+        gate_core.start_refusing(old_checks=False)
+        gate_words.check_glossary(root, event.get("session_id"), path, event)
+        return gate_core.stop_refusing()
+    except Exception:
+        gate_core.stop_refusing()
+        gate_core.record_failure(root, "glossary guard")
+        return []
 
 def projects_in_commit(top, top_project):
     """The top folder's project, and each project the staged files belong to, once.
