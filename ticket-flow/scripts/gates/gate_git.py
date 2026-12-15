@@ -7,7 +7,8 @@ Skips (each guard leaves these alone):
 - the user's own typed commands: only Claude's Bash calls reach a hook;
 - a CLAUDE.md that is not the one at the project's top (the Git-line guard);
 - an edit of the top CLAUDE.md that leaves its `Git:` line as it was;
-- e2e: a commit with no staged code, a project with no tests/e2e folder;
+- e2e: a commit with no staged code, a project with no tests/e2e folder. The hook fires before the
+  command runs, so what an earlier `git add` / `git rm` in it names counts as staged;
 - delete guard: files not matching test_globs, `mv` and `git mv` (a moved test is kept);
 - set_test_command.py: reading or testing it (`cat`, `grep`, `pytest`), only running it counts.
 
@@ -98,10 +99,31 @@ def git_call(part):
     return (rest[0], rest[1:]) if rest else None
 
 
-def git_calls(command):
-    """Every git call in a command line: each command of a chain on its own, heredoc bodies left out."""
-    calls = (git_call(part) for part in gate_edit.split_commands(without_heredocs(command)))
-    return [call for call in calls if call]
+def git_folder(part, folder):
+    """The folder a git command works in: the folder it starts in, moved by each `-C <path>` before the subcommand."""
+    words = command_words(part)[1:]
+    while words and words[0].startswith("-"):
+        option = words.pop(0)
+        if option in GIT_VALUE_OPTIONS and words:
+            value = words.pop(0)
+            if option == "-C":
+                folder = folder / value
+    return folder
+
+
+def chain_calls(command, folder):
+    """Every git call in a command line, in order, as (its folder, subcommand, arguments).
+    Heredoc bodies are left out; a `cd` earlier in the chain moves the start folder."""
+    calls = []
+    for part in gate_edit.split_commands(without_heredocs(command)):
+        words = command_words(part)
+        if words and words[0] == "cd" and len(words) > 1:
+            folder = folder / words[1]
+            continue
+        call = git_call(part)
+        if call:
+            calls.append((git_folder(part, folder), *call))
+    return calls
 
 
 def is_short_flag(word):
@@ -181,15 +203,20 @@ def check_shell(root, session_id, event):
     file, and a commit's e2e tests and staged test deletions."""
     command = (event.get("tool_input") or {}).get("command") or ""
     check_deletes(root, session_id, event, command)
-    for sub, args in git_calls(command):
+    adds, removes = [], []  # what an earlier `git add` / `git rm` in this chain will stage: none ran yet
+    for folder, sub, args in chain_calls(command, Path(event.get("cwd") or root)):
         if sub == "push":
             check_push(root, session_id, args)
-        elif sub == "add" and adds_all(args):
-            gate_core.guard(root, session_id, "add-all", "git add of every file: name the files one by one")
+        elif sub == "add":
+            if adds_all(args):
+                gate_core.guard(root, session_id, "add-all", "git add of every file: name the files one by one")
+            adds += pathspecs(root, folder, args)
+        elif sub == "rm":
+            removes += pathspecs(root, folder, args)
         elif sub == "commit":
             if commits_all(args):
                 gate_core.guard(root, session_id, "add-all", "git commit -a adds every changed file")
-            check_commit(root, session_id)
+            check_commit(root, session_id, adds, removes)
 
 
 def check_push(root, session_id, args):
@@ -312,8 +339,9 @@ def check_deletes(root, session_id, event, command):
         if words and words[0] == "cd" and len(words) > 1:
             folder = folder / words[1]
             continue
+        start = git_folder(part, folder) if git_call(part) else folder
         for target in delete_targets(part):
-            if holds_a_test(root, config, (folder / target).resolve()):
+            if holds_a_test(root, config, (start / target).resolve()):
                 gate_core.guard(root, session_id, "test-delete", f"{target}: a test file is deleted")
                 return
 
@@ -323,16 +351,45 @@ def staged(root, *filters):
                                                   *filters).split("\0") if path]
 
 
-def staged_test_deletes(root, config):
-    return [path for path in staged(root, "--diff-filter=D") if gate_core.matches(path, config["test_globs"])]
+def pathspecs(root, folder, args):
+    """The paths a `git add` / `git rm` names, relative to the project. No path (`git add -u`) = its whole folder.
+    Paths outside the project are left out."""
+    words = [word for word in args if not word.startswith("-")] or ["."]
+    specs = (gate_core.relative(root, folder / word) for word in words)
+    return [spec for spec in specs if spec]
 
 
-def check_commit(root, session_id):
-    """Claude's `git commit`: a staged test deletion, and the e2e tests when code is staged."""
+def to_be_added(root, specs, *filters):
+    """What `git add <specs>` will stage: changed or deleted tracked files, and new files not ignored."""
+    if not specs:
+        return []
+    changed = gate_core.git_strict(root, "diff", "--name-only", "-z", "--relative", *filters, "--", *specs)
+    new = "" if filters else gate_core.git_strict(root, "ls-files", "--others", "--exclude-standard", "-z",
+                                                  "--", *specs)
+    return [path for path in (changed + new).split("\0") if path]
+
+
+def to_be_removed(root, specs):
+    """What `git rm <specs>` will stage as deleted: the tracked files those paths name."""
+    if not specs:
+        return []
+    return [path for path in gate_core.git_strict(root, "ls-files", "-z", "--", *specs).split("\0") if path]
+
+
+def staged_test_deletes(root, config, adds=(), removes=()):
+    """Staged test deletions, plus those an earlier `git add` / `git rm` in the same command will stage."""
+    paths = staged(root, "--diff-filter=D") + to_be_added(root, list(adds), "--diff-filter=D") \
+        + to_be_removed(root, list(removes))
+    return [path for path in dict.fromkeys(paths) if gate_core.matches(path, config["test_globs"])]
+
+
+def check_commit(root, session_id, adds=(), removes=()):
+    """Claude's `git commit`: a staged test deletion, and the e2e tests when code is staged.
+    The hook fires before any of the command runs, so an earlier `git add` / `git rm` in it counts as staged."""
     config = gate_core.load_config(root)
-    for path in staged_test_deletes(root, config):
+    for path in staged_test_deletes(root, config, adds, removes):
         gate_core.guard(root, session_id, "test-delete", f"{path}: the commit deletes a test file")
-    check_e2e(root, config, session_id)
+    check_e2e(root, config, session_id, to_be_added(root, list(adds)))
 
 
 def log_staged_test_deletes(root):
@@ -371,11 +428,12 @@ def run_e2e(root, config):
     return "red", f"{E2E_FOLDER} is red: {failed_summary(done.stdout + chr(10) + done.stderr)}"
 
 
-def check_e2e(root, config, session_id):
-    """e2e before Claude's commit, when code is staged. A green run for this exact code is not run again."""
+def check_e2e(root, config, session_id, adding=()):
+    """e2e before Claude's commit, when code is staged (or `adding`: about to be). A green run for this exact
+    code is not run again."""
     if not (Path(root) / E2E_FOLDER).is_dir():
         return
-    if not any(gate_core.matches(path, config["source_globs"]) for path in staged(root)):
+    if not any(gate_core.matches(path, config["source_globs"]) for path in staged(root) + list(adding)):
         return
     if not config["test_command"].strip():
         gate_core.finding(root, session_id, "FLAG", "e2e", "no test_command in gates.json, e2e not run")

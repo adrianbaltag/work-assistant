@@ -122,6 +122,46 @@ def test_a_red_e2e_only_logs_without_the_switch(e2e_repo):
     assert "WOULD-BLOCK e2e" in log_of(e2e_repo)
 
 
+@pytest.mark.parametrize("command", [
+    'git add app.py && git commit -m "save"', 'git -C sub add ../app.py && git commit -m "save"',
+    'cd sub && git add ../app.py && git commit -m "save"', 'git add -u; git commit -m "save"',
+])
+def test_a_joined_add_and_commit_still_runs_the_red_e2e(e2e_repo, command, capsys):
+    """The hook fires before `git add` runs: the files it names count as staged."""
+    e2e_test(e2e_repo, passes=False)
+    write(e2e_repo, "app.py", "VALUE = 2\n")
+    commit_all(e2e_repo, "red e2e")
+    write(e2e_repo, "app.py", "VALUE = 3\n")
+    (e2e_repo / "sub").mkdir()
+
+    assert fire(shell(e2e_repo, command)) == 2
+    assert "e2e" in capsys.readouterr().err
+
+
+def test_a_joined_add_of_a_new_code_file_still_runs_the_red_e2e(e2e_repo, capsys):
+    e2e_test(e2e_repo, passes=False)
+    commit_all(e2e_repo, "red e2e")
+    write(e2e_repo, "new_tool.py", "VALUE = 1\n")
+
+    assert fire(shell(e2e_repo, 'git add new_tool.py && git commit -m "add"')) == 2
+    assert "e2e" in capsys.readouterr().err
+
+
+def test_a_joined_add_of_docs_only_never_calls_the_runner(e2e_repo, monkeypatch):
+    write(e2e_repo, "notes.md", "# Notes\n")
+    write(e2e_repo, "app.py", "VALUE = 3\n")
+    monkeypatch.setattr(gate_git, "run_e2e", lambda root, config: pytest.fail("ran for docs"))
+
+    assert fire(shell(e2e_repo, 'git add notes.md && git commit -m "docs"')) == 0
+
+
+def test_an_add_after_the_commit_does_not_count(e2e_repo, monkeypatch):
+    write(e2e_repo, "app.py", "VALUE = 3\n")
+    monkeypatch.setattr(gate_git, "run_e2e", lambda root, config: pytest.fail("ran for a later add"))
+
+    assert fire(shell(e2e_repo, 'git commit -m "x"; git add app.py')) == 0
+
+
 def test_the_test_command_is_given_the_e2e_folder():
     assert gate_git.gate_proof.command_for("pytest -q", ["tests/e2e"], windows=False) == ["pytest", "-q", "tests/e2e"]
 
@@ -131,7 +171,7 @@ def test_the_test_command_is_given_the_e2e_folder():
 @pytest.mark.parametrize("command", [
     "rm tests/test_app.py", "rm -f tests/test_app.py", "rm -r tests", "rm -rf tests/", "git rm tests/test_app.py",
     "git rm -r tests", "del tests\\test_app.py", "erase tests/test_app.py", "Remove-Item tests/test_app.py",
-    "Remove-Item -Recurse tests", "ri tests/test_app.py", "cd sub && rm ../tests/test_app.py",
+    "Remove-Item -Recurse tests", "ri tests/test_app.py", "cd sub && rm ../tests/test_app.py", "git -C sub rm ../tests/test_app.py",
 ])
 def test_each_delete_form_of_a_test_file_is_refused(repo, command, capsys):
     guards_on(repo)
@@ -162,6 +202,23 @@ def test_a_staged_test_deletion_refuses_claudes_commit(repo, capsys):
 
     assert fire(shell(repo, 'git commit -m "drop"')) == 2
     assert "test-delete" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", [
+    'git -C sub rm ../tests/test_app.py && git commit -m "drop"',
+    'git add tests/test_app.py && git commit -m "drop"',
+])
+def test_a_joined_test_deletion_and_commit_is_refused(repo, command, capsys):
+    """`git -C` moves where git rm starts, and a deleted file named by `git add` is staged by it."""
+    guards_on(repo)
+    write(repo, "tests/test_app.py", "def test_x():\n    assert True\n")
+    commit_all(repo, "test")
+    (repo / "sub").mkdir()
+    if "git add" in command:
+        (repo / "tests" / "test_app.py").unlink()
+
+    assert fire(shell(repo, command)) == 2
+    assert "the commit deletes a test file" in capsys.readouterr().err
 
 
 def test_a_delete_only_logs_without_the_switch(repo):

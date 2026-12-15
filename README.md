@@ -452,7 +452,8 @@ Good to know:
   logged). No line yet: Claude asks you which at the start. Type `main, no push` or `branch, push`
   yourself; Claude adds only that line. The pasted `work_repos\CLAUDE.md` block says the same.
 - **Test rules (ticket-flow 0.2.34).** Before Claude commits code, the tests in `tests\e2e` run (if
-  that folder exists); red stops the commit. Claude can't delete a test file. No test command set
+  that folder exists); red stops the commit, also when `git add` and `git commit` are joined in one
+  command (0.2.36). Claude can't delete a test file. No test command set
   yet: Claude finds it and gives you one line to type yourself, for example
   `python <plugin folder>\scripts\set_test_command.py "python -m pytest -q"`. It saves the command in
   the project's `.claude\gates.json`, which only you change.
