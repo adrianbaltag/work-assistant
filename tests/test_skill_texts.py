@@ -475,3 +475,93 @@ def test_both_readmes_credit_each_matt_skill(readme, skill):
 
 def test_matt_skills_found():
     assert {"grilling", "grill-me", "domain-modeling", "retro"} <= set(MATT_SKILLS)
+
+
+# --- milestone 23: ui-standards (his 10-step mock-up flow, SH L577-588; 3 MIT skills borrowed from) ---------
+
+UI = SKILLS / "ui-standards"
+UI_UPSTREAM_COMMIT = "8b1c526"   # github.com/nextlevelbuilder/ui-ux-pro-max-skill, newest commit read 2026-12-14
+UI_BORROWED = {   # licence file -> (repo, commit read 2026-12-14)
+    "LICENSE-daymade-claude-code-skills.txt": ("daymade/claude-code-skills", "911825e"),
+    "LICENSE-grasmash-drupal-claude-skills.txt": ("grasmash/drupal-claude-skills", "19514f4"),
+    "LICENSE-simota-agent-skills.txt": ("simota/agent-skills", "80dade0"),
+}
+UI_FLOW = [
+    "ui_references/",
+    "a reference for colours, fonts and spacing, never a copy",
+    "design-system/mockup-<page>.html",
+    'scripts/mockup_yes.py" ask',
+    "same layout, colours, fonts, sizes and spacing",
+    "only the data differs",
+    "scripts/compare_mockup.py",
+    "3 rounds at most",
+    "compares by eye",
+    "Laptop width only, unless the project's CLAUDE.md asks for phone",
+    "no mock-up for this one",
+    "final look",
+]
+
+
+def test_m23_frontmatter_and_size():
+    fields = frontmatter(read("ui-standards"))
+    assert fields["name"] == "ui-standards"
+    assert 0 < len(fields["description"]) <= 1024
+    assert "Use before" in fields["description"] or "Use when" in fields["description"]
+    assert len(read("ui-standards").splitlines()) <= 500
+
+
+@pytest.mark.parametrize("marker", UI_FLOW)
+def test_ui_standards_has_the_agreed_line(marker):
+    assert marker in read("ui-standards")
+
+
+def test_ui_standards_has_ten_flow_steps_in_order():
+    flow = read("ui-standards").split("## A new page: the mock-up flow", 1)[1].split("\n## ", 1)[0]
+    numbers = [int(n) for n in re.findall(r"^(\d+)\. ", flow, re.M)]
+    assert numbers == list(range(1, 11))
+
+
+def test_ui_standards_drops_phone_widths_and_the_tokens_page():
+    text = read("ui-standards")
+    assert "Phone and desktop widths" not in text
+    assert "tokens page" not in text
+
+
+def test_ui_standards_upstream_credit_names_the_newest_commit():
+    credit = [line for line in read("ui-standards").splitlines()
+              if line.startswith("<!--") and "ui-ux-pro-max-skill" in line]
+    assert len(credit) == 1
+    assert UI_UPSTREAM_COMMIT in credit[0]
+    assert "LICENSE-ui-ux-pro-max.txt" in credit[0]
+
+
+@pytest.mark.parametrize("licence", sorted(UI_BORROWED))
+def test_ui_standards_credits_each_borrowed_skill(licence):
+    repo, commit = UI_BORROWED[licence]
+    assert (UI / licence).read_text(encoding="utf-8").startswith("MIT License")
+    credit = [line for line in read("ui-standards").splitlines() if line.startswith("<!--") and repo in line]
+    assert len(credit) == 1
+    assert commit in credit[0] and licence in credit[0]
+# --- milestone 26: small helpers (labels, skill fixes) --------------------------------------------------------------
+
+RETRO_SKILL_FIXES = [
+    "| Skills that ran | Did one need a fix that is forever?",
+    '"${CLAUDE_SKILL_DIR}/scripts/skill_runs.py" report',
+    "one-time, or every time?",
+    "<!-- 2026-12-14 fix: the time stamp was missing -->",
+    "keeps every safety rule, deny rule and gate",
+]
+
+
+@pytest.mark.parametrize("marker", RETRO_SKILL_FIXES)
+def test_retro_has_the_skill_fixes_line(marker):
+    assert marker in read("retro")
+
+
+def test_retro_ships_skill_runs():
+    assert (SKILLS / "retro" / "scripts" / "skill_runs.py").is_file()
+
+
+def test_writing_for_agents_points_to_check_labels():
+    assert '"${CLAUDE_SKILL_DIR}/scripts/check_labels.py"' in read("writing-for-agents")
+    assert (SKILLS / "writing-for-agents" / "scripts" / "check_labels.py").is_file()

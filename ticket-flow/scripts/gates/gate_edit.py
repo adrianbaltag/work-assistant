@@ -87,12 +87,16 @@ def note_skill(session_id, name):
 
 
 def check_skill(root, config, session_id, path):
-    """A front-end edit needs ui-standards to have run in this session."""
+    """A front-end edit needs ui-standards to have run in this session.
+
+    Refuses in block mode (an old check) and, since M23d, wherever "new_guards": "on" too.
+    """
     if Path(path).suffix.lower() not in FRONT_END_FILES or is_exempt(config, path):
         return
     if not skill_mark(session_id).exists():
         gate_core.finding(root, session_id, "WOULD-BLOCK", "skipped-skill",
-                          f"{path}: {UI_SKILL} hasn't run this session")
+                          f"{path}: {UI_SKILL} hasn't run this session",
+                          may_refuse=gate_core.old_checks_refuse or gate_core.new_guards_on(root))
 
 
 # ---------- writing-for-agents ----------
@@ -237,22 +241,30 @@ def check_colours(root, config, session_id, path):
         gate_core.finding(root, session_id, "FLAG", "raw-colour", f"tokens file {tokens} not found, colour check skipped")
         return
     text = (Path(root) / path).read_text(encoding="utf-8", errors="replace")
-    changed = gate_core.changed_lines(root, path)
     is_css = Path(path).suffix.lower() in CSS_FILES
+    for problem in colour_problems(text, gate_core.changed_lines(root, path), is_css):
+        gate_core.finding(root, session_id, "FLAG", "raw-colour", f"{path}:{problem}")
+
+
+def colour_problems(text, changed, is_css):
+    """'<line> not hex: rgb(' and '<line> #abc outside :root' for each new colour on a changed line.
+
+    Shared by the old check after an edit (FLAG) and the new guard before it (gate_ui, M23d).
+    """
     roots, scripts = root_blocks(text, is_css), spans(SCRIPT_BLOCK, text)
     styles = [(0, len(text))] if is_css else spans(STYLE_BLOCK, text)
 
     def on_new_line(match):
         return line_of(text, match) in changed
 
+    problems = []
     for match in filter(on_new_line, NON_HEX.finditer(text)):
         if not inside(match.start(), scripts):
-            gate_core.finding(root, session_id, "FLAG", "raw-colour",
-                              f"{path}:{line_of(text, match)} not hex: {match.group()}")
+            problems.append(f"{line_of(text, match)} not hex: {match.group()}")
     for match in filter(on_new_line, HEX.finditer(text)):
         if is_colour_value(text, match, styles) and not inside(match.start(), roots + scripts):
-            gate_core.finding(root, session_id, "FLAG", "raw-colour",
-                              f"{path}:{line_of(text, match)} {match.group()} outside :root")
+            problems.append(f"{line_of(text, match)} {match.group()} outside :root")
+    return problems
 
 
 # ---------- the brain guards (milestone 7b) ----------

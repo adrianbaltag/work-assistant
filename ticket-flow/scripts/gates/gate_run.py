@@ -15,6 +15,8 @@ import gate_hand
 import gate_handoff
 import gate_milestones
 import gate_proof
+import gate_ui
+import gate_bring_in  # after gate_core: a broken gate_core must be the first import to fail
 
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
 BRAIN_EDIT_TOOLS = (*EDIT_TOOLS, "NotebookEdit")
@@ -42,6 +44,8 @@ FIXES = {
     "handoff-shell": "Change the handoff with the Write or Edit tool, read it with the Read tool, and move it only "
                      "with swap_handoff.py.",
     "unfinished-session": "Write one line under '## Now working on' in handoffs/HANDOFF.md about where this stands.",
+    "bring-in-shell": "Bring the folder in with the bring-in-repo skill: its script moves all or nothing.",
+    "bring-in-edit": "Open Claude in that folder to start work on it.",
     "commit-check": "Get the missing proofs first: tests green, a code-reviewer PASS on this exact code, a changed "
                     "test, and the user's tested ok for screen work.",
     **{gate_hand.rule_of(moment): gate_hand.FIX for moment, (how, _) in gate_hand.MOMENTS.items()
@@ -54,6 +58,9 @@ FIXES = {
     "test-delete": "Keep the test. A wrong test is fixed, never deleted; if it truly must go, ask the user.",
     "test-command": "Give the user this command to type themselves; Claude never runs set_test_command.py.",
     "gates-file": "Leave .claude/gates.json as it is. Tell the user what should change; they edit it.",
+    "hex-root": "Make each new colour a hex token in the one :root block, and use var(--name) where it is needed.",
+    "mockup": "Follow the ui-standards mock-up flow (steps 4 to 6) for this page, or ask the user; only the user "
+              "can type: no mock-up for this one.",
 }
 
 
@@ -114,6 +121,7 @@ def on_edit(root, config, event):
         gate_handoff.check_edit(root, session, path, event)
         gate_git.check_claude_md(root, session, path, event)
         gate_edit.check_gates_file(root, session, path)
+        gate_ui.before_edit(root, config, session, path, event)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)
@@ -163,6 +171,7 @@ def handle(root, event):
             gate_proof.on_reviewer_stop(root, event)
         elif is_tool_event and tool == HANDBACK:
             gate_proof.on_reviewer_handback(root, event)
+    gate_ui.on_event(root, event)
     gate_hand.on_event(root, config, event)
 
 
@@ -180,6 +189,8 @@ def run(event):
         if skill:
             gate_edit.note_skill(event.get("session_id"), skill)
         root = project_of(event)
+        if root and where != "SessionEnd":
+            gate_ui.keep_mockup_yes(root)     # before anything can ask again (a shell command too)
         if root and event.get("tool_name") != SHELL:  # a shell command meets the shell guards only (7b, 17a)
             handle(root, event)
         elif root and event.get("hook_event_name") == "PreToolUse":
@@ -187,7 +198,8 @@ def run(event):
             gate_handoff.check_shell(root, event.get("session_id"), event)
         elif root is None and where == "SessionStart":
             write_outside_text(event)
-        refused = gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
+        refused = (gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
+                   + bring_in_guards(event))
         write_texts(event)
         return set_test_command_guard(root, event) + refused
     except Exception:
@@ -234,6 +246,27 @@ def shell_guards(root, event):
     except Exception:
         gate_core.stop_refusing()
         gate_core.record_failure(root, "shell guard")
+        return []
+
+
+def bring_in_guards(event):
+    """Before a file tool or a shell command: the two bring-in guards (gate_bring_in). Returns the refusals.
+
+    They go by the project the session started in, as the brain guards do.
+    """
+    if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") not in (*BRAIN_EDIT_TOOLS, SHELL):
+        return []
+    start = gate_core.start_folder(event)
+    root = gate_core.find_project(start) if start else None
+    if root is None:
+        return []
+    try:
+        gate_core.start_refusing(old_checks=False)
+        gate_bring_in.guard_event(root, event.get("session_id"), event, BRAIN_EDIT_TOOLS)
+        return gate_core.stop_refusing()
+    except Exception:
+        gate_core.stop_refusing()
+        gate_core.record_failure(root, "bring-in guard")
         return []
 
 

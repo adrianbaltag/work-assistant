@@ -12,26 +12,27 @@ and `settings.ini` live there, not in the plugin.
 | `plan-milestones` (skill) | Cuts the confirmed ticket into milestones, each with a proof. |
 | `build-milestone` (skill) | Builds one milestone per session: test, code, proof, review, tick. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
-| `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
+| `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. A new page starts from one HTML mock-up you approve (pictures you like, in the second brain's `ui_references/`, are its reference for colours, fonts and spacing, never a copy). Then the page is built exactly like it and compared with it (`compare_mockup.py`, with Playwright, 3 fix rounds at most; without Playwright you compare by eye). Laptop width only, unless the project's CLAUDE.md asks for phone. Works in any project. |
 | `second-brain` (skill) | Your own folder of lasting facts (`brain_folder=` in settings.ini): saves what you give right away, finds it later. |
 | `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole. Nothing else. |
-| `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. |
+| `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. Its `check_labels.py` checks every skill's label (description, name, fields), one line per skill. |
 | `grill-me` (skill) | You type `/ticket-flow:grill-me <your plan>`: Claude starts `grilling` on it. |
 | `grilling` (skill) | Questions you hard about a plan until nothing is assumed. Each question has a recommended answer; "yes" takes it. Saves each cleared-up word with `domain-modeling`. |
 | `domain-modeling` (skill) | Keeps the word list: one `GLOSSARY.md` at the top of the work folder (a repo outside it: its own, only if needed). A hard-to-undo choice can become a decision record in `docs/decisions/`. |
 | `systematic-debugging` (skill) | Finds a bug step by step: a failing command first, ranked causes, the fix test first, stop after 3 failed fixes. |
 | `tdd` (skill) | How to write a good test, one at a time, before the code. |
 | `research` (skill) | A background helper reads a tool's official docs and saves one short note with sources. |
-| `retro` (skill) | Looks back at a session: what to change in the setup, worst first, and where each fix goes. At work, plugin findings go to the second brain's `retro_issues\`. |
+| `retro` (skill) | Looks back at a session: what to change in the setup, worst first, and where each fix goes. At work, plugin findings go to the second brain's `retro_issues\`. Its `skill_runs.py` remembers each skill run and each correction, so a fix needed every time becomes one line in that skill. |
 | `wait-what` (skill) | Explains the last message again, in simple words, with one example. |
 | `to-questionnaire` (skill) | Writes a question sheet for the one person who can answer what you cannot. |
 | `caveman` (skill) | Very short answers, every technical fact kept, until "normal mode". |
 | `handoff` (skill) | The project's handoff, `handoffs/HANDOFF.md`: tick boxes that carry the work from one session to the next (from 0.2.28, test repos only). |
+| `doctor_due.py` (script) | Reminds you, once a day at most, when a setup checkup (`/doctor`) is due: 30 days after the last one, or sooner when skills, hooks, plugins or settings changed. `done` records a checkup, `diff` shows what is new in the newest report. |
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
-| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder. |
+| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain (makes it, hands Claude its index, keeps secrets out, checks the index), the project summary reminder, and in every folder: the `/doctor` reminder, the skill label check after a `SKILL.md` edit, and each skill run logged (in a test repo with `"new_guards": "on"`, Claude records each run as clean or a correction before it stops). |
 
 ## The flow
 
@@ -136,33 +137,34 @@ in the moved folder next: the hooks treat it like any other project folder.
 ### The project already has a folder in work_repos
 
 Example: the ticket folder `ABC-123` in `work_repos` holds only notes, and the code lives outside, in
-`old_repo`. "Bring in" would put the repo next to it: one project, two folders, two dashboard cards.
-So Claude asks first, and stops when you say yes. Join the two by hand instead.
+`old_repo`. A plain move would put the repo next to it: one project, two folders, two dashboard cards.
+So Claude first shows the `work_repos` folders as a numbered list (`run_bring_in.py --list`). Pick
+`ABC-123`'s number, and the script joins the two (`--into <number>`), all or nothing:
 
-Before you start: close every editor and terminal that is in either folder, keep both folders on the
-same drive, and have no Claude session open in `work_repos` until step 2 is done. In PowerShell, from
-the folder that holds `work_repos`:
-
-```powershell
-Move-Item work_repos\ABC-123 ABC-123_notes_backup
-Move-Item "C:\path\to\old_repo" work_repos\ABC-123
-cd ABC-123_notes_backup
-Copy-Item requirements.md ..\work_repos\ABC-123
-Copy-Item handoffs ..\work_repos\ABC-123 -Recurse
-```
-
-1. The notes folder steps aside as a backup, outside `work_repos`.
+1. The notes folder steps aside as a backup, outside `work_repos`: `ABC-123_notes_backup`, next to it.
 2. The repo moves in under the ticket's name: its git is on top, and the card stays the same card.
-3. Copy the notes in, each by its name (`Copy-Item` overwrites without asking). Leave out a name
-   both folders have, like `CLAUDE.md` or `.claude`: the repo's one stays, the other is safe in the backup.
-4. The card is on the Completed tab: click **Restore**.
-5. Open Claude in the joined folder. Ask it to compare the backup's `CLAUDE.md` with the one there
-   and suggest lines to add.
-6. The card reads `handoffs/HANDOFF.md` and the milestone lines in `requirements.md`. If the repo kept
-   its own notes, those two files are behind. Ask Claude to read the script that runs today and tell
-   you in ten plain lines what it does. After your yes, it brings the two files up to date.
+3. The notes are copied in. A name both folders have, like `CLAUDE.md` or `.claude`: the repo's one
+   stays, the other is only in the backup. The script names each one.
+
+If any step fails, everything is put back and the script says why. Say "none of these" for the plain
+move. Before you start, close every editor and terminal that is in either folder.
+
+After the join:
+
+- If the card shows on the Completed tab, click **Restore**.
+- Open Claude in the joined folder. Ask it to compare the backup's `CLAUDE.md` with the one there
+  and suggest lines to add.
+- The card reads `handoffs/HANDOFF.md` and the milestone lines in `requirements.md`. If the repo kept
+  its own notes, those two files are behind. Ask Claude to read the script that runs today and tell
+  you in ten plain lines what it does. After your yes, it brings the two files up to date.
 
 Delete the backup yourself, once you are sure nothing is missing.
+
+From 0.2.44 two guards keep the move in one piece, where the session's project has `"new_guards": "on"` in
+`.claude/gates.json` (logged as `WOULD-BLOCK` elsewhere): a shell move or copy of a folder from outside
+`work_repos` into it (`mv`, `cp`, `robocopy`, or the PowerShell move and copy) is refused, and after a bring-in,
+an edit inside the folder brought in is refused for the rest of that session ("Open Claude in that folder
+to start work on it"). The bring-in script's own run passes. `scripts/gates/gate_bring_in.py`.
 
 ## The project summary
 
@@ -333,6 +335,17 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    `.claude/gates.json` and never runs `scripts/set_test_command.py`: with no test command set, Claude
    reads the repo and gives you one line to type, `python <plugin>/scripts/set_test_command.py "<command>"`.
 
+   The page guards (0.2.39, `gates/gate_ui.py`): when `ui-standards` loads (the Skill tool, or typed), Claude
+   gets the picture names in the brain's `ui_references/` (png, jpg, jpeg, webp) and whether they changed since
+   the last time; none = the line for you, "No pictures in ui_references/: add some, or say go on without".
+   Switched like every newer guard: a page edit before `ui-standards` ran (in block mode as before, too); a new
+   colour that is not hex inside `:root` (judged before the edit, on the lines it adds; chart code in
+   `<script>` and `docs/diagrams/` skipped); a Write of a new `.html` page with no approved mock-up
+   `design-system/mockup-<page>.html` (`skills/ui-standards/scripts/mockup_yes.py ask` asks, your typed `yes`
+   approves it as it is then) unless you typed `no mock-up for this one` this session. Skipped by the mock-up
+   guard: `design-system/`, everything under `docs/`, pages outside the project, non-`.html` files, a page
+   already in git or on disk.
+
 A crash in one half is logged in `~/.claude/state/ticket-flow-errors.log`, refuses nothing, and the
 other half still runs. Two answers become one: a refusal from either half is one "deny" with both reasons.
 
@@ -357,7 +370,7 @@ Claude Code cut it off after 1.5 seconds on a slow laptop ("Hook cancelled"). No
 The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
 (`LICENSE-superpowers.txt`). The `ui-standards` catalog and search tool come from
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
-(`skills/ui-standards/LICENSE-ui-ux-pro-max.txt`). The `second-brain` skill adapts the "Remember" part of
+(`skills/ui-standards/LICENSE-ui-ux-pro-max.txt`); the mock-up flow borrows a few lines from three MIT skills, each with its licence file there: `ui-designer` of [daymade/claude-code-skills](https://github.com/daymade/claude-code-skills) (`LICENSE-daymade-claude-code-skills.txt`), `mockup-parity` of [grasmash/drupal-claude-skills](https://github.com/grasmash/drupal-claude-skills) (`LICENSE-grasmash-drupal-claude-skills.txt`) and `pixel` of [simota/agent-skills](https://github.com/simota/agent-skills) (`LICENSE-simota-agent-skills.txt`). The `second-brain` skill adapts the "Remember" part of
 [mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
 (`LICENSE-mattpocock-skills.txt`); the `handoff` skill uses its line "True then: check the code before acting". The `writing-for-agents` skill is Matt Pocock's `writing-for-agents`
 from the same repo, with a few lines of ours, MIT license (`skills/writing-for-agents/LICENSE`).

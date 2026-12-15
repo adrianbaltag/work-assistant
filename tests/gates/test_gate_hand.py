@@ -106,6 +106,7 @@ def test_each_skill_links_to_its_texts():
 @pytest.mark.parametrize("moment", REFUSE_ONCE)
 def test_refuse_once_refuses_the_first_edit_with_the_text_then_allows(repo, moment, capsys):
     guards_on(repo)
+    gate_edit.note_skill("s1", "ui-standards")   # M23d: a page edit also needs the skill run, with the switch on
 
     code, _, err = fire(edit(repo, REFUSE_ONCE[moment]), capsys)
     assert code == 2

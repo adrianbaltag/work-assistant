@@ -31,8 +31,10 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   Pure Python, no Flask. The plugin's `scripts/swap_handoff.py` moves it, after a yes `scripts/his_yes.py` checked.
 - `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a ticket folder there,
   Restore (`app.py`) moves it back: only a folder Complete moved; an old "Marked done" card comes back card-only.
-- `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy); the plugin's
-  `scripts/run_bring_in.py` starts it for the bring-in-repo skill. Pure Python, no Flask.
+- `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy), or joins it with
+  the ticket folder he picks from `--list` (`--into N`: notes folder -> backup next to work_repos, repo in under the
+  ticket's name, notes copied in; all or nothing); the plugin's `scripts/run_bring_in.py` starts it for the
+  bring-in-repo skill. Pure Python, no Flask.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
@@ -49,8 +51,14 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   dashboard messages handed to Claude). No Flask.
 - `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents + handoff + grilling, grill-me,
   domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`). Every
-  hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`). Bump `version` in
+  hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`;
+  `gate_ui.py` = ui-standards' pictures hand + page guards, its mock-up yes via `skills/ui-standards/scripts/mockup_yes.py`)
+  + the helpers half (`scripts/small_helpers.py`, every folder). Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
+  Small helpers: `skills/writing-for-agents/scripts/check_labels.py` (skill labels), `skills/retro/scripts/skill_runs.py`
+  (skill fixes), `scripts/doctor_due.py` (the /doctor reminder).
+- `mac-only/`: personal Mac things, outside the plugin: `skills/decide/` (/decide) and `PYTHON_UTILS/fan_out.py`. He
+  installs them by hand (`~/.claude/skills/`, `~/PYTHON_UTILS/`). Tests: `tests/mac_only/`.
 - `work_repos_rules.md`: the block people paste into `work_repos\CLAUDE.md`. A change to the gate, or to what
   Claude needs in every work_repos session, also goes here. Both READMEs get every ticket-flow change.
   <!-- 2026-12-05: rules only a skill uses stay in the skill; the block is read in every session. -->

@@ -340,6 +340,46 @@ _SYNONYMS = {
     "项目管理": "productivity project task workflow",
     "知识库": "knowledge base documentation",
     "美容": "beauty spa salon wellness",
+    # Traditional Chinese (Taiwan / Hong Kong) spellings and regional terms
+    "電子商務": "ecommerce store shopping retail",
+    "電商": "ecommerce store shopping retail",
+    "網店": "ecommerce store shopping retail",
+    "網購": "ecommerce store shopping retail",
+    "購物網站": "ecommerce store shopping retail",
+    "分析儀表板": "analytics dashboard kpi metric",
+    "數據分析": "analytics dashboard data metric",
+    "資料分析": "analytics dashboard data metric",
+    "儀表板": "dashboard analytics saas",
+    "儀表盤": "dashboard analytics saas",
+    "管理後台": "admin dashboard panel saas",
+    "後台管理": "admin dashboard panel saas",
+    "醫療": "healthcare medical clinic",
+    "診所": "healthcare medical clinic",
+    "醫院": "healthcare hospital medical",
+    "線上教育": "education learning course",
+    "線上課程": "education learning course",
+    "人工智慧": "ai artificial intelligence chatbot",
+    "聊天機器人": "ai chatbot automation",
+    "社群媒體": "social media community app",
+    "社交媒體": "social media community app",
+    "房地產": "real estate property housing",
+    "房產": "real estate property housing",
+    "旅遊": "travel tourism booking hotel",
+    "飯店": "hotel hospitality booking",
+    "餐廳": "restaurant food delivery menu",
+    "外送": "restaurant food delivery order",
+    "遊戲": "gaming esports game",
+    "資安": "cybersecurity security",
+    "網路安全": "cybersecurity security",
+    "資訊安全": "cybersecurity security",
+    "專案管理": "productivity project task workflow",
+    "知識庫": "knowledge base documentation",
+    # Script names, so "繁體中文網站" / "简体中文" reach the Chinese font pairings
+    "繁體中文": "chinese traditional",
+    "正體中文": "chinese traditional",
+    "繁体中文": "chinese traditional",
+    "简体中文": "chinese simplified",
+    "簡體中文": "chinese simplified",
     "ecサイト": "ecommerce store shopping retail",
     "ネットショップ": "ecommerce store shopping retail",
     "通販": "ecommerce store shopping retail",
@@ -581,9 +621,6 @@ def _search_csv_detailed(filepath, search_cols, output_cols, query, max_results,
     bm25 = _get_bm25(filepath, search_cols, data, signature, cache_variant)
     search_query, rewrites = _rewrite_query_for_domain(query, routing_domain, bm25)
     ranked = bm25.score(search_query)
-    if ranked_filter is not None:
-        ranked = [(idx, score) for idx, score in ranked
-                  if ranked_filter(data[idx])]
     threshold = threshold or _NO_THRESHOLD
     top_score = ranked[0][1] if ranked else 0.0
     runner_up_score = ranked[1][1] if len(ranked) > 1 else 0.0
@@ -592,6 +629,9 @@ def _search_csv_detailed(filepath, search_cols, output_cols, query, max_results,
                or coverage < threshold["min_coverage"]
                or (threshold["min_margin"] > 0
                    and top_score - runner_up_score < threshold["min_margin"]))
+    if ranked_filter is not None:
+        ranked = [(idx, score) for idx, score in ranked
+                  if ranked_filter(data[idx])]
 
     results = []
     if not abstain:

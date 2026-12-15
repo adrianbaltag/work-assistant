@@ -457,6 +457,13 @@ Good to know:
   yet: Claude finds it and gives you one line to type yourself, for example
   `python <plugin folder>\scripts\set_test_command.py "python -m pytest -q"`. It saves the command in
   the project's `.claude\gates.json`, which only you change.
+- **Page rules (ticket-flow 0.2.39).** When `ui-standards` loads, Claude gets the names of your pictures in
+  the second brain's `ui_references\` (none = it tells you: add some, or say go on without). In a project with
+  `"new_guards": "on"` three checks refuse (elsewhere they only log): a page edit before `ui-standards` ran; a
+  new colour that is not a hex token inside `:root`; a new `.html` page with no mock-up you approved
+  (`design-system\mockup-<page>.html`, your typed `yes` after Claude asks), unless you typed
+  `no mock-up for this one` in that session. A change to an existing page, a mock-up, a flowchart and any page
+  under `docs\` pass.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
   `work_repos\GLOSSARY.md` (the clear-ticket and second-brain skills write it). Every ticket reads it first.
 - **Your second brain.** A fact you give Claude that a later ticket could need (where a server or
@@ -498,9 +505,12 @@ Good to know:
   (click **Restore** there first), when the folder is on another drive, when a file in it is open in
   another program, or when Claude itself was opened in that folder. Then open Claude in the moved folder:
   from there it is a project like any other (a dashboard card, the missing starter files).
-  Claude first asks if the project already has a folder in `work_repos` under another name (a ticket
-  folder with only its notes, say). If it has, nothing is moved: join the two by hand, with the steps in
-  `ticket-flow/README.md` under "The project already has a folder in work_repos".
+  First Claude shows the folders in `work_repos` as a numbered list and asks which one is this
+  project's (a ticket folder with only its notes, say). Pick its number and the script joins the two:
+  one folder, one card. Say "none of these" and the folder comes in under its own name. The steps are
+  in `ticket-flow/README.md` under "The project already has a folder in work_repos".
+  Where the new flow is on (`"new_guards": "on"`), Claude cannot move a folder into `work_repos` with
+  its own shell command, and cannot edit the folder it just brought in: open Claude in that folder.
 - **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
   what the code does, A to Z: one short story in simple words, every branch and special case in the
   order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `completed_projects\` in your second brain,
@@ -789,26 +799,27 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `plan-milestones` (skill) | Cuts the confirmed ticket into as few milestones as the work needs, each with a proof. Says the price (sessions and reviews) before you approve. Lines in `requirements.md`, short steps in `PLAN.md`. You approve the plan. |
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
-| `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. Works in any project. |
+| `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. A new page starts from one HTML mock-up you approve (pictures you like, in the second brain's `ui_references/`, are its reference for colours, fonts and spacing, never a copy). Then the page is built exactly like it and compared with it (`compare_mockup.py`, with Playwright, 3 fix rounds at most; without Playwright you compare by eye). Laptop width only, unless the project's CLAUDE.md asks for phone. Works in any project. |
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in your second brain (`brain_folder=`) and finds them later. |
 | `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\` in your second brain. Also by hand on an old repo. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole: every file, committed or not. Nothing else. |
-| `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. A newer guard asks for it before such an edit. Works in any project. |
+| `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. A newer guard asks for it before such an edit. Works in any project. Its `check_labels.py` checks every skill's label (description, name, fields): `python ticket-flow\skills\writing-for-agents\scripts\check_labels.py`. |
 | `grill-me` (skill) | Type `/ticket-flow:grill-me <your plan>`. Claude questions you hard about the plan (`grilling`) until nothing is assumed; each question has a recommended answer and "yes" takes it. |
 | `grilling` (skill) | The questioning itself (from Matt Pocock's skills). Each word you clear up is saved in the word list. |
 | `domain-modeling` (skill) | The word list: one `GLOSSARY.md` at the top of your work folder for every repo in it (a repo outside it gets its own, only if it needs one). A hard-to-undo choice can be saved as a decision record in `docs/decisions/`. |
 | `systematic-debugging` (skill) | Finds a bug step by step: one command that fails on it, then causes with predictions, one test at a time, the fix test first. Stops after 3 failed fixes. Never touches live systems. |
 | `tdd` (skill) | How to write a good test, one at a time, before the code: agreed test points, fakes only for the outside world (and only doing what the real thing does). |
 | `research` (skill) | A helper reads a tool's official docs in the background and saves one short note, a source beside each fact. |
-| `retro` (skill) | Type `/ticket-flow:retro`. Looks back at the session and lists what to change in the setup, worst first, and where each fix goes. Changes nothing until you pick. At work, a plugin finding is saved in your second brain's `retro_issues\` (one file per retro) to build on the Mac. |
+| `retro` (skill) | Type `/ticket-flow:retro`. Looks back at the session and lists what to change in the setup, worst first, and where each fix goes. Changes nothing until you pick. At work, a plugin finding is saved in your second brain's `retro_issues\` (one file per retro) to build on the Mac. Its `skill_runs.py` remembers each skill run and each correction: a fix you want every time becomes one line in that skill, after your OK. |
 | `wait-what` (skill) | Say "wait what": Claude explains its last message again, in simple words, with one example. |
 | `to-questionnaire` (skill) | A question only someone else can answer: Claude asks you who gets it and what you need back, then writes a question sheet for them. |
 | `caveman` (skill) | Type `/ticket-flow:caveman`: very short answers, every technical fact kept, until you say "normal mode". |
 | `handoff` (skill) | Keeps one handoff per project, `handoffs\HANDOFF.md`: tick boxes that carry the work from one session to the next. When every box is ticked, Claude writes the next one and, after your `yes`, the old one moves to `COMPLETED_HANDOFFS\`. The handoff stays on your laptop (a hook adds it to `.gitignore`). From ticket-flow 0.2.28, in test repos only (`"new_guards": "on"`) until the switch-over. |
+| `doctor_due.py` (script) | Reminds you, once a day at most, when a setup checkup is due: run `/doctor`, say no to every fix, save the reports in `doctor-reports\` in Claude Code's folder. Due 30 days after the last one, or sooner when skills, hooks, plugins or settings changed. |
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. |
-| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder. |
+| the hooks | Dashboard sync, the next step at session start, the gate, the end-of-milestone checklist, your dashboard messages (Note, Blocker, Unblock), the second brain, the project summary reminder, and in every folder: the `/doctor` reminder, the skill label check after a `SKILL.md` edit, and each skill run logged (with the new guards on, Claude records each run as clean or a correction before it stops). |
 
 You don't have to remember the names: the hooks name the right skill at the right moment, and you
 can also just say "clear this ticket", "plan the milestones" or "build the next milestone".
@@ -816,7 +827,7 @@ can also just say "clear this ticket", "plan the milestones" or "build the next 
 The three ticket skills are adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT license
 (`ticket-flow\LICENSE-superpowers.txt`). The `ui-standards` catalog and search tool come from
 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), MIT license
-(`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`). The `second-brain` skill adapts the "Remember" part of
+(`ticket-flow\skills\ui-standards\LICENSE-ui-ux-pro-max.txt`); the mock-up flow borrows a few lines from three MIT skills, each with its licence file there: `ui-designer` of [daymade/claude-code-skills](https://github.com/daymade/claude-code-skills) (`LICENSE-daymade-claude-code-skills.txt`), `mockup-parity` of [grasmash/drupal-claude-skills](https://github.com/grasmash/drupal-claude-skills) (`LICENSE-grasmash-drupal-claude-skills.txt`) and `pixel` of [simota/agent-skills](https://github.com/simota/agent-skills) (`LICENSE-simota-agent-skills.txt`). The `second-brain` skill adapts the "Remember" part of
 [mattpocock/skills](https://github.com/mattpocock/skills) (`chief-of-staff`), MIT license
 (`ticket-flow\LICENSE-mattpocock-skills.txt`); the `handoff` skill uses its line "True then: check the code before acting". The `writing-for-agents` skill is Matt Pocock's
 `writing-for-agents` from the same repo, with a few lines of ours, MIT license
