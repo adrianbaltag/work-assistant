@@ -45,6 +45,12 @@ def prompt_event(folder, words, prompt_id, file):
             "prompt_id": prompt_id, "transcript_path": str(file)}
 
 
+def test_the_tests_never_reach_the_real_claude_folder(tmp_path):
+    """note() also writes the ask outside a repo (in the Claude folder): a test must never write a yes into the
+    real ~/.claude one (review finding). tests/conftest.py points CLAUDE_CONFIG_DIR at tmp_path for every test."""
+    assert tmp_path in his_yes.ask_file(None).parents
+
+
 @pytest.mark.parametrize("words", ["yes", "Yes", "YES.", "y", "ok", "OK!", "  yes  "])
 def test_a_yes_word_he_typed_after_the_ask_counts(folder, tmp_path, words):
     file = transcript(tmp_path, human_row("p1"))

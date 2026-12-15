@@ -250,7 +250,8 @@ def broken_copy(tmp_path):
 
 def run_copy(folder, tmp_path):
     return subprocess.run([sys.executable, str(folder / "gates.py")], input="{}", capture_output=True, text=True,
-                          env={**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+                          env={**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path),
+                               "CLAUDE_CONFIG_DIR": str(tmp_path / ".claude")})
 
 
 def test_a_broken_check_file_exits_zero_and_logs(broken_copy, tmp_path):
