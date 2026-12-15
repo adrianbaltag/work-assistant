@@ -40,7 +40,7 @@ MOCKUP_FOLDER = "design-system"
 SKIP_FOLDERS = ("design-system/", "docs/")       # mock-ups; flowcharts and explain pages
 DIAGRAMS = "docs/diagrams/"
 NO_MOCKUP_WORDS = ("no mock-up for this one", "no mockup for this one")
-YES_SCRIPT = "${CLAUDE_SKILL_DIR}/scripts/mockup_yes.py"
+YES_SCRIPT = gate_edit.PLUGIN_ROOT / "skills" / UI_SKILL / "scripts" / "mockup_yes.py"
 
 
 # ---------- 23b: the pictures ----------
@@ -200,7 +200,18 @@ def why_not_approved(root, mockup):
         return None
     if mockup in approved:
         return f"{mockup} changed since the engineer's yes: ask again (ui-standards, step 5)"
-    return f"{mockup} is not approved: run {YES_SCRIPT} ask {mockup}, then the engineer types yes"
+    return f"{mockup} is not approved: {where_the_yes_stands(root, what_for(mockup, file), mockup)}"
+
+
+def where_the_yes_stands(root, what, mockup):
+    """What Claude does next: ask, wait, or have the engineer type the yes in the chat themselves."""
+    asked = his_yes.read_ask(his_yes.ask_file(root))
+    if asked is None or asked["what"] != what:
+        return f"run python3 \"{YES_SCRIPT}\" ask {mockup}, then the engineer types yes"
+    if isinstance(asked.get("yes"), dict):
+        return ("a yes came, but it is not marked as typed by the engineer (a script's or a `claude -p` yes never "
+                "counts): ask the engineer to type yes in this chat themselves")
+    return "the ask is waiting for the engineer's yes: show them the mock-up and wait until they type yes"
 
 
 def check_new_page(root, session, path, event):

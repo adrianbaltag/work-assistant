@@ -381,3 +381,36 @@ def test_mockup_yes_names_a_missing_mockup(repo, capsys):
     script = mockup_yes_script()
     assert script.main(["ask", str(repo / "design-system" / "mockup-nope.html")]) == 1
     assert "mockup-nope.html" in capsys.readouterr().out
+
+
+# ---------- the refusal says where the yes stands (live try 2026-12-14) ----------
+
+def test_no_ask_yet_names_the_real_script_path(repo, capsys):
+    guards_on(repo)
+    ready(repo)
+    write(repo, "design-system/mockup-orders.html", PAGE)
+    _, _, err = fire(write_event(repo, "templates/orders.html"), capsys)
+    assert str(SCRIPTS.parent / "skills" / "ui-standards" / "scripts" / "mockup_yes.py") in err
+    assert "${CLAUDE_SKILL_DIR}" not in err
+
+
+def test_an_ask_waiting_says_so(repo, capsys):
+    guards_on(repo)
+    ready(repo)
+    write(repo, "design-system/mockup-orders.html", PAGE)
+    gate_ui.ask_yes(repo, repo / "design-system" / "mockup-orders.html")
+    _, _, err = fire(write_event(repo, "templates/orders.html"), capsys)
+    assert "waiting for the engineer's yes" in err
+
+
+def test_a_yes_not_typed_by_a_person_says_so(repo, tmp_path, capsys):
+    guards_on(repo)
+    ready(repo)
+    write(repo, "design-system/mockup-orders.html", PAGE)
+    gate_ui.ask_yes(repo, repo / "design-system" / "mockup-orders.html")
+    transcript = tmp_path / "talk.jsonl"
+    transcript.write_text(json.dumps({"type": "user", "promptId": "p9"}) + "\n", encoding="utf-8")   # no human mark
+    his_yes.note(typed(repo, "yes", prompt_id="p9", transcript=transcript))
+    code, _, err = fire(write_event(repo, "templates/orders.html"), capsys)
+    assert code == 2
+    assert "not marked as typed by the engineer" in err
