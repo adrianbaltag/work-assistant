@@ -355,3 +355,35 @@ def test_a_yes_from_claude_p_has_no_person_mark_and_swaps_nothing(tmp_path, clau
     assert not (repo / "COMPLETED_HANDOFFS").exists()
     stop(tmp_path, repo)
     assert not saved(claude)
+
+
+# ---------- the status line reads the mark the close writes (milestone 14, ruling group-3-fix1-9cd3f221/d1) ----------
+
+def status_line(folder):
+    """What the status line (ticket-flow/scripts/statusline.py) shows for this session started in this folder."""
+    import statusline
+    data = {"session_id": SESSION, "model": {"display_name": "Opus"},
+            "workspace": {"current_dir": str(folder), "project_dir": str(folder)}}
+    return statusline.line(json.dumps(data), 0)
+
+
+def test_the_done_close_clears_not_saved_on_the_status_line(tmp_path, claude):
+    repo = make_repo(tmp_path)
+    typed(repo, "done")
+    assert "NOT SAVED: type done" in status_line(repo)
+    file = repo / "handoffs" / "HANDOFF.md"
+    file.write_text(GOOD.replace("## Last update\n", "## Last update\n- 2026-12-14 — sort button half done\n"),
+                    encoding="utf-8")
+    assert stop(tmp_path, repo) == ""
+    assert "NOT SAVED" not in status_line(repo)
+
+
+def test_the_last_tick_close_clears_not_saved_on_the_status_line(tmp_path, claude):
+    repo = make_repo(tmp_path)
+    tick_edit(repo, ALL_TICKED)
+    assert "NOT SAVED: type done" in status_line(repo)
+    (repo / "COMPLETED_HANDOFFS").mkdir()
+    os.replace(repo / "handoffs" / "HANDOFF.md", repo / "COMPLETED_HANDOFFS" / "handoff-20261214-0912.md")
+    (repo / "handoffs" / "HANDOFF.md").write_text(GOOD, encoding="utf-8")                # what swap does
+    assert stop(tmp_path, repo) == ""
+    assert "NOT SAVED" not in status_line(repo)

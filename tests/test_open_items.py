@@ -488,3 +488,37 @@ def test_open_items_md_is_written_only_by_the_script(brain, claude, tool):
     with_items(brain, TITLE, handoffs=False)
     said = hooks.gate(write_event(brain / "open_items.md", "- x -> O.I._HANDOFFS/x.md", tool), settings(brain))
     assert "Not written" in said and "brain_save.py open-item" in said
+
+
+# ---------- the status line reads the mark the close writes (milestone 14, ruling group-3-fix1-9cd3f221/d1) ----------
+
+@pytest.fixture
+def status_line(brain, monkeypatch):
+    """What the status line (ticket-flow/scripts/statusline.py) shows for this session, with settings.ini naming
+    the made-up brain."""
+    statusline = load("statusline")
+    monkeypatch.setattr(statusline, "read_settings", lambda: {"brain_folder": str(brain)})
+    data = {"session_id": SESSION, "model": {"display_name": "Opus"}}
+
+    def shown(folder):
+        data["workspace"] = {"current_dir": str(folder), "project_dir": str(folder)}
+        return statusline.line(json.dumps(data), 0)
+    return shown
+
+
+def test_no_to_the_open_items_question_clears_not_saved(desk, brain, claude, typed, status_line):
+    assert "NOT SAVED: type done" in status_line(desk)
+    typed(desk, "done")
+    typed(desk, "no", prompt_id="p2")
+    assert stop(desk, brain) == ""
+    assert "NOT SAVED" not in status_line(desk)
+
+
+def test_yes_with_the_line_and_its_handoff_clears_not_saved(home, desk, brain, claude, typed, status_line, capsys):
+    typed(desk, "done")
+    typed(desk, "yes", prompt_id="p2")
+    assert save(home, "open-item", "add", TITLE) == 0
+    topic_edit(desk, brain, GOOD, tool="Write")
+    assert "NOT SAVED: type done" in status_line(desk)
+    assert stop(desk, brain) == ""
+    assert "NOT SAVED" not in status_line(desk)
