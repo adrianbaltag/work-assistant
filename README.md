@@ -723,6 +723,15 @@ with your own path, written with `/`:
 On a Mac the command is `python3 /Users/YOUR-NAME/Desktop/work-assistant/ticket-flow/scripts/statusline.py`.
 Start Claude again afterwards.
 
+### Rules handed at the moment
+
+From ticket-flow 0.2.33 the hooks hand Claude a rule text at the moment it needs it, not at every start:
+before the first test file, page file, `PLAN.md` or `requirements.md` edit (that first edit is refused once,
+with the rules as the reason; the same edit then goes through), after a code review comes back, when a session
+starts in a new ticket folder, and when you type "ticket done" or `reopen: ...`. Each text once per session.
+Only in a project whose `.claude\gates.json` has `"new_guards": "on"`. The list: the plugin's README.md,
+"Rules handed at the moment".
+
 ### The handoff headings the hooks read
 
 The card is filled from `handoffs/HANDOFF.md`. No handoff: the newest file in `COMPLETED_HANDOFFS/` (a finished

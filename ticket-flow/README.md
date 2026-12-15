@@ -214,6 +214,24 @@ Turn it on in `~/.claude/settings.json` (path written with `/`; on a Mac `python
 }
 ```
 
+## Rules handed at the moment (lazy loading)
+
+From 0.2.33: the hooks hand a rule text when it is needed, not at every session start
+(`scripts/gates/gate_hand.py`). Each text lives in its skill, as `at-<moment>.md`:
+
+| Moment | How | Text |
+|---|---|---|
+| A test file is written | the first try is refused with the text, the second goes through | `build-milestone/at-test-file.md` |
+| A page file (`.html`, `.css`, `.js`, ...) is written | refused once | `ui-standards/at-page-file.md` |
+| `PLAN.md` is written | refused once | `plan-milestones/at-plan.md` |
+| `requirements.md` is written | refused once | `clear-ticket/at-requirements.md` |
+| A code review came back | handed with the next event | `build-milestone/at-reviewer-back.md` |
+| A session starts in a new ticket folder | handed at the start | `clear-ticket/at-new-folder.md` |
+| You type "ticket done" or `reopen: ...` | handed with your message | `build-milestone/at-ticket-done.md`, `plan-milestones/at-reopen.md` |
+
+Each text once per session (again after `/compact`), 2,000 characters at most. Only where `.claude/gates.json`
+has `"new_guards": "on"`; elsewhere `.claude/state/gates.log` gets a `WOULD-HAND` line.
+
 ## Install (Windows PowerShell)
 
 The full steps are in the app's README.md, "Sync with work_repos", "Set it up (once)". In short:

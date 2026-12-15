@@ -279,7 +279,7 @@ def ticket_with(tmp_path, requirements):
 
 
 def test_the_gate_reads_the_status_lines_exactly_as_clear_ticket_writes_them(tmp_path):
-    clear = skill_text("clear-ticket")
+    clear = skill_text("clear-ticket") + side_file("clear-ticket", "at-requirements.md")   # the layout: M16
     waiting = fenced(clear, "WAITING FOR CREATOR")
     confirmed = waiting.replace("**Status:** WAITING FOR CREATOR (since YYYY-MM-DD)",
                                 re.sub(r"^ +", "", fenced(clear, "CONFIRMED BY CREATOR"), flags=re.M))
@@ -618,9 +618,15 @@ def test_the_rule_block_for_the_work_folder_follows_the_skills():
 
 # ---------- review round 2 of the new review, 2026-11-16: the test below failed before its fix ----------
 
+STOP_RULE_POINTER = "The stop rule (two rounds at most): `at-reviewer-back.md`, next to this file.\n"
+
+
 def repair_check_text():
-    """Step 5's repair check, stop rule and pick-up, in a side file since 0.2.0."""
-    return side_file("build-milestone", "REPAIR-CHECK.md")
+    """Step 5's repair check, stop rule and pick-up, in a side file since 0.2.0. Since 0.2.33 (M16) the stop rule
+    sits in at-reviewer-back.md, which the hook hands when a review comes back: read in where it points."""
+    repairs = side_file("build-milestone", "REPAIR-CHECK.md")
+    assert STOP_RULE_POINTER in repairs
+    return repairs.replace(STOP_RULE_POINTER, side_file("build-milestone", "at-reviewer-back.md") + "\n")
 
 
 def picked_up_part():
@@ -671,7 +677,8 @@ def test_every_finding_is_saved_the_moment_a_review_comes_back():
     save, tell, repair = (step_5.index(part) for part in
                           ("**Write it down first.**", "**Tell the engineer.**", "**Repair what the engineer picked.**"))
     assert save < tell < repair
-    saving = step_5[save:tell]
+    assert "`at-reviewer-back.md`" in step_5[save:tell]          # since M16 the rules sit there, handed by a hook
+    saving = side_file("build-milestone", "at-reviewer-back.md")
     assert "before you tell or ask the engineer anything" in saving
     no_answer, picked, settled = (example.index(f"\n{name} (") for name in ("No answer yet", "Open", "Left as it is"))
     assert no_answer < picked < settled                          # three plain states, never mixed
@@ -1380,7 +1387,8 @@ def test_the_shared_notes_and_the_word_list_are_no_card_and_no_ticket(tmp_path):
 
 def test_files_later_sessions_read_are_written_short():
     """Item 11: the one line, wherever the plugin writes a file a later session reads (the word list and DOCS.md: above)."""
-    assert KEEP_SHORT in one_line(section(skill_text("plan-milestones"), "Step 5"))
+    assert "`at-plan.md`" in section(skill_text("plan-milestones"), "Step 5")   # since M16 the rules sit there
+    assert KEEP_SHORT in one_line(side_file("plan-milestones", "at-plan.md"))
 
 
 def test_a_docs_agent_that_brings_no_note_is_handled_like_a_no():
@@ -1464,7 +1472,8 @@ def test_the_flowchart_names_the_ui_skill_by_its_plugin_name():
 
 def test_ui_standards_uses_dataviz_only_if_it_is_installed():
     """Colleagues may not have the dataviz skill."""
-    line = next(line for line in skill_text("ui-standards").splitlines() if "dataviz" in line)
+    house_rules = skill_text("ui-standards") + side_file("ui-standards", "at-page-file.md")    # M16
+    line = next(line for line in house_rules.splitlines() if "dataviz" in line)
     assert "if it's installed" in line
 
 
@@ -1960,9 +1969,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_32():                              # 0.2.32: a refused card sync keeps his yes
+def test_the_plugin_version_is_0_2_33():                              # 0.2.33: lazy loading (M16)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.32"
+    assert meta["version"] == "0.2.33"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
