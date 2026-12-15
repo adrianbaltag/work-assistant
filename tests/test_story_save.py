@@ -168,6 +168,31 @@ def test_a_yes_not_typed_by_him_saves_nothing(home, brain, tmp_path, capsys):
     assert not page(brain).exists()
 
 
+def test_the_refusal_says_a_yes_not_typed_by_him_never_counts(home, brain, tmp_path, capsys):
+    """Live try 2026-12-14: Claude read "his yes is missing" after a `claude -p` yes and blamed its wording."""
+    drafts(brain)
+    both_checks_ran()
+    asked(home, capsys)
+    his_word(tmp_path, "yes", human=False)
+    why = refused(capsys, run(home, "story", "save", NAME, LINE))
+    assert "not marked as typed by the engineer" in why and "type yes" in why
+
+
+def test_the_refusal_says_the_ask_is_still_waiting(home, brain, capsys):
+    drafts(brain)
+    both_checks_ran()
+    asked(home, capsys)
+    why = refused(capsys, run(home, "story", "save", NAME, LINE))
+    assert "waiting for the engineer's yes" in why
+
+
+def test_the_refusal_says_to_ask_first_when_nothing_was_asked(home, brain, capsys):
+    drafts(brain)
+    both_checks_ran()
+    why = refused(capsys, run(home, "story", "save", NAME, LINE))
+    assert f"story ask {NAME}" in why
+
+
 def test_a_story_changed_after_his_yes_needs_a_new_one(home, brain, tmp_path, capsys):
     drafts(brain)
     both_checks_ran()

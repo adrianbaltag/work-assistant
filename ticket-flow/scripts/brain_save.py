@@ -663,6 +663,26 @@ def drafts_removable(files):
                             "make that folder writable, then save again (his yes is kept)")
 
 
+def story_yes(what, name):
+    """His yes to this exact story, typed by him (used up here). Refusal saying where the yes stands otherwise:
+    nothing asked, still waiting, or a yes not typed by him (live try 2026-12-14: Claude blamed its own wording)."""
+    import his_yes
+    if his_yes.given(None, what):
+        return
+    asked = his_yes.read_ask(his_yes.ask_file(None))
+    if asked is None or asked["what"] != what:
+        why = (f"no ask is waiting for this story as it is now: run story ask {name}, show the engineer the story, "
+               "then they type yes")
+    elif isinstance(asked.get("yes"), dict):
+        why = ("a yes came, but it is not marked as typed by the engineer (a script's or a `claude -p` yes never "
+               "counts): ask the engineer to type yes in this chat themselves")
+    else:
+        why = ("the ask is waiting for the engineer's yes: show them the story word for word and wait until they "
+               "type yes")
+    log.warning("Brain save refused: his yes to %r is missing", what)
+    raise Refusal(f"Nothing was saved: {why}.")
+
+
 def story(args, sb, brain, now):
     import his_yes
     files, text, what = checked_story(sb, brain, args.name)
@@ -691,7 +711,7 @@ def story(args, sb, brain, now):
     if page.exists():
         can_write(page)
     drafts_removable(files)
-    his_yes_to(what, STORY_QUESTION)
+    story_yes(what, args.name)
     try:
         write_whole(page, text + "\n")
     except OSError as err:

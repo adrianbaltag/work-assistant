@@ -1969,9 +1969,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_42():                    # 0.2.42: the chart guard, helper stops recorded (M24)
+def test_the_plugin_version_is_0_2_43():                    # 0.2.43: the story refusal says where the yes stands (M24)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.42"
+    assert meta["version"] == "0.2.43"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
