@@ -87,6 +87,7 @@ PACK = (
     "agents/summary-checker.md",
     "agents/summary-reader.md",
     "output-styles/plain-short.md",
+    "startup-note.md",
     "LICENSE-mattpocock-skills.txt",
     "LICENSE-superpowers.txt",
     "skills/ui-standards/LICENSE-ui-ux-pro-max.txt",

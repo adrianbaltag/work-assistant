@@ -421,7 +421,7 @@ def session_start(event, settings, now):
         place = (handoff.topics_part(folder), quoted(folder / sb.OPEN_ITEMS))
     else:
         place = ("", None)
-    parts = [(START_NOTE, None),                     # the start-up note slot: first, empty until milestone 15
+    parts = [(start_note(), None),                   # the start-up note: first, in every folder (setup rethink M15)
              place,
              (me, me_file)]
     if work is not None:
@@ -861,12 +861,14 @@ def find_notepad(cwd, session_id):
 
 def prompt(event, now=None, brain=None, env=None, work_repos=""):
     """Every prompt you send: the one-step reminder, "start a new session" after a tick, `done` (the early close), the
-    second brain's save reminder and the pages the prompt names, new dashboard messages. env: for the Claude folder
+    second brain's save reminder and the pages the prompt names, new dashboard messages; a "quick fix" is saved for
+    the ticket gate. env: for the Claude folder
     (None = os.environ). work_repos: settings.ini's work_repos_folder= ("" = none)."""
     said = [one_step(event), close_on_done(event, now or datetime.now(), work_repos, brain),
             close_answer(event, now or datetime.now()), reopen_handoff(event, brain, work_repos),
             brain_reminder(event, brain),
             brain_pages(event, brain, now or datetime.now(), os.environ if env is None else env)]
+    note_quick_fix(event, env)                       # says nothing: only the ticket gate reads it
     work = find_inbox(event.get("cwd"))              # last: a message is marked seen only when nothing above failed
     if work:
         said.append(dashboard_messages(work, now or datetime.now(), start=False))
@@ -997,7 +999,7 @@ def tick_checklist(event, now, path):
 
 # The flow's texts and checks are in handoff.py. These run them where the flow is on: the repo's .claude/gates.json
 # does not say "new_guards": "off" (gate_core.new_guards_on, the switch every new guard asks; on by default from 31).
-START_NOTE = ""            # the start-up note slot: first in the start text, filled by milestone 15
+STARTUP_NOTE = "startup-note.md"      # the start-up note's one copy, in the plugin's top folder (setup rethink M15)
 PLUGIN_SCRIPTS = Path(__file__).resolve().with_name("ticket-flow") / "scripts"
 SWAP_SCRIPT = PLUGIN_SCRIPTS / "swap_handoff.py"
 
@@ -1019,6 +1021,17 @@ def plugin_gates():
             log.info("The new handoff flow is off: the plugin's checks were not found (%s)", err)
             return None, None
     return gate_core, gate_proof
+
+
+def start_note():
+    """The start-up note (the 9 agreed rules), from the plugin that runs this hook: the door's copy, which may be a
+    cache copy (gates_folder). Missing or unreadable = "" and one log line: the session still starts."""
+    file = gates_folder().parent.parent / STARTUP_NOTE
+    try:
+        return file.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Start-up note %s not handed at session start: %s", file, err)
+        return ""
 
 
 def flow_on(folder):
@@ -1400,7 +1413,87 @@ def gate(event, settings):
         why, can = next_step(work, state), MILESTONE_FIRST
     else:                                            # approved plan, open milestone: everything can be written
         return tbd_guard(work, inside, event) if is_plan else ""
+    if quick_fix_opens(work, event):
+        return ""
     return NOT_WRITTEN.format(file=inside.as_posix(), why=why, can=can)
+
+
+QUICK_FIX_LINE = "the ticket gate is open for this session (your quick fix)"
+
+
+QUICK_FIX_FOLDER = ("state", "ticket-quick-fix")
+
+
+def quick_fix_file(session_id, env):
+    """This session's typed "quick fix", in Claude's own folder: found by session alone, so it needs no gates.json
+    and no folder to agree (fix round 1, ruling d1). None for a missing or odd session id."""
+    name = str(session_id or "")
+    if not re.fullmatch(r"[\w-]+", name):
+        return None
+    return claude_folder(env).joinpath(*QUICK_FIX_FOLDER, f"{name}.json")
+
+
+def note_quick_fix(event, env=None):
+    """At a prompt that is only "quick fix": save it for the ticket gate, checked later against the transcript (it
+    has no row for this message yet). A file that can't be written is logged; the gate then stays shut."""
+    try:
+        word = gates_module("gate_proof").ok_word(event.get("prompt") or "")
+    except ImportError as err:
+        log.warning("Quick fix not saved: the gates half can't be loaded: %s", err)
+        return
+    file = quick_fix_file(event.get("session_id"), os.environ if env is None else env)
+    if word != "quick-fix" or file is None:
+        return
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({"prompt_id": event.get("prompt_id"),
+                                    "transcript": event.get("transcript_path")}), encoding="utf-8")
+    except OSError as err:
+        log.warning("Quick fix not saved to %s, the ticket gate stays shut: %s", file, err)
+
+
+def typed_by_person(saved):
+    """Does the transcript mark the saved message as typed by a person? No row yet, or no mark = no."""
+    proof = gates_module("gate_proof")
+    prompt_id, transcript = saved.get("prompt_id"), saved.get("transcript")
+    if prompt_id is None or not transcript:
+        return False
+    return any(proof.is_human(row) for row in proof.transcript_rows(transcript) if row.get("promptId") == prompt_id)
+
+
+def quick_fix_opens(work, event, env=None):
+    """His "quick fix", typed in this session, opens the ticket gate for the rest of it (setup rethink M15, REV 10),
+    as it opens the milestone checks (gate_milestones.quick_fix_open). One gates.log line per session says so:
+    the ticket folder's project log, or with no .claude/gates.json at or above it the no-project gates.log in
+    Claude's state folder, naming the folder (ruling d1).
+
+    Skips (the gate stays shut): the word not typed in this session (each session has its own file), not marked
+    as typed by a person, a file that can't be read or written (a locked file never opens the gate), the gates
+    half missing. The shape guards on requirements.md and the TBD guard on PLAN.md are not the gate: they judge
+    before this, quick fix or not.
+    """
+    session_id = event.get("session_id")
+    file = quick_fix_file(session_id, os.environ if env is None else env)
+    if file is None or not file.is_file():
+        return False
+    try:
+        saved = json.loads(file.read_text(encoding="utf-8"))
+        if not isinstance(saved, dict) or not typed_by_person(saved):
+            return False
+        core = gates_module("gate_core")
+        root = core.find_project(work)
+        if root is None:
+            core.finding(core.stand_in(), session_id, "NOTED", "quick-fix",
+                         f"{QUICK_FIX_LINE} in {Path(work).resolve().as_posix()}")
+        else:
+            core.finding(root, session_id, "NOTED", "quick-fix", QUICK_FIX_LINE)   # a repeat adds no line
+    except ImportError as err:
+        log.warning("Quick fix not checked for %s: the gates half can't be loaded: %s", work, err)
+        return False
+    except (OSError, ValueError, TypeError) as err:
+        log.warning("Quick fix not counted for %s, the ticket gate stays shut: %s", work, err)
+        return False
+    return True
 
 
 PLAN = "plan.md"            # not a note: it waits for the creator's yes

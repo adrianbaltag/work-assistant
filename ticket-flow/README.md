@@ -367,6 +367,14 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    after your yes, or "Is <name> finished?"); typing `done` closes early (Now working on + a dated Last update
    line; the handoff stays while a box is open); Stop sends Claude back once while the close is unfinished; a
    finished close writes `~/.claude/state/saved/<session id>`, which clears the status line's NOT SAVED.
+   From 0.3.4 that first slot holds the start-up note, `startup-note.md` (the plugin's one copy): the 9 agreed
+   rules for every session, plus "a milestone with an approved plan is built after your ok, no second plan". It
+   comes first at every session start, in every folder; a missing note is logged and the session still starts.
+   Also from 0.3.4: your `quick fix` (the whole message, marked as typed by a person) opens the ticket gate for
+   that session, as it opens the milestone checks, with one `NOTED quick-fix` line in `gates.log`. Another
+   session, or a `quick fix` Claude typed, opens nothing; the requirements.md and PLAN.md guards still judge.
+   It needs no `.claude/gates.json` (0.3.4 fix round): with none, the line goes to `~/.claude/state/gates.log`
+   and names the ticket folder; a state file that is locked keeps the gate shut.
    From 0.2.30 the swap (and `finish`) first syncs the project's dashboard card from the old handoff, so its
    Last update lines reach the card's History; a card that can't be written (note.md open elsewhere) = nothing moved.
    From 0.2.32 that refusal keeps your `yes`: close note.md and Claude runs the swap again, no new ask.

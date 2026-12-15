@@ -62,6 +62,13 @@ def test_the_pack_holds_the_output_style():
     assert "output-styles/plain-short.md" in check_pack.PACK
 
 
+def test_the_pack_holds_the_startup_note_every_session_start_hands():
+    """Milestone 15: the session start reads the plugin's one copy (work_repos_hooks.STARTUP_NOTE)."""
+    import work_repos_hooks
+    assert work_repos_hooks.STARTUP_NOTE in check_pack.PACK
+    assert work_repos_hooks.STARTUP_NOTE in tracked()
+
+
 def test_the_handoff_skill_milestone_10_owed_is_in_the_pack_now():
     """It was owed by milestone 10 (xfail strict); 10 landed, so the mark went and the skill joined PACK."""
     assert "skills/handoff/SKILL.md" in check_pack.PACK
