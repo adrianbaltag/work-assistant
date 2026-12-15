@@ -50,7 +50,7 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `dashboard_inbox.py`: Note / Blocker / Unblock message files for Claude (`<work folder>/.claude/dashboard-inbox/`).
   The app only adds them, the hooks only mark them. Pure Python, no Flask.
 - `work_repos_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
-  dashboard messages handed to Claude). No Flask.
+  dashboard messages handed to Claude, the plan guards, the `reopen:` hand-off). No Flask.
 - `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents + handoff + grilling, grill-me,
   domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`). Every
   hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`;

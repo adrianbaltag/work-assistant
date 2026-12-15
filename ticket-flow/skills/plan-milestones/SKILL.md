@@ -115,7 +115,7 @@ code. What it reads, what it does with it, what it writes, what happens when it 
 5. If the export file is missing, write nothing and say so in the log.
 ```
 
-If you used lines from `MY_DEFAULTS.md`, list them in the same message: "I'm planning with
+If you used lines from `MY_DEFAULTS.md`, list them in ONE message with the approach: "I'm planning with
 these, as usual: 1. ... 2. ... Anything different for this ticket?"
 
 Then ask one question: "Is this how you would do it?" Change it until the engineer agrees. A
@@ -125,8 +125,9 @@ The approach uses a library or tool new to this ticket: read `DOCS.md`, next to 
 
 ## Step 4: cut it into milestones
 
-Write the lines at the end of `requirements.md`, under a `## Milestones` heading. Change
-nothing above that heading: the creator agreed to it.
+Write the lines in `requirements.md` under a `## Milestones` heading, above
+`## The ticket, as pasted (never change)`: the pasted ticket stays the last part, and the hooks
+read only what is above it. Change nothing above `## Milestones`: the creator agreed to it.
 
 Each line has exactly this form. Other tools read it, and the dashboard card shows
 "M2 of 4" from it.
@@ -161,8 +162,9 @@ Rules for the lines:
   at>`, for something only a person can confirm. Both together is fine. A user check line
   says what the engineer looks at and what it is held against, never the answer itself (not
   "the report has 12 rows"): in the build session the engineer says what they see first.
-- **No `<angle brackets>` in a real line.** A line with `<...>` is read as template text and
-  skipped.
+- **No `<angle brackets>` left, and exactly this shape.** A hook refuses a new or changed open
+  line in another shape: a `—` after the ID, a `· Done when:` with a proof after it, no `<...>`
+  (the dashboard reads a line with `<...>` as template text).
 - **M1 is one real sample**, when the work reads anything the engineer did not make (a file
   from another team, a database, a web service). M1 checks that the login or the access works
   and looks at ONE real record. It only reads. Its proof is a user check. Why first: the rest
@@ -175,11 +177,15 @@ Rules for the lines:
 
 **Risky work.** If `requirements.md` starts with `RISKY:`, the plan needs three more things:
 
-1. A dry-run milestone before any milestone that changes something. It lists what it would do
-   and changes nothing. Its proof includes a user check of that list.
-2. For the milestone that makes real changes: the steps to undo them, written in `PLAN.md`.
-3. The name of the person who approved the change, from `requirements.md`. No name yet: that
-   is an open question, and the plan waits for it.
+1. A dry-run milestone before any milestone that changes something. Its line says `dry run`.
+   It lists what it would do and changes nothing. Its proof includes a `user check` of that list.
+2. For the milestone that makes real changes: the steps to undo them, on an `Undo:` line in its
+   `### M<n>` section of `PLAN.md`.
+3. The name of the person who approved the change, from `requirements.md`, on one line under
+   `## Milestones`: `Change approved by: <name> (<where>, <date>)`. No name yet: that is an open
+   question, and the plan waits for it.
+
+A hook checks these three before the `Plan approved by` line goes in.
 
 ## Step 5: the steps, in PLAN.md
 
@@ -283,4 +289,4 @@ milestone.
 | Planning something from "Later" because it is easy | Version 1 only |
 | Guessing the answer to an open senior question | It waits, or an early milestone finds it out |
 | Rewording what is above `## Milestones` | The creator agreed to it. Leave it. |
-| Asking about team defaults one by one | One message that lists them all |
+| Asking about team defaults one by one | ONE message that lists them all |

@@ -19,6 +19,9 @@ closed ticket: notes only. A closed ticket opens again with a `## Reopened` head
 The requirements guard (M27): a write of requirements.md needs clear-ticket's Status line and headings, and a
 CONFIRMED line the creator's yes under it. It refuses only where the ticket's .claude/gates.json says
 "new_guards": "on" (it loads the gates half for that); elsewhere it logs WOULD-BLOCK in the ticket's gates.log.
+The plan guards (M28): a new milestone line in its shape, a RISKY plan with its dry run, undo steps and approver,
+no TBD in PLAN.md. They refuse only where the ticket's .claude/gates.json says "new_guards": "on" (they load the
+gates half for that); elsewhere they log WOULD-BLOCK in the ticket's gates.log.
 
 Milestone guard: one milestone per session. session-start writes a notepad in the ticket's .claude folder
 (which milestones in requirements.md were ticked at the start); a box ticked since then = this session's milestone.
@@ -857,12 +860,78 @@ def prompt(event, now=None, brain=None, env=None, work_repos=""):
     second brain's save reminder and the pages the prompt names, new dashboard messages. env: for the Claude folder
     (None = os.environ). work_repos: settings.ini's work_repos_folder= ("" = none)."""
     said = [one_step(event), close_on_done(event, now or datetime.now(), work_repos, brain),
-            close_answer(event, now or datetime.now()), brain_reminder(event, brain),
+            close_answer(event, now or datetime.now()), reopen_handoff(event, brain),
+            brain_reminder(event, brain),
             brain_pages(event, brain, now or datetime.now(), os.environ if env is None else env)]
     work = find_inbox(event.get("cwd"))              # last: a message is marked seen only when nothing above failed
     if work:
         said.append(dashboard_messages(work, now or datetime.now(), start=False))
     return "\n\n".join(part for part in said if part)
+
+
+REOPEN_WORD = re.compile(r"\s*reopen:", re.I)
+REOPEN_HANDOFF = """The user typed "reopen:" in the ticket folder {name}. Follow "Reopening the ticket" in the \
+ticket-flow:plan-milestones skill. Start from these 3 parts of the ticket, not the whole requirements.md: open the \
+whole file only when they are not enough.
+
+1. The Status line: {status}
+
+2. The newest `## Reopened` part: {reopened}
+
+3. The project's brain page{where}: {page}"""
+NO_STATUS = "none (requirements.md has no Status line)."
+NO_REOPENED = "no `## Reopened` part yet (this reopen writes it, step 3)."
+NO_PAGE = "no brain page found for this project."
+PART_CUT = " … (cut here: read the file for the rest)"
+PART_CHARS = 1500       # each part is cut here: the prompt hook's whole text must stay under 10,000 characters
+
+
+def reopen_handoff(event, brain):
+    """At a prompt that starts with `reopen:` in a ticket folder: the 3 things a reopen starts from, else "".
+
+    The Status line, the newest `## Reopened` part (to the next ## heading) and the project's brain page,
+    projects/<folder>.md first, else completed_projects/<folder>.md (agreed (c) 2026-12-12, SH L847-850). The
+    ticket folder = cwd or a folder above it with a requirements.md. Only the part above the pasted ticket is read.
+    """
+    if not REOPEN_WORD.match(event.get("prompt") or ""):
+        return ""
+    here = Path(event.get("cwd") or os.getcwd())
+    work = next((folder for folder in [here, *here.parents] if (folder / pn.REQUIREMENTS).is_file()), None)
+    if work is None:
+        return ""
+    ours = without_comments(pn.requirements_text(work)).partition(pn.TICKET_HEADING)[0]
+    status = [line.strip() for line in ours.splitlines() if STATUS_LINE.match(line)]
+    page, where = brain_page_of(work, brain)
+    return REOPEN_HANDOFF.format(name=work.name, status=status[-1] if status else NO_STATUS,
+                                 reopened=cut(newest_reopened(ours)) or NO_REOPENED,
+                                 where=f" ({where})" if where else "", page=cut(page) or NO_PAGE)
+
+
+def newest_reopened(text):
+    """The newest `## Reopened` heading of this text and the lines under it, up to the next ## heading. "" = none."""
+    found = [match for match in END_HEADING.finditer(text) if match.group(1).casefold() == "reopened"]
+    if not found:
+        return ""
+    start = text.rfind("\n", 0, found[-1].start()) + 1
+    end = re.search(r"^ {0,3}##[ \t]", text[found[-1].end():], re.M)
+    return text[start:found[-1].end() + end.start() if end else len(text)].strip()
+
+
+def brain_page_of(work, brain):
+    """(the text, "projects/<name>.md") of the project's brain page, or ("", "") when there is none."""
+    if brain is None:
+        return "", ""
+    for folder in ("projects", SUMMARIES):
+        for name in dict.fromkeys((work.name.lower(), work.name)):
+            file = Path(brain) / folder / f"{name}.md"
+            if file.is_file():
+                return file.read_text(encoding="utf-8", errors="replace").strip(), f"{folder}/{name}.md"
+    return "", ""
+
+
+def cut(text):
+    """The text, cut at PART_CHARS with the "read the file for the rest" mark."""
+    return text if len(text) <= PART_CHARS else text[:PART_CHARS].rstrip() + PART_CUT
 
 
 def one_step(event):
@@ -1305,7 +1374,7 @@ def gate(event, settings):
     name, inside = found
     work = work_repos / name
     if inside.as_posix().casefold() == pn.REQUIREMENTS:
-        return requirements_guard(work, event)
+        return requirements_guard(work, event) or plan_guards(work, event)   # a note: only the new guards judge it
     state = ticket_state(work)
     is_plan = inside.name.casefold() == PLAN
     if state in ("new", "old", "waiting"):
@@ -1314,16 +1383,16 @@ def gate(event, settings):
         why, can = next_step(work, state), CLOSED_NOTES
     elif state == "plan":
         if is_plan:
-            return ""
+            return tbd_guard(work, inside, event)
         why, can = next_step(work, state), PLAN_ONLY
     elif ticked := ticked_now(work, event.get("session_id")):
         why, can = LOCKED.format(ids=", ".join(ticked)), LOCKED_CAN      # the plan too: the next milestone waits
     elif state in ("done", "reopened"):
         if is_plan:
-            return ""                                # a missing milestone is added to the plan first
+            return tbd_guard(work, inside, event)            # a missing milestone is added to the plan first
         why, can = next_step(work, state), MILESTONE_FIRST
-    else:
-        return ""                                    # approved plan, open milestone: everything can be written
+    else:                                            # approved plan, open milestone: everything can be written
+        return tbd_guard(work, inside, event) if is_plan else ""
     return NOT_WRITTEN.format(file=inside.as_posix(), why=why, can=can)
 
 
@@ -1470,6 +1539,21 @@ PROOFS = ("`Pasted:`, a `>` line with their exact words and a `(<name>, <where>,
           "`Told by <engineer>: <what the creator said>`; or, for the engineer's own idea, `Said in this chat: <their "
           "words>` and `(own project, <name>, <date>)` (ticket-flow:clear-ticket, Step 8)")
 
+# the new guards on a plan (setup rethink M28, agreed rows 4, 5 and 6)
+OPEN_LINE = re.compile(r"^[-*][ \t]+\[ \][ \t]+(?:\*\*)?[Mm]\d")                   # what the parser takes for an open milestone
+GOOD_LINE = re.compile(r"^- \[ \] M\d+[a-z]? — (?=\S)(?:(?! · ).)+ · Done when: \S.*$")
+PLACEHOLDER = re.compile(r"<[^\s<>][^<>]*>")                                       # as project_note.milestone_lines
+LINE_SHAPE = "`- [ ] M<n> — <what> · Done when: <proof>`"
+APPROVAL = re.compile(r"^[ \t>*-]*plan approved by\b.*$", re.I | re.M)
+APPROVER = "Change approved by:"
+APPROVER_LINE = re.compile(rf"^[ \t>*-]*{APPROVER}[ \t]*[^\s(]", re.I | re.M)
+DRY_RUN = re.compile(r"\bdry[ -]run\b", re.I)
+PLAN_SECTION = re.compile(r"^###[ \t]+(?:\*\*)?(M\d+[a-z]?)\b", re.I | re.M)
+UNDO = re.compile(r"\bundo\b", re.I)
+TBD = re.compile(r"\btbd\b", re.I)
+PLAN_GUARD_STOP = ("Not written: {file}. A hook (the plan guard) checks it: {problems} "
+                   "Fix that in what you write, then write it again. Tell the user in one plain sentence if you can't.")
+
 
 def gates_folder():
     """The gates half of the plugin that runs this hook: next to the door's run_hook.py (the door imported it),
@@ -1594,6 +1678,127 @@ def requirements_guard(work, event):
     if not refuse:
         return ""
     return GUARD_STOP.format(problems=" ".join(f"{n}. {detail}" for n, (_, detail) in enumerate(problems, 1)))
+
+
+def file_after(work, inside, event):
+    """The text this Write, Edit or MultiEdit would leave in the ticket's file `inside`. None = can't tell (another
+    tool, or an edit whose old text isn't there: Claude Code refuses that one itself)."""
+    tool, tool_input = event.get("tool_name"), event.get("tool_input") or {}
+    if tool == "Write":
+        content = tool_input.get("content")
+        return content if isinstance(content, str) else None
+    if tool not in ("Edit", "MultiEdit"):
+        return None
+    changes = tool_input.get("edits") if tool == "MultiEdit" else [tool_input]
+    if not isinstance(changes, list) or not changes:
+        return None
+    file = work / inside
+    text = file.read_text(encoding="utf-8-sig", errors="replace") if file.is_file() else ""
+    apply_change = gates_module("gate_milestones").apply_change
+    for change in changes:
+        text = apply_change(text, change) if isinstance(change, dict) else None
+        if text is None:
+            return None
+    return text
+
+
+def above_ticket(text):
+    """The part of requirements.md we write: no comments, nothing from the pasted ticket down."""
+    return without_comments(text).partition(pn.TICKET_HEADING)[0]
+
+
+def line_problems(before, after):
+    """Guard C: each open milestone line this write adds or changes, in another shape than LINE_SHAPE.
+
+    Skips, said before the code (GOAL L23): ticked lines; lines already there before this write, word for word;
+    the pasted ticket and comments (not ours to write); an indent in front (Claude may copy one).
+    """
+    had = {line.strip() for line in above_ticket(before).splitlines()}
+    bad = []
+    for line in (line.strip() for line in above_ticket(after).splitlines()):
+        if not OPEN_LINE.match(line) or line in had:
+            continue
+        if not GOOD_LINE.match(line) or PLACEHOLDER.search(re.sub(r"`[^`]*`", "", line)):
+            bad.append(line)
+    if not bad:
+        return []
+    shown = "; ".join(f"`{line[:80]}`" for line in bad)
+    return [("milestone-line", f"a milestone line needs exactly the shape {LINE_SHAPE}: a proof after "
+             f"`Done when:` and no `<...>` left. Not in that shape: {shown}.")]
+
+
+def risky_problems(work, before, after):
+    """Guard D: a RISKY ticket's `Plan approved by` line needs its dry run, its undo steps and its approver
+    (plan-milestones, Step 4, "Risky work").
+
+    Skips, said before the code (GOAL L23): a ticket whose requirements.md does not start with `RISKY:` (whether
+    a job is risky stays judgment, SH L846-847); a write that leaves the approval lines as they were (a draft, or
+    any other edit of an approved plan).
+    """
+    ours = above_ticket(after)
+    if not ours.lstrip().startswith("RISKY:"):
+        return []
+    approvals = APPROVAL.findall(ours)
+    if not approvals or approvals == APPROVAL.findall(above_ticket(before)):
+        return []
+    order = list(pn.read_milestones(ours))
+    dry = [m for m, _, rest in pn.milestone_lines(ours)
+           if DRY_RUN.search(rest.split("Done when")[0]) and "user check" in rest.split("Done when")[-1].casefold()]
+    plan = ""
+    plan_file = work / "PLAN.md"
+    if plan_file.is_file():
+        plan = without_comments(plan_file.read_text(encoding="utf-8-sig", errors="replace"))
+    sections = PLAN_SECTION.split(plan)[1:]
+    undo = [m.upper() for m, text in zip(sections[::2], sections[1::2]) if UNDO.search(text)]
+    changes = [m for m in order if m.upper() in undo]
+    problems = []
+    if not dry or (changes and order.index(dry[0]) > order.index(changes[0])):
+        problems.append("a dry-run milestone (its line says `dry run`, its proof has a `user check`) before the "
+                        "milestone that changes something")
+    if not changes:
+        problems.append("undo steps: an `Undo:` line in the `### M<n>` section of PLAN.md of the milestone that "
+                        "makes the real changes")
+    if not APPROVER_LINE.search(ours):
+        problems.append(f"the approver's name: a line `{APPROVER} <name> (<where>, <date>)` under `## Milestones`")
+    if not problems:
+        return []
+    return [("risky-plan", "this ticket starts with `RISKY:`, so `Plan approved by` needs " + "; ".join(problems)
+             + " (ticket-flow:plan-milestones, Step 4, \"Risky work\").")]
+
+
+def plan_guards(work, event):
+    """Guards C and D on a write of this ticket's requirements.md. "" = go ahead, else the refusal."""
+    after = file_after(work, Path(pn.REQUIREMENTS), event)
+    if after is None:
+        return ""
+    before = pn.requirements_text(work)
+    return refuse_or_log(work, pn.REQUIREMENTS, line_problems(before, after) + risky_problems(work, before, after))
+
+
+def tbd_guard(work, inside, event):
+    """Guard E: a PLAN.md this write leaves with a TBD in it (any case, a whole word) is refused.
+
+    Skips, said before the code (GOAL L23): TBD inside a longer word (TBDs), and in a <!-- comment -->. The old
+    gate judges PLAN.md first: this runs only where PLAN.md could be written.
+    """
+    after = file_after(work, inside, event)
+    if after is None or not TBD.search(without_comments(after)):
+        return ""
+    return refuse_or_log(work, inside.as_posix(), [("plan-tbd", "a step still reads TBD. Write what the step decides (a "
+                                            "test and its values, a function, or a command), or ask the engineer.")])
+
+
+def refuse_or_log(work, file, problems):
+    """Each problem logged in the ticket's gates.log: BLOCKED with the switch on (and the refusal returned),
+    WOULD-BLOCK with it off (and "" returned)."""
+    if not problems:
+        return ""
+    core, refuse = gates_module("gate_core"), guards_on(work)
+    for rule, detail in problems:
+        core.record(work, "BLOCKED" if refuse else "WOULD-BLOCK", rule, f"{file}: {detail}")
+    if not refuse:
+        return ""
+    return PLAN_GUARD_STOP.format(file=file, problems=" ".join(f"{n}. {detail}" for n, (_, detail) in enumerate(problems, 1)))
 
 
 def next_step(work, state):

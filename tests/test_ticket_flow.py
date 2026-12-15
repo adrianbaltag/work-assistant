@@ -1977,9 +1977,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_47():                              # 0.2.47: clear-ticket (M27), brought back
+def test_the_plugin_version_is_0_2_48():                              # 0.2.48: plan-milestones (M28), brought back
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.47"
+    assert meta["version"] == "0.2.48"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -2216,3 +2216,67 @@ def test_step_0_runs_the_starter_script_and_no_starter_text_is_left_to_copy_by_h
     assert "run the starter script" in one_line(section(clear, "Step 0"))
     assert "Write it from" not in clear
     assert "Run the starter script" in table_row(clear, "Writing starter files by hand")
+
+
+# ---------- setup rethink M28: plan-milestones (GOAL L105-107, SH L765-771, L847-859) ----------
+
+def reopen_steps():
+    """The whole reopen text in its order: since M16 the start and steps 1-2 sit in at-reopen.md, step 3 on in
+    REOPENING.md."""
+    return side_file("plan-milestones", "at-reopen.md") + "\n" + side_file("plan-milestones", "REOPENING.md")
+
+def test_a_new_plan_has_two_yeses_the_approach_first_then_the_milestones():
+    """His words 2026-12-12: "two yeses, approach first then the milestones"."""
+    text = skill_text("plan-milestones")
+    approach, approve = section(text, "Step 3"), section(text, "Step 7")
+    assert '"Is this how you would do it?"' in approach and '"Do you approve this plan?"' in approve
+    assert text.index(approach) < text.index("\n## Step 4") < text.index(approve)
+
+
+def test_every_place_that_asks_several_things_at_once_says_one_message():
+    """Fault 4 of 6 (SH L705-706): "one question per message" against a step that asks several in one. Each
+    place that asks several things at once says ONE message, the words the whole-skill rule makes room for."""
+    text = skill_text("plan-milestones")
+    defaults = one_line(section(text, "Step 3"))
+    assert "MY_DEFAULTS.md" in defaults and "in ONE message" in defaults and "same message" not in defaults
+    mistake = table_row(section(text, "Common mistakes"), "Asking about team defaults one by one")
+    assert "ONE message" in mistake
+
+
+def test_a_reopen_asks_fault_or_new_wish_every_time_before_anything_is_written():
+    """His words 2026-12-12: "as today, claude asks every time"."""
+    reopening = one_line(reopen_steps())
+    ask = reopening.index("Is this a fault or a small change in what was agreed")
+    assert "every time" in reopening[ask - 80:ask] and "before anything is written" in reopening[ask - 80:ask]
+    assert ask < reopening.index("## Reopened (<date>): <what broke>")
+
+
+def test_a_reopen_keeps_its_two_commits_in_order():
+    """His words 2026-12-12: "as today, 2 commits"."""
+    reopening = side_file("plan-milestones", "REOPENING.md")
+    assert reopening.index('git commit -m "Ticket reopened"') < reopening.index('git commit -m "Plan changed"')
+
+
+def test_small_changes_of_one_reopen_go_in_one_fix_milestone():
+    """His words 2026-12-12: "one milestone for both changes"; the plan says why; different things may be split."""
+    fix_step = one_line(item(side_file("plan-milestones", "REOPENING.md"), "5. "))
+    assert "ONE fix milestone" in fix_step and "say why" in fix_step
+    assert "touch different things" in fix_step
+
+
+def test_a_reopen_starts_from_the_three_parts_the_hook_hands():
+    """Agreed (c) 2026-12-12: the Status line, the newest Reopened part, the brain page; the whole file if needed."""
+    reopening = one_line(reopen_steps())
+    assert "Status line" in reopening and "newest `## Reopened` part" in reopening and "brain page" in reopening
+    assert "the whole `requirements.md`" in reopening and "not enough" in reopening
+    assert "reopen:" in hooks.REOPEN_HANDOFF
+
+
+def test_milestones_and_a_reopen_go_above_the_pasted_ticket():
+    """The pasted ticket is the last part of requirements.md (clear-ticket Step 1), and the hooks read only what is
+    above it: "at the end" put the milestones and the reopen where no hook sees them."""
+    step_4 = one_line(section(skill_text("plan-milestones"), "Step 4"))
+    reopening = one_line(side_file("plan-milestones", "REOPENING.md"))
+    for text in (step_4, reopening):
+        assert "above `## The ticket, as pasted (never change)`" in text
+    assert "at the end of `requirements.md`" not in step_4 + reopening
