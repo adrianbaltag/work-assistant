@@ -42,6 +42,7 @@ LIST_FIELDS = ("source_globs", "test_globs", "exempt")
 TEXT_FIELDS = ("test_command", "tokens_file", "base_branch", "mode", "new_guards")
 MODES = ("watch", "block")
 NEW_GUARDS = ("", "on", "off")  # "" = not in gates.json = off
+GUARDS_EVERYWHERE = False  # True (milestone 31): a git repo with no gates.json gets the session-start texts too
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
 
 logger = logging.getLogger("gates")
@@ -206,6 +207,22 @@ def guard(root, session_id, rule, detail):
     """A new guard found something to refuse. It refuses where gates.json says "new_guards": "on", in watch
     mode too, on events that can be refused. Anywhere else it only logs WOULD-BLOCK."""
     finding(root, session_id, "WOULD-BLOCK", rule, detail, may_refuse=new_guards_on(root))
+
+
+# ---------- texts for Claude ----------
+
+texts = []  # What this event hands Claude (the session brief, a rule text). gate_run prints them as one answer.
+
+
+def add_text(text):
+    texts.append(text)
+
+
+def take_texts():
+    """The texts this event collected, and an empty list for the next one."""
+    global texts
+    taken, texts = texts, []
+    return taken
 
 
 def log_problem(root, message, *args):

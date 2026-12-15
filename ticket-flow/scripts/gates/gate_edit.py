@@ -115,6 +115,15 @@ def check_agent_text(root, config, session_id, path):
         gate_core.guard(root, session_id, WRITING_SKILL, f"{path}: {WRITING_SKILL} hasn't run this session")
 
 
+# ---------- the project's own gates.json (17b) ----------
+
+def check_gates_file(root, session_id, path):
+    """A new guard: Claude's Write, Edit or MultiEdit of .claude/gates.json. The user changes it, the test command
+    with set_test_command.py. Skips: every other file."""
+    if path == gate_core.GATES_FILE.as_posix():
+        gate_core.guard(root, session_id, "gates-file", f"{path}: only the user changes the project checks' settings")
+
+
 # ---------- ruff ----------
 
 def run_ruff(root, path):
@@ -253,11 +262,11 @@ def work_assistant_folder():
     return run_hook.find_home(PLUGIN_ROOT, run_hook.claude_folder(os.environ))
 
 
-def brain_folder(root):
-    """The brain folder from brain_folder= in the Work Assistant's settings.ini, or None.
+def setting_path(root, name, what):
+    """A full path from name= in the Work Assistant's settings.ini, or None.
 
     Read here with the standard library alone, so the gates never need the Work Assistant's code. A missing line
-    is session start's to explain; a file or line that turns the guard off is logged in root's gates.log.
+    is session start's to explain; a file or line that turns `what` off is logged in root's gates.log.
     """
     home = work_assistant_folder()
     if home is None:
@@ -268,16 +277,21 @@ def brain_folder(root):
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError) as err:
-        gate_core.log_problem(root, "brain guard off: %s not read (save it as UTF-8): %s", settings, err)
+        gate_core.log_problem(root, "%s off: %s not read (save it as UTF-8): %s", what, settings, err)
         return None
     for line in lines:
         key, _, value = line.partition("=")
-        if key.strip() == BRAIN_SETTING and value.strip():
+        if key.strip() == name and value.strip():
             if Path(value.strip()).is_absolute():
                 return Path(value.strip())
-            gate_core.log_problem(root, "brain guard off: %s= in %s is not a full path", BRAIN_SETTING, settings)
+            gate_core.log_problem(root, "%s off: %s= in %s is not a full path", what, name, settings)
             return None
     return None
+
+
+def brain_folder(root):
+    """The brain folder from brain_folder= in the Work Assistant's settings.ini, or None."""
+    return setting_path(root, BRAIN_SETTING, "brain guard")
 
 
 def is_brain_file(brain, file_path, pure=PurePath):
