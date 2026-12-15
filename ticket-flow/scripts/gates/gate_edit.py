@@ -38,9 +38,10 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 BRAIN_SAVE = PLUGIN_ROOT / "scripts" / "brain_save.py"
 BRAIN_SETTING = "brain_folder"
 SHELL_MARKS = ("&&", "||", ";", "|", "&", "\n")  # where one command line splits into the commands it runs
-# Brain folders skills write themselves (group 2 review, his answer B): summaries and their drafts, library notes,
-# screenshots. Every other brain file goes through brain_save.py.
-OPEN_FOLDERS = ("completed_projects", "libraries", "ui_references", ".drafts",
+# Brain folders skills write themselves: drafts and screenshots. Summaries (completed_projects/) and library notes
+# (libraries/) go through brain_save.py like every other brain file (M24 review d1, GOAL L90): a summary page by hand
+# would skip his yes and the 3 story checks.
+OPEN_FOLDERS = ("ui_references", ".drafts",
                 "o.i._handoffs")     # the topics' handoffs: Claude writes and ticks them (M13); OPEN_ITEMS.md stays shut
 # A folder change anywhere in a command: `(cd x`, `bash -c "cd x"`, `Push-Location x`.
 MOVE_INTO = re.compile(r"(?<![\w.-])(?:cd|pushd|chdir|set-location|push-location|sl)(?![\w.-])", re.I)

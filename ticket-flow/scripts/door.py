@@ -5,7 +5,8 @@ One Python start per event. It reads Claude Code's JSON once, then runs its halv
   2. the gates half: the project checks in gates/ next to this file;
   3. the helpers half: small_helpers.py next to this file (the /doctor reminder, skill runs, skill labels).
 On a prompt it also hands the message to his_yes.py (a yes a script waits for).
-On SubagentStop it hands a summary helper's stop to helper_checks.py.
+On SubagentStop it hands a summary helper's stop to helper_checks.py, and before a shell command its session
+(a `brain_save.py story` command needs it).
 Each half runs inside its own try. A crash is logged (~/.claude/state/ticket-flow-errors.log), refuses nothing,
 and the other halves still run.
 
@@ -98,8 +99,9 @@ def yes_half(event):
 
 
 def summary_half(event):
-    """A summary helper that stopped is recorded for brain_save.py story's check 1 (helper_checks.py, M24c)."""
-    if event.get("hook_event_name") == "SubagentStop":
+    """For brain_save.py story's check 1 (helper_checks.py, M24c): a summary helper that stopped is recorded, and the
+    session of a story shell command is stamped just before it runs."""
+    if event.get("hook_event_name") in ("SubagentStop", "PreToolUse"):
         import helper_checks
         helper_checks.note(event)
 

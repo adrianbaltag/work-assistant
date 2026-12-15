@@ -2,8 +2,9 @@
 
 Two drafts in the brain's .drafts/: <name>.md (the story, the only file the fresh reader gets) and <name>.notes.md
 (the code notes, for the truth check). The script refuses and names the check that failed:
-  check 1: both helper checks (summary-checker, summary-reader) stopped after the drafts last changed
-           (helper_checks.py keeps their SubagentStop records);
+  check 1: both helper checks (summary-checker, summary-reader) stopped in this session after the drafts last
+           changed (helper_checks.py keeps their SubagentStop records; the hook that sees the story command stamps
+           its session, so brain_save.py knows it: M24 review d2, his answer "this session only");
   check 2: the story is one plain paragraph: no heading, list, file name or date;
   check 3: after the save both drafts are gone.
 Nothing is saved before his yes (his_yes.py), typed by him after the ask, to this exact story.
@@ -67,7 +68,15 @@ def home(tmp_path, brain, claude):
     return folder
 
 
+def story_command_seen(argv, session=SESSION):
+    """What the PreToolUse hook does just before Claude's shell runs `brain_save.py story ...`: it stamps the session."""
+    helper_checks.note({"hook_event_name": "PreToolUse", "session_id": session, "tool_name": "Bash",
+                        "tool_input": {"command": f'python3 "/p/scripts/brain_save.py" {" ".join(argv)}'}})
+
+
 def run(home, *argv):
+    if argv and argv[0] == "story":
+        story_command_seen(argv)
     return brain_save.main(list(argv), home=home, now=NOW, claude=home.parent / "claude-home")
 
 
@@ -82,8 +91,8 @@ def drafts(brain, story=STORY, notes=NOTES, age=60):
     return folder / f"{NAME}.md", folder / f"{NAME}.notes.md"
 
 
-def helper_stopped(agent):
-    helper_checks.note({"hook_event_name": "SubagentStop", "session_id": SESSION, "agent_type": agent,
+def helper_stopped(agent, session=SESSION):
+    helper_checks.note({"hook_event_name": "SubagentStop", "session_id": session, "agent_type": agent,
                         "agent_id": f"a-{agent}"})
 
 
@@ -230,6 +239,36 @@ def test_other_agents_do_not_count(home, brain, capsys):
     assert "check 1" in why
 
 
+def test_a_helper_check_from_another_session_does_not_count(home, brain, capsys):
+    """Window 1 ran both checks for another summary; this session ran neither (M24 review d2)."""
+    drafts(brain)
+    helper_stopped("ticket-flow:summary-checker", session="other-window")
+    helper_stopped("ticket-flow:summary-reader", session="other-window")
+    why = refused(capsys, run(home, "story", "ask", NAME))
+    assert "check 1" in why and "truth check" in why and "fresh reader test" in why
+
+
+def test_a_story_command_the_hook_did_not_see_is_refused(home, brain, capsys):
+    """No session stamp: the script cannot tell which session's checks count, so none do."""
+    drafts(brain)
+    both_checks_ran()
+    code = brain_save.main(["story", "ask", NAME], home=home, now=NOW, claude=home.parent / "claude-home")
+    why = refused(capsys, code)
+    assert "check 1" in why and "session" in why
+
+
+def test_an_old_session_stamp_does_not_count(home, brain, claude, capsys):
+    drafts(brain)
+    both_checks_ran()
+    story_command_seen(["story", "ask", NAME])
+    stamp = claude / "state" / helper_checks.STAMP
+    data = json.loads(stamp.read_text(encoding="utf-8"))
+    data["when"] -= helper_checks.STAMP_SECONDS + 1
+    stamp.write_text(json.dumps(data), encoding="utf-8")
+    code = brain_save.main(["story", "ask", NAME], home=home, now=NOW, claude=home.parent / "claude-home")
+    assert "session" in refused(capsys, code)
+
+
 def test_a_missing_helper_check_is_refused_at_the_save_too(home, brain, tmp_path, claude, capsys):
     drafts(brain)
     both_checks_ran()
@@ -336,21 +375,55 @@ def test_rewrite_replaces_the_story_and_keeps_one_index_line(home, brain, tmp_pa
     assert len(index_lines(brain)) == 1
 
 
+
+def test_an_index_line_that_fails_after_the_page_says_the_page_is_saved(home, brain, tmp_path, capsys,
+                                                                         monkeypatch):
+    """M24 review BUG: the page is written and his yes used before the index line. If the index then fails, the
+    words must not say "Nothing was saved"; the drafts stay for the redo, and the redo works with --rewrite."""
+    drafts(brain)
+    both_checks_ran()
+    asked(home, capsys)
+    his_word(tmp_path, "yes")
+    real_write = brain_save.write_whole
+
+    def index_locked(path, text):
+        if path.name == sb.INDEX:
+            raise PermissionError(13, "Permission denied")
+        real_write(path, text)
+    monkeypatch.setattr(brain_save, "write_whole", index_locked)
+    code = run(home, "story", "save", NAME, LINE)
+    out, err = capsys.readouterr()
+    assert code == 1
+    assert out == f"Saved: summary of {NAME}, in completed_projects/{NAME}.md.\n"
+    assert "Nothing was saved" not in err
+    assert "index line" in err and "--rewrite" in err and "story ask" in err
+    assert page(brain).read_text(encoding="utf-8") == STORY + "\n"
+    assert index_lines(brain) == []
+    assert all(file.exists() for file in (brain / ".drafts").glob(f"{NAME}*.md"))
+    assert len(list((brain / ".drafts").glob(f"{NAME}*.md"))) == 2
+    monkeypatch.setattr(brain_save, "write_whole", real_write)
+    both_checks_ran()                                   # the redo, as the words say: ask, his yes, save --rewrite
+    asked(home, capsys)
+    his_word(tmp_path, "yes", prompt_id="p2")
+    assert run(home, "story", "save", NAME, LINE, "--rewrite") == 0
+    assert len(index_lines(brain)) == 1
+
+
 # ---------- the helper records ----------
 
 def test_helper_records_keep_only_the_two_summary_helpers(claude):
     helper_stopped("ticket-flow:code-reviewer")
     assert not (claude / "state" / helper_checks.RECORDS).exists()
     helper_stopped("summary-reader")
-    assert helper_checks.missing_since(0) == ["truth check"]
+    assert helper_checks.missing_since(0, SESSION) == ["truth check"]
 
 
 def test_a_damaged_record_file_counts_as_no_checks(claude):
     (claude / "state").mkdir()
     (claude / "state" / helper_checks.RECORDS).write_text("{not json", encoding="utf-8")
-    assert helper_checks.missing_since(0) == ["truth check", "fresh reader test"]
+    assert helper_checks.missing_since(0, SESSION) == ["truth check", "fresh reader test"]
     both_checks_ran()
-    assert helper_checks.missing_since(0) == []
+    assert helper_checks.missing_since(0, SESSION) == []
 
 
 # ---------- the hook: the door records the helpers' stops (M24c check 1) ----------
@@ -361,7 +434,35 @@ def test_the_door_records_a_summary_helper_that_stopped(claude, monkeypatch):
              "agent_type": "ticket-flow:summary-reader", "agent_id": "a1"}
     stdin = type("In", (), {"read": lambda self: json.dumps(event)})()
     door.main([], stdin=stdin, env={"CLAUDE_CONFIG_DIR": str(claude)}, halves=(lambda *a: 0, lambda *a: []))
-    assert helper_checks.missing_since(0) == ["truth check"]
+    assert helper_checks.missing_since(0, SESSION) == ["truth check"]
+
+
+@pytest.mark.parametrize("command", [
+    'python3 "/p/scripts/brain_save.py" story ask DEMO-7',
+    "python /p/scripts/brain_save.py story save DEMO-7 \"moves reports.\" --rewrite",
+])
+def test_the_door_stamps_the_session_of_a_story_command(claude, command):
+    door = load("door")
+    event = {"hook_event_name": "PreToolUse", "session_id": SESSION, "cwd": str(claude), "tool_name": "Bash",
+             "tool_input": {"command": command}}
+    stdin = type("In", (), {"read": lambda self: json.dumps(event)})()
+    door.main([], stdin=stdin, env={"CLAUDE_CONFIG_DIR": str(claude)}, halves=(lambda *a: 0, lambda *a: []))
+    assert helper_checks.this_session() == SESSION
+
+
+@pytest.mark.parametrize("command", [
+    'python3 "/p/scripts/brain_save.py" add utils/logs "a story line"',
+    "ls story",
+])
+def test_other_shell_commands_stamp_no_session(claude, command):
+    helper_checks.note({"hook_event_name": "PreToolUse", "session_id": SESSION, "tool_name": "Bash",
+                        "tool_input": {"command": command}})
+    assert helper_checks.this_session() is None
+
+
+def test_the_hooks_send_the_shell_commands_to_the_door():
+    hooks = json.loads((SCRIPTS.parent / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    assert any("Bash" in group["matcher"].split("|") for group in hooks["PreToolUse"])
 
 
 def test_the_hooks_send_the_summary_helpers_stop_to_the_door():

@@ -128,6 +128,8 @@ lets `completed_projects/`, `libraries/`, `ui_references/` and `.drafts/` throug
 go through `brain_save.py new-page`). From 0.2.54 the summary page goes through `brain_save.py story save` and
 a library note through `brain_save.py add ... --under "<section>"` (each line dated, kept in its `##` section);
 the skills write only the drafts and screenshots themselves. Marks inside quotes no longer split a command for the guard.
+From 0.2.55 the brain guard refuses a Write, Edit or shell write into `completed_projects/` and `libraries/` too:
+only `ui_references/` and `.drafts/` stay open to the skills.
 
 From 0.2.22 a ticket folder keeps where the work stands in `handoffs/HANDOFF.md` (tick boxes under
 `## Next up`), and the pasted ticket at the end of `requirements.md`. The hooks and skills name these files;
@@ -192,8 +194,8 @@ line. From 0.2.54 there are two drafts in `_2nd_brain\.drafts\`: `<name>.md` (th
 `<name>.notes.md` (the `file:line` list the checker needs). Two fresh agents check them first:
 `summary-checker` compares both with the code, `summary-reader` gets only the story file and answers 5
 questions from it. At most 2 fix rounds; what is left is shown to you. Then `brain_save.py story ask`
-runs two checks (both agents stopped after the drafts last changed, as the hooks recorded it in
-`~/.claude/state/helper-checks.json`; the story is one plain paragraph: no heading, list, file name or
+runs two checks (both agents stopped in this session after the drafts last changed, as the hooks recorded it in
+`~/.claude/state/helper-checks.json`; from 0.2.55 a stop in another window does not count; the story is one plain paragraph: no heading, list, file name or
 date) and asks your yes. You see the story word for word: `yes` = `brain_save.py story save` writes the
 page and its index line and deletes both drafts (check 3: they are gone); "not accurate" = Claude redoes
 it, checks again and asks again. A refusal names the check that failed. A closed

@@ -88,8 +88,8 @@ How to write it:
      A fix keeps the story's shape: a missing branch becomes one more short sentence, not a list.
 5. **Save, after the engineer's yes.**
    - Run `<brain_save.py> story ask <name>`. It runs the checks first and names the one that failed:
-     (1) both helper checks stopped after the drafts last changed; (2) the story is one plain
-     paragraph, with no heading, list, file name or date. Fix it and run it again.
+     (1) both helper checks stopped in this session after the drafts last changed; (2) the story
+     is one plain paragraph, with no heading, list, file name or date. Fix it and run it again.
    - Show the engineer the story word for word, and ask: "Here is the story. Is it accurate? Type
      yes to save it, or say what is not accurate." Not accurate: redo the story from step 2 with what
      they said, then steps 3 to 5 again (new checks, a new ask).

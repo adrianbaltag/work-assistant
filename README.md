@@ -545,6 +545,8 @@ Good to know:
   compares each sentence with the code, one reads only the summary and answers questions from it.
   Then Claude shows you the story word for word: type `yes` to save it, or say what is not accurate and
   Claude redoes it (ticket-flow 0.2.54). Only your typed yes saves it; the two drafts are then deleted.
+  From 0.2.55 only the two helpers run in the same Claude window count, and Claude cannot write a
+  summary or a library note into the second brain by hand: only `brain_save.py` saves them.
   A ticket closed before this came in gets a reminder at each visit until its page is there (none
   while the summary is being written). For an
   old project with no ticket, open Claude in work_repos and say "summarise the old repo at `<path>`".

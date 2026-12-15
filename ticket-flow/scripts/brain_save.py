@@ -19,7 +19,8 @@
                     after his yes: the story (.drafts/<name>.md) becomes completed_projects/<name>.md with its index
                     line, and both drafts (<name>.md, <name>.notes.md) are removed. --rewrite: the page is there.
                     It refuses and names the check that failed: (1) both helper checks (summary-checker,
-                    summary-reader) stopped after the drafts last changed (helper_checks.py); (2) the story is one
+                    summary-reader) stopped in this session after the drafts last changed (helper_checks.py: the
+                    hook stamps the session of this command); (2) the story is one
                     plain paragraph: no heading, list, file name or date; (3) both drafts gone after the save.
 
 The brain folder comes only from brain_folder= in the Work Assistant folder's settings.ini. That folder is found
@@ -646,9 +647,15 @@ def checked_story(sb, brain, name):
         raise story_refusal(2, problem, "write the story as one plain paragraph, run both helper checks again, "
                                         "then ask again")
     no_secret(sb, story, files[1].read_text(encoding="utf-8", errors="replace"))
-    missing = helper_checks.missing_since(max(file.stat().st_mtime for file in files))
+    session = helper_checks.this_session()
+    if session is None:
+        raise story_refusal(1, "this session is not known, so no helper check can count (the ticket-flow hook "
+                               "did not see this command)",
+                            "run the command from Claude Code with the ticket-flow plugin on, as the "
+                            "project-summary skill says")
+    missing = helper_checks.missing_since(max(file.stat().st_mtime for file in files), session)
     if missing:
-        raise story_refusal(1, f"no {' and no '.join(missing)} since the drafts last changed",
+        raise story_refusal(1, f"no {' and no '.join(missing)} in this session since the drafts last changed",
                             "run the summary-checker and the summary-reader on these drafts, fix what they find, "
                             "then ask again")
     digest = hashlib.sha256(story.encode("utf-8")).hexdigest()[:16]
@@ -716,12 +723,17 @@ def story(args, sb, brain, now):
         write_whole(page, text + "\n")
     except OSError as err:
         raise write_failed(page, err) from None
+    saved = f"summary of {args.name}, in {link}"
     if entry:
         try:
             write_whole(brain / sb.INDEX, joined(with_index_line(index_text, index, heading, entry)))
-        except OSError as err:
-            raise write_failed(brain / sb.INDEX, err) from None
-    saved = f"summary of {args.name}, in {link}"
+        except OSError as err:                  # the page is there and his yes used: say so, keep the drafts
+            log.warning("Brain save: summary %s saved, but its index line was not: %s", link, err)
+            raise Afterwards(saved, link, f"but its index line was not: {sb.INDEX} could not be written "
+                                          f"({err.strerror or err}); the drafts are kept. Close {sb.INDEX} in other "
+                                          f"programs or make it writable, then run story ask {args.name}, get the "
+                                          f"engineer's yes again, and run story save {args.name} \"<index line>\" "
+                                          "--rewrite.") from None
     for file in files:
         try:
             file.unlink()

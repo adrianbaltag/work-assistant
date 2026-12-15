@@ -278,16 +278,36 @@ def test_a_crash_in_the_brain_guard_refuses_nothing_and_is_logged(repo, brain, m
     assert "brain guard failed" in log_of(repo) and gate_core.refusals is None
 
 
-# ---------- group 2 review: 3 folders skills write themselves, and quotes in a command ----------
+# ---------- group 2 review: folders skills write themselves, and quotes in a command ----------
+# M24 review d1 (ruled A, GOAL L90): summaries and library notes go only through brain_save.py now.
 
-@pytest.mark.parametrize("page", ["completed_projects/rrh.md", "libraries/flask.md", "ui_references/shot.png",
-                                  ".drafts/rrh.md", "Completed_Projects/rrh.md"])
+@pytest.mark.parametrize("page", ["ui_references/shot.png", ".drafts/rrh.md", "UI_References/shot.png"])
 @pytest.mark.parametrize("tool", ["Write", "Edit"])
-def test_skills_write_summaries_library_notes_and_screenshots_themselves(repo, brain, page, tool):
+def test_skills_write_drafts_and_screenshots_themselves(repo, brain, page, tool):
     guards_on(repo)
 
     assert fire(edit(repo, brain / page, tool)) == 0
     assert "brain-write" not in log_of(repo)
+
+
+@pytest.mark.parametrize("page", ["completed_projects/rrh.md", "libraries/flask.md", "Completed_Projects/rrh.md"])
+@pytest.mark.parametrize("tool", ["Write", "Edit"])
+def test_summaries_and_library_notes_are_refused_by_hand(repo, brain, page, tool):
+    """A summary page skips his yes and the 3 story checks; a library note skips its dated lines."""
+    guards_on(repo)
+
+    assert fire(edit(repo, brain / page, tool)) == 2
+    assert "brain-write" in log_of(repo)
+
+
+@pytest.mark.parametrize("command", [
+    "echo story > {brain}/completed_projects/rrh.md",
+    "cp note.md {brain}/libraries/flask.md",
+])
+def test_a_shell_write_into_summaries_or_library_notes_is_refused(repo, brain, command):
+    guards_on(repo)
+
+    assert fire(shell(repo, command.format(brain=brain))) == 2
 
 
 @pytest.mark.parametrize("tool", ["Write", "Edit"])
@@ -305,7 +325,7 @@ def test_open_items_md_stays_script_only(repo, brain):
     assert fire(edit(repo, brain / "OPEN_ITEMS.md")) == 2
 
 
-@pytest.mark.parametrize("page", ["index.md", "servers/lab.md", "libraries/../servers/lab.md",
+@pytest.mark.parametrize("page", ["index.md", "servers/lab.md", "ui_references/../servers/lab.md",
                                   "completed_projects_old/x.md"])
 def test_other_brain_files_stay_refused(repo, brain, page):
     guards_on(repo)
@@ -329,7 +349,7 @@ def test_a_shell_command_on_the_open_folders_goes_through(repo, brain, command):
 @pytest.mark.parametrize("command", [
     "rm {brain}/.drafts/rrh.md && rm {brain}/servers/lab.md",
     "rm {brain}/.drafts/rrh.md {brain}/index.md",
-    "rm {brain}/libraries/../index.md",
+    "rm {brain}/ui_references/../index.md",
     "cat {brain}/completed_projects_old/x.md",
 ])
 def test_an_open_folder_does_not_open_the_rest(repo, brain, command):
@@ -362,14 +382,14 @@ def test_a_windows_path_into_an_open_folder_goes_through(brain):
     command = r"del C:\Users\x\Desktop\_2nd_brain\.drafts\rrh.md"
 
     assert not gate_edit.names_brain(gate_edit.without_open_paths(command, windows_brain), windows_brain)
-    assert gate_edit.in_open_folder(windows_brain, windows_brain / "libraries" / "flask.md", pure=PureWindowsPath)
+    assert gate_edit.in_open_folder(windows_brain, windows_brain / "ui_references" / "shot.png", pure=PureWindowsPath)
 
 
 @pytest.mark.parametrize("command", [
-    "cat {brain}/libraries/a.md>{brain}/index.md",
-    "cat {brain}/libraries/a.md<{brain}/index.md",
-    "echo $(cat {brain}/libraries/a.md){brain}/index.md",
-    "cd {brain}/libraries && rm ../index.md",
+    "cat {brain}/ui_references/a.png>{brain}/index.md",
+    "cat {brain}/ui_references/a.png<{brain}/index.md",
+    "echo $(cat {brain}/ui_references/a.png){brain}/index.md",
+    "cd {brain}/ui_references && rm ../index.md",
     "pushd {brain}/.drafts; rm ../index.md",
 ])
 def test_an_open_path_does_not_hide_the_rest(repo, brain, command):
@@ -379,9 +399,9 @@ def test_an_open_path_does_not_hide_the_rest(repo, brain, command):
 
 
 @pytest.mark.parametrize("command", [
-    "(cd {brain}/libraries && rm ../index.md)",
-    'bash -c "cd {brain}/libraries && rm ../index.md"',
-    "Push-Location {brain}/libraries; rm ../index.md",
+    "(cd {brain}/ui_references && rm ../index.md)",
+    'bash -c "cd {brain}/ui_references && rm ../index.md"',
+    "Push-Location {brain}/ui_references; rm ../index.md",
     "x=1 cd {brain}/.drafts; rm ../index.md",
 ])
 def test_a_folder_change_anywhere_is_never_open(repo, brain, command):
@@ -391,8 +411,8 @@ def test_a_folder_change_anywhere_is_never_open(repo, brain, command):
 
 
 @pytest.mark.parametrize("command", [
-    "python3 -c \"import os; os.chdir('{brain}/libraries'); os.remove('../index.md')\"",
-    "git -C {brain}/libraries rm ../index.md",
+    "python3 -c \"import os; os.chdir('{brain}/ui_references'); os.remove('../index.md')\"",
+    "git -C {brain}/ui_references rm ../index.md",
     "tar -C {brain}/.drafts -xf x.tar ../index.md",
 ])
 def test_an_open_path_with_dot_dot_anywhere_in_the_command_is_not_open(repo, brain, command):
