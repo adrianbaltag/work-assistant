@@ -476,6 +476,9 @@ Good to know:
   (`design-system\mockup-<page>.html`, your typed `yes` after Claude asks), unless you typed
   `no mock-up for this one` in that session. A change to an existing page, a mock-up, a flowchart and any page
   under `docs\` pass.
+- **Chart check (ticket-flow 0.2.54).** Unless `"new_guards": "off"` (from 0.3.0), a chart in `docs\diagrams\`
+  that fails one of the flowchart skill's 7 checks is refused before it is written, naming the box or arrow
+  (elsewhere it is only logged). A chart no longer needs `ui-standards` to have run.
 - **One word list for the team.** When an answer settles what a word means, Claude adds it to
   `work_repos\GLOSSARY.md` (the domain-modeling skill writes it, for clear-ticket and second-brain). Every
   ticket reads it first: a new ticket's `CLAUDE.md` points to it.
@@ -493,6 +496,17 @@ Good to know:
   The hook makes the folder at your first session and gives Claude its index at every session start,
   in any folder, so Claude looks there before asking you. It is yours alone. A brain inside a git repo
   gets a warning at every start. Ask for a new category ("add a category for queues") or a tidy any time.
+- **Newer guards (ticket-flow 0.2.52).** In every project unless its `.claude\gates.json` says `"new_guards": "off"`
+  (from 0.3.0; there they only write to `gates.log`):
+  - No tick while `review-notes.md` holds a finding under "No answer yet" or "Open", and the
+    "Repair checks so far" number never goes down.
+  - After two repair checks, no new reviewer until you type `another round` (one round per time you type it).
+  - `machine=work` or `machine=personal` in `settings.ini` (missing = work). Personal: only the standard
+    `logging` library. Work: the team's logging wins, and Claude never edits the ticket-flow plugin.
+    Claude gets the logging rules for that laptop at its first `.py` write of the session.
+  - You type `?` or "I don't understand": Claude gets the wait-what steps and explains again, simpler.
+  - No web address or login in a `GLOSSARY.md`: those go in the brain.
+  - A new file in `docs\decisions\`: Claude is told to add its brain line, after your yes.
   From ticket-flow 0.2.19 you can also say "save what we learned" (Claude lists the session's new facts
   and saves them after your yes) or "learn my tools from `<folder>`" (one page per script in `utils`,
   listed first, saved after your yes; the folder is only read). A tidy never moves or deletes a line:
@@ -529,6 +543,10 @@ Good to know:
   order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in `completed_projects\` in your second brain,
   one page per project, listed in `index.md`. Two fresh helpers check it before it is saved: one
   compares each sentence with the code, one reads only the summary and answers questions from it.
+  Then Claude shows you the story word for word: type `yes` to save it, or say what is not accurate and
+  Claude redoes it (ticket-flow 0.2.54). Only your typed yes saves it; the two drafts are then deleted.
+  From 0.2.55 only the two helpers run in the same Claude window count, and Claude cannot write a
+  summary or a library note into the second brain by hand: only `brain_save.py` saves them.
   A ticket closed before this came in gets a reminder at each visit until its page is there (none
   while the summary is being written). For an
   old project with no ticket, open Claude in work_repos and say "summarise the old repo at `<path>`".
@@ -536,7 +554,7 @@ Good to know:
   there in any other case, Claude asks you: same project (rewrite it) or a new name?
 - **Notes on a new library.** When a plan uses a library new to the ticket, Claude asks before a
   background agent reads its official docs (extra tokens). The short note lands in
-  your second brain, `libraries\<name>.md`. Library notes in the older
+  your second brain, `libraries\<name>.md`, written through `brain_save.py` (each line dated). Library notes in the older
   shared folder (from plugin 0.2.3)? Claude offers to move them there.
 - **Flow feedback.** Something in the flow slowed you? Type `/retro`: it lists what to change. At the
   close Claude reminds you in one line.
@@ -705,9 +723,10 @@ one project folder, Claude Code no longer reads the settings inside `work_repos\
   If a hook asks, run the project_note.py command it gives you.
 ```
 
-Then add the rules for milestones and dashboard messages: copy the block from `work_repos_rules.md`
+Then add the rules for milestones: copy the block from `work_repos_rules.md`
 (in the work-assistant folder) into `work_repos\CLAUDE.md`, in place of the older "Milestones" block
-if there is one. Pasted it before the "Dashboard messages" part was added? Paste the new block over it.
+if there is one. Your copy still has a "Dashboard messages" part? Paste the new block over it: since
+ticket-flow 0.2.52 the hook hands the Note / Blocker / Unblock how-to with each message.
 
 **9. Trust the folder once.** Open `work_repos` in VS Code and start Claude. When Claude Code asks
 whether you trust this folder, say yes. Hooks only run in trusted folders, and trusting `work_repos`
@@ -829,7 +848,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. A script sets the folder up (starter files, folders, the project's page in your second brain). You answer the four pillars first; "I don't know" is fine. Then one grill message: team defaults and Claude's checks, a recommended answer on each. Every guess goes to the creator: a real question where a wrong guess does harm or changes what is built, the rest as one list "I will assume these unless you say no". The questions go first, the contract only after the answers. Hooks check `requirements.md` (Status line, headings) and that a "Confirmed" has the creator's yes under it (only logged where `.claude/gates.json` says `"new_guards": "off"`). |
 | `plan-milestones` (skill) | Cuts the confirmed ticket into as few milestones as the work needs, each with a proof. Says the price (sessions and reviews) before you approve. Lines in `requirements.md`, short steps in `PLAN.md`. You approve the plan. |
 | `build-milestone` (skill) | One milestone per session: test first, code, proof, independent review, tick, stop. After the last one it closes the ticket with the creator. |
-| `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
+| `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. A script checks each chart (7 checks: map = drawing, no overlap, no arrow through a box, legend, words, no outside link, no secret) before you see it. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. A new page starts from one HTML mock-up you approve (pictures you like, in the second brain's `ui_references/`, are its reference for colours, fonts and spacing, never a copy). Then the page is built exactly like it and compared with it (`compare_mockup.py`, with Playwright, 3 fix rounds at most; without Playwright you compare by eye). Laptop width only, unless the project's CLAUDE.md asks for phone. Works in any project. |
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in your second brain (`brain_folder=`) and finds them later. |
 | `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\` in your second brain. Also by hand on an old repo. |
@@ -842,7 +861,7 @@ move to `old/`, nothing is deleted, and the card stays the same:
 | `tdd` (skill) | How to write a good test, one at a time, before the code: agreed test points, fakes only for the outside world (and only doing what the real thing does). |
 | `research` (skill) | A helper reads a tool's official docs in the background and saves one short note, a source beside each fact. |
 | `retro` (skill) | Type `/ticket-flow:retro`. Looks back at the session and lists what to change in the setup, worst first, and where each fix goes. Changes nothing until you pick. At work, a plugin finding is saved in your second brain's `retro_issues\` (one file per retro) to build on the Mac. Its `skill_runs.py` remembers each skill run and each correction: a fix you want every time becomes one line in that skill, after your OK. |
-| `wait-what` (skill) | Say "wait what": Claude explains its last message again, in simple words, with one example. |
+| `wait-what` (skill) | Say "wait what": Claude explains its last message again, in simple words, with one example. You type `?` or "I don't understand" and a hook hands Claude its steps. |
 | `to-questionnaire` (skill) | A question only someone else can answer: Claude asks you who gets it and what you need back, then writes a question sheet for them. |
 | `caveman` (skill) | Type `/ticket-flow:caveman`: very short answers, every technical fact kept, until you say "normal mode". |
 | `handoff` (skill) | Keeps one handoff per project, `handoffs\HANDOFF.md`: tick boxes that carry the work from one session to the next. When every box is ticked, Claude writes the next one and, after your `yes`, the old one moves to `COMPLETED_HANDOFFS\`. The handoff stays on your laptop (a hook adds it to `.gitignore`). From ticket-flow 0.2.28; in every repo from 0.3.0, unless its `.claude\gates.json` says `"new_guards": "off"`. |

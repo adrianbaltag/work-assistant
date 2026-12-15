@@ -86,7 +86,8 @@ def test_every_word_the_door_passes_is_one_the_hook_file_knows(tmp_path, capsys)
 
 def test_the_gate_runs_before_every_tool_that_writes_a_file():
     """Bash since 7b: the brain guard refuses a shell command that names the brain folder. Agent|Task since M16
-    (both names: the tool's name differs by version): a reviewer's text rides on the event after it."""
+    (both names: the tool's name differs by version): a reviewer's text rides on the event after it.
+    Since 18a no third repair round refuses a reviewer start."""
     (group,) = hook_entries()["PreToolUse"]
     assert set(group["matcher"].split("|")) == {"Write", "Edit", "MultiEdit", "NotebookEdit", "SubagentHandback",
                                                 "Bash", "Agent", "Task"}
@@ -95,9 +96,13 @@ def test_the_gate_runs_before_every_tool_that_writes_a_file():
 
 
 def test_the_reviewer_events_are_only_for_the_code_reviewer():
-    for event in ("SubagentStart", "SubagentStop"):
-        (group,) = hook_entries()[event]
-        assert set(group["matcher"].split("|")) == {"code-reviewer", "ticket-flow:code-reviewer"}
+    """SubagentStop also goes to the door for the two summary helpers (M24c: brain_save.py story checks they ran)."""
+    (group,) = hook_entries()["SubagentStart"]
+    assert set(group["matcher"].split("|")) == {"code-reviewer", "ticket-flow:code-reviewer"}
+    (group,) = hook_entries()["SubagentStop"]
+    assert set(group["matcher"].split("|")) == {"code-reviewer", "ticket-flow:code-reviewer", "summary-checker",
+                                                "ticket-flow:summary-checker", "summary-reader",
+                                                "ticket-flow:summary-reader"}
 
 
 @pytest.mark.parametrize("event", ["Stop", "PreToolUse", "PostToolUse"])

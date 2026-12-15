@@ -1,10 +1,10 @@
 # Rule block for work_repos\CLAUDE.md
 
 Put the block below in `work_repos\CLAUDE.md`, in place of the older "Milestones" block.
-It has two parts: "Milestones" and "Dashboard messages". If you pasted an older copy
-(no "Dashboard messages" part, no "A stop by the gate is final" line, no "reopen" line,
-no `queries/` in the gate line, no "they don't understand" line, or no "second brain" line),
-paste this one over it.
+It has one part: "Milestones". If you pasted an older copy (a part on dashboard Notes,
+Blockers and Unblocks, no "A stop by the gate is final" line, no "reopen" line, no `queries/` in the gate line,
+no "they don't understand" line, or no "second brain" line), paste this one over it.
+The Note / Blocker / Unblock how-to now comes from the hook, with each dashboard message.
 The ticket-flow hooks (README, "Sync with work_repos") check part of it.
 
 ```markdown
@@ -77,35 +77,4 @@ The ticket-flow hooks (README, "Sync with work_repos") check part of it.
      `git commit -m "M<n> — <what it delivers>"`. Never push.
   5. tell the user what's next, then STOP.
 
-## Dashboard messages (a hook hands them to you)
-- The user can send a Note, a Blocker or an Unblock from the dashboard.
-  A hook gives it to you at session start or with the next prompt. The
-  words in quotes are the user's own.
-- Write each one into handoffs/HANDOFF.md yourself, one line per message
-  under ## Last update:
-  `YYYY-MM-DD — Dashboard note: <text>`,
-  `YYYY-MM-DD — Dashboard blocker: <text>` or
-  `YYYY-MM-DD — Dashboard unblock`.
-  These lines stay off the dashboard card (it already has the user's
-  own line), so each one holds only the user's words: anything you want
-  to add goes on its own dated line.
-- Note: after writing it, answer with ONE line of this shape:
-  `Got your dashboard note: <text>. Written to the log.`
-  It needs a new milestone: propose the milestone line and its place
-  (for example M2b or M4) and wait for the user's OK; the current
-  milestone goes on. It conflicts with the current milestone: stop and
-  ask. The ticket is closed: write it down, then say that a fault can
-  be reopened (`reopen: <what broke>`) and a new wish is a new ticket
-  with its own folder.
-- Blocker: after writing it, tell the user and ask ONCE:
-  "stop, or work on what the blocker does not touch?"
-  Write their answer on its own line under ## Last update:
-  `YYYY-MM-DD — Blocker answer: stop` or
-  `YYYY-MM-DD — Blocker answer: work on <what>`.
-  A later session follows that answer and does not ask again, until
-  the user says otherwise or sends an Unblock.
-  No PENDING for it: the card already shows the user's blocker. You
-  never clear it: only the user's Unblock on the dashboard does.
-- Unblock: the user's blocker is lifted. Write it down and say so in
-  one line.
 ```

@@ -265,6 +265,9 @@ def test_a_broken_check_file_exits_zero_and_logs(broken_copy, tmp_path):
 
 @pytest.mark.parametrize("event_name", ["PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SessionEnd", "Unknown"])
 def test_as_a_real_process_it_exits_zero_and_prints_nothing(repo, event_name):
+    # Milestone 31: the new guards are on unless "off"; on, a first .py write is handed the logging text (M18).
+    file = repo / ".claude" / "gates.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "new_guards": "off"}), encoding="utf-8")
     event = edit_event(event_name, repo, "app.py", tool="Write")
 
     done = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(event), capture_output=True, text=True)

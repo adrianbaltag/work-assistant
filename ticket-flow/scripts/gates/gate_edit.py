@@ -38,9 +38,10 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 BRAIN_SAVE = PLUGIN_ROOT / "scripts" / "brain_save.py"
 BRAIN_SETTING = "brain_folder"
 SHELL_MARKS = ("&&", "||", ";", "|", "&", "\n")  # where one command line splits into the commands it runs
-# Brain folders skills write themselves (group 2 review, his answer B): summaries and their drafts, library notes,
-# screenshots. Every other brain file goes through brain_save.py.
-OPEN_FOLDERS = ("completed_projects", "libraries", "ui_references", ".drafts",
+# Brain folders skills write themselves: drafts and screenshots. Summaries (completed_projects/) and library notes
+# (libraries/) go through brain_save.py like every other brain file (M24 review d1, GOAL L90): a summary page by hand
+# would skip his yes and the 3 story checks.
+OPEN_FOLDERS = ("ui_references", ".drafts",
                 "o.i._handoffs")     # the topics' handoffs: Claude writes and ticks them (M13); OPEN_ITEMS.md stays shut
 # A folder change anywhere in a command: `(cd x`, `bash -c "cd x"`, `Push-Location x`.
 MOVE_INTO = re.compile(r"(?<![\w.-])(?:cd|pushd|chdir|set-location|push-location|sl)(?![\w.-])", re.I)
@@ -86,12 +87,16 @@ def note_skill(session_id, name):
         skill_mark(session_id, skill).touch()
 
 
+DIAGRAMS = "docs/diagrams/"          # charts: the flowchart skill's own look, no ui-standards run
+
+
 def check_skill(root, config, session_id, path):
     """A front-end edit needs ui-standards to have run in this session.
 
     Refuses in block mode (an old check) and, since M23d, wherever the new guards are on (gate_core.new_guards_on) too.
+    Skips a chart (docs/diagrams/): the flowchart skill gives it its own look (M24b).
     """
-    if Path(path).suffix.lower() not in FRONT_END_FILES or is_exempt(config, path):
+    if Path(path).suffix.lower() not in FRONT_END_FILES or is_exempt(config, path) or path.startswith(DIAGRAMS):
         return
     if not skill_mark(session_id).exists():
         gate_core.finding(root, session_id, "WOULD-BLOCK", "skipped-skill",
