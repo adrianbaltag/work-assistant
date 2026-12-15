@@ -11,6 +11,9 @@ file keeps the gate shut (it never crashes the hook, which would let the write t
 """
 import json
 import os
+from pathlib import Path
+
+import pytest
 
 import gate_core
 from gate_helpers import write
@@ -152,14 +155,23 @@ def test_a_locked_state_file_keeps_the_ticket_gate_shut(repo, monkeypatch):
     assert code_write(repo, settings).startswith("Not written: app.py.")
 
 
-def test_a_locked_quick_fix_file_at_the_prompt_does_not_stop_the_prompt(repo, monkeypatch):
-    """Saving his word can fail on a locked file: the prompt hook says nothing of it, the gate stays shut."""
+@pytest.mark.parametrize("step", ["write_text", "mkdir"])
+def test_a_locked_quick_fix_file_at_the_prompt_does_not_stop_the_prompt(repo, monkeypatch, caplog, step):
+    """Saving his word can fail (a locked file, a folder that can't be made): the prompt hook says nothing of it,
+    logs why, and the gate stays shut. Only the quick-fix save is locked, and only while he types: the fixtures'
+    own settings (CLAUDE_CONFIG_DIR) stay, so the gate looks where the word would have been saved."""
     settings = waiting_ticket(repo)
+    quick_fix = hooks.quick_fix_file("s1", os.environ)
+    real = getattr(Path, step)
 
-    def locked(*args, **kwargs):
-        raise PermissionError("locked")
+    def locked(self, *args, **kwargs):
+        if self in (quick_fix, quick_fix.parent):
+            raise PermissionError("The process cannot access the file because it is being used by another process")
+        return real(self, *args, **kwargs)
 
-    monkeypatch.setattr(os, "replace", locked)
-    typed(repo, "quick fix")
-    monkeypatch.undo()
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, step, locked)
+        typed(repo, "quick fix")
+    assert "Quick fix not saved" in caplog.text
+    assert not quick_fix.is_file()
     assert code_write(repo, settings).startswith("Not written")
