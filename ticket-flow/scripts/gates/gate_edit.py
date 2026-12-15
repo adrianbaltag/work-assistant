@@ -40,7 +40,8 @@ BRAIN_SETTING = "brain_folder"
 SHELL_MARKS = ("&&", "||", ";", "|", "&", "\n")  # where one command line splits into the commands it runs
 # Brain folders skills write themselves (group 2 review, his answer B): summaries and their drafts, library notes,
 # screenshots. Every other brain file goes through brain_save.py.
-OPEN_FOLDERS = ("completed_projects", "libraries", "ui_references", ".drafts")
+OPEN_FOLDERS = ("completed_projects", "libraries", "ui_references", ".drafts",
+                "o.i._handoffs")     # the topics' handoffs: Claude writes and ticks them (M13); OPEN_ITEMS.md stays shut
 # A folder change anywhere in a command: `(cd x`, `bash -c "cd x"`, `Push-Location x`.
 MOVE_INTO = re.compile(r"(?<![\w.-])(?:cd|pushd|chdir|set-location|push-location|sl)(?![\w.-])", re.I)
 NOT_A_COLOUR_BEFORE = re.compile(r"""(?:href|src|action|for|data-[\w-]+)\s*=\s*["']?$|url\(\s*["']?$""", re.I)

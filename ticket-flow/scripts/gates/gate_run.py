@@ -35,6 +35,8 @@ FIXES = {
     "handoff-place": "The handoff is handoffs/HANDOFF.md (the next one: handoffs/HANDOFF-new.md); nothing else goes "
                      "in handoffs/.",
     "handoff-done": "Only swap_handoff.py moves a handoff to COMPLETED_HANDOFFS/ (the handoff skill says how).",
+    "open-items-place": "OPEN ITEMS live in the second brain only (brain_save.py open-item add, after the user's "
+                        "yes); a repo keeps its work in handoffs/HANDOFF.md.",
     "handoff-shell": "Change the handoff with the Write or Edit tool, read it with the Read tool, and move it only "
                      "with swap_handoff.py.",
     "unfinished-session": "Write one line under '## Now working on' in handoffs/HANDOFF.md about where this stands.",

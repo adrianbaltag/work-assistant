@@ -1895,7 +1895,7 @@ def test_the_brain_skill_gives_every_brain_save_action_exactly_as_the_script_tak
     """Each usage line at the top of brain_save.py, word for word, so the skill can't drift from the script."""
     script = (PLUGIN / "scripts" / "brain_save.py").read_text(encoding="utf-8")
     usage = [line.split("brain_save.py ", 1)[1] for line in script.splitlines() if line.startswith("    brain_save.py ")]
-    assert len(usage) == 5
+    assert len(usage) == 7                          # 0.2.31: open-item add and close (M13)
     text = skill_text("second-brain")
     for line in usage:
         assert line in text, line
@@ -1960,9 +1960,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_30():                              # 0.2.30: the swap syncs the card first (M12a)
+def test_the_plugin_version_is_0_2_31():                              # 0.2.31: outside a repo, OPEN ITEMS (M13)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.30"
+    assert meta["version"] == "0.2.31"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

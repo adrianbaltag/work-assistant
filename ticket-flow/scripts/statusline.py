@@ -7,7 +7,9 @@ The reminder: a dot that switches bright / dim every second (with "refreshInterv
 statusLine setting) and "NOT SAVED: type done". It shows while the session has no saved mark
 (<claude folder>/state/saved/<session_id>, written when a close finishes, milestones 11 and 13)
 and the flow is on: the start folder's .claude/gates.json has "new_guards": "on" (group 3 plan,
-decision 2). Outside a project it stays off until milestone 13 turns the flow on there.
+decision 2), or the session started outside a repo while the second brain folder exists (milestone 13:
+`done` there asks to add the talk to the OPEN ITEMS). Outside a repo = no .git at or above the start
+folder, and not a project folder inside work_repos (settings.ini of the Work Assistant folder).
 
 Mac setting (~/.claude/settings.json):
   "statusLine": {"type": "command", "command": "python3 <clone>/ticket-flow/scripts/statusline.py",
@@ -25,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "gates"))
 import gate_core  # noqa: E402  (it also puts this folder on the path, for run_hook)
+import run_hook  # noqa: E402
 from run_hook import claude_folder  # noqa: E402
 
 RESET = "\033[0m"
@@ -66,11 +69,55 @@ def context_part(used):
 
 
 def flow_on(start):
-    """Is the new flow on where this session started? Only with "new_guards": "on" in its gates.json."""
+    """Is the new flow on where this session started? "new_guards": "on" in its gates.json, or outside a repo."""
     if not start:
         return False
     root = gate_core.find_project(start)
-    return root is not None and gate_core.new_guards_on(root)
+    if root is not None and gate_core.new_guards_on(root):
+        return True
+    return outside_on(start)
+
+
+def find_home():
+    """The Work Assistant folder (it holds settings.ini), or None."""
+    return run_hook.find_home(Path(__file__).resolve().parent.parent, claude_folder(os.environ))
+
+
+def read_settings():
+    """settings.ini's key=value lines, {} when it is missing or can't be read (the line must never fail)."""
+    home = find_home()
+    if home is None:
+        return {}
+    try:
+        lines = (Path(home) / "settings.ini").read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    found = {}
+    for text in lines:
+        key, sign, value = text.partition("=")
+        if sign and not key.strip().startswith("#"):
+            found[key.strip()] = value.strip()
+    return found
+
+
+def outside_on(start):
+    """Outside a repo, with the brain folder there: `done` closes the talk there (milestone 13)."""
+    settings = read_settings()
+    brain = settings.get("brain_folder", "")
+    if not brain or not Path(brain).is_dir():
+        return False
+    here = Path(start)
+    if any((folder / ".git").exists() for folder in [here, *here.parents]):
+        return False
+    work_repos = settings.get("work_repos_folder") or settings.get("work_jira_folder", "")   # its old name too
+    if work_repos:
+        try:
+            inside = here.resolve().relative_to(Path(work_repos).resolve()).parts
+        except ValueError:
+            inside = ()
+        if inside:                                   # a project folder (or below it) in work_repos: a repo
+            return False
+    return True
 
 
 def is_saved(session_id):

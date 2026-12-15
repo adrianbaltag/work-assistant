@@ -22,7 +22,7 @@ import logging
 import re
 from pathlib import Path, PureWindowsPath
 
-import second_brain
+import second_brain as sb
 
 log = logging.getLogger(__name__)
 
@@ -91,7 +91,7 @@ def problems(text):
         if line.strip() and not line[:1].isspace() and not DATED.match(line):
             found.append(f"Each line under '{LAST_UPDATE}' starts 'YYYY-MM-DD — ' (the card reads that date).")
             break
-    secret = second_brain.find_secret(text)
+    secret = sb.find_secret(text)
     if secret:
         found.append(f"It holds what looks like {secret}: take it out (a handoff never holds a login).")
     return found
@@ -119,7 +119,7 @@ def name_of(text):
 def stamp_written(text, now):
     """The text with the Written line's time set to now (the brain's New York stamp). Line endings are kept."""
     written = re.compile(r"^Written .+?" + re.escape(WRITTEN_END) + r"[ \t]*(?=\r?$)", re.M)
-    return written.sub(lambda _found: f"Written {second_brain.stamp(now)}{WRITTEN_END}", text, count=1)
+    return written.sub(lambda _found: f"Written {sb.stamp(now)}{WRITTEN_END}", text, count=1)
 
 
 def is_handoff_file(path):
@@ -175,12 +175,13 @@ def add_ignores(folder):
     return missing
 
 
-def after_write(file, now):
+def after_write(file, now, ignores=True):
     """After Claude writes a handoff: stamp the real time, keep the handoff out of git. Returns what to tell Claude.
 
     A missing file (the write failed) = "". A locked file = one plain sentence for the user, logged.
+    ignores=False: only the stamp (a topic's handoff in the brain, which is no repo).
     """
-    shown = f"{FOLDER}/{file.name}"
+    shown = f"{file.parent.name}/{file.name}"
     try:
         text = read_text(file)
     except FileNotFoundError:
@@ -198,6 +199,8 @@ def after_write(file, now):
     except OSError as err:
         log.warning("Handoff stamp failed for %s: %s", file, err)
         said = STAMP_FAILED.format(file=shown)
+    if not ignores:
+        return said
     try:
         added = add_ignores(file.parent.parent)
     except (OSError, UnicodeDecodeError) as err:
@@ -253,9 +256,15 @@ DONE_NO_HANDOFF = (
     "`{today} — <what happened>`. Show the user 'This session' and the boxes first, write it after his ok.\n"
     "2. " + FACTS + "\n"
     "3. " + ENDED)
+NEW_TALK, TOPIC_TICK, TOPIC_DONE = "new-talk", "topic-tick", "topic-done"      # outside a repo (setup rethink M13)
 NOT_FINISHED = {
     LAST_TICK: "The close is not finished: the old handoff has not moved yet ({swap} swap, or finish, after his yes).",
     EARLY: f"The close is not finished: {FOLDER}/{NAME} has no new line under '## Last update' yet.",
+    NEW_TALK: (f"The close is not finished: he has not said no, and {sb.OPEN_ITEMS} has no new topic with its handoff "
+               "yet (after his yes: {save} open-item add \"<title>\", then write the handoff file it names)."),
+    TOPIC_TICK: ("The close is not finished: every box of {file} is still ticked. After his yes: {save} open-item "
+                 "close \"{title}\"; after his no: write {file} again with new tick boxes."),
+    TOPIC_DONE: "The close is not finished: {file} has no new line under '## Last update' yet.",
 }
 NOT_FINISHED_END = " Finish it now, or tell the user in one line what it waits for (his yes)."
 
@@ -360,8 +369,13 @@ def done_count(repo):
 
 def update_lines(repo):
     """The dated lines under ## Last update in the repo's handoff ([] when there is none, or it can't be read)."""
+    return dated_lines(Path(repo) / FOLDER / NAME)
+
+
+def dated_lines(file):
+    """The dated lines under ## Last update in this handoff file ([] when it is missing or can't be read)."""
     try:
-        text = read_text(Path(repo) / FOLDER / NAME)
+        text = read_text(file)
     except (OSError, UnicodeDecodeError):
         return []
     return [line.rstrip() for line in section(text, LAST_UPDATE) if DATED.match(line)]
@@ -386,14 +400,17 @@ def close_text(kind, name, swap, today, has_handoff=True):
 
 
 def close_finished(data):
-    """Last tick: the old handoff moved (one more file in COMPLETED_HANDOFFS/). done: a new dated Last update line."""
+    """Last tick: the old handoff moved (one more file in COMPLETED_HANDOFFS/). done: a new dated Last update line.
+    Outside a repo: see outside_finished."""
+    if data["kind"] in (NEW_TALK, TOPIC_TICK, TOPIC_DONE):
+        return outside_finished(data)
     repo = Path(data.get("repo") or "")
     if data["kind"] == LAST_TICK:
         return done_count(repo) > int(data.get("done_count") or 0)
     return bool(set(update_lines(repo)) - set(data.get("updates") or []))
 
 
-def stop_check(claude, session_id, stop_hook_active, now, swap="swap_handoff.py"):
+def stop_check(claude, session_id, stop_hook_active, now, swap="swap_handoff.py", save="brain_save.py"):
     """At Stop: a finished close writes the saved mark; an unfinished one is refused once. Returns the text, or ""."""
     data = read_close(claude, session_id)
     if data is None or data.get("saved"):
@@ -408,7 +425,8 @@ def stop_check(claude, session_id, stop_hook_active, now, swap="swap_handoff.py"
         return ""
     data["stop_refused"] = True
     write_close(file, data, now)
-    return NOT_FINISHED[data["kind"]].format(swap=swap) + NOT_FINISHED_END
+    return NOT_FINISHED[data["kind"]].format(swap=swap, save=save, file=data.get("shown") or "",
+                                             title=data.get("title") or "") + NOT_FINISHED_END
 
 
 def saved_file(claude, session_id):
@@ -424,8 +442,202 @@ def mark_saved(claude, session_id, now):
         return False
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(second_brain.stamp(now) + "\n", encoding="utf-8")
+        file.write_text(sb.stamp(now) + "\n", encoding="utf-8")
     except OSError as err:
         log.warning("Saved mark %s not written, the status line still says NOT SAVED: %s", file, err)
         return False
     return True
+
+
+# ---------- outside a repo: OPEN ITEMS in the second brain (setup rethink M13) ----------
+#
+# Session start lists the open topics (topics_part). A topic's handoff, <brain>/O.I._HANDOFFS/<slug>.md, has the repo
+# handoff's shape; an edit of it marks this session's topic (note_topic). Three closes, kept like a repo's close:
+#   NEW_TALK    `done`, no topic touched: Claude asks ADD_QUESTION; yes = open-item add + the topic's handoff, no = none
+#   TOPIC_TICK  the topic's last box ticked (or `done` then): Claude asks "Is <topic> finished?"; yes = open-item close,
+#               no = the handoff written again with new boxes
+#   TOPIC_DONE  `done` while a box is open: Now working on + a dated Last update line, the topic stays
+# The hooks record the yes ask (his_yes, outside the repo: tied to this session) and hand these texts. The flow is on
+# outside a repo wherever the brain folder exists (group 3 plan, decision 2).
+
+ADD_QUESTION = "Should I add this to the OPEN ITEMS?"
+ADD_ASK = "open-item add"                  # what his_yes waits for: brain_save.py checks the same words
+TOPIC_FOLDER = ("state", "handoff-topic")
+NO_WORD = re.compile(r"^(?:no|n)[.!]?$", re.I)
+
+TOPICS_START = ("OPEN ITEMS, from the second brain ({file}). Show the user this numbered list first, as it is, and "
+                "ask: which one to resume, or a new talk?\n{items}\n"
+                "He picks one: read its handoff, show its 'This session' line and its open boxes, and tick each box "
+                "(Edit) when it is done. The handoffs: {files}")
+ENDED_LINE = "Tell the user: Session ended, start a new one."
+NEW_TALK_CLOSE = (
+    "The user typed done, outside a repo. Close this session, in this order.\n"
+    f"1. Ask him now, word for word, and nothing else in that reply: {ADD_QUESTION}\n"
+    "   His yes: run {save} open-item add \"<a short title for this talk>\", then write the handoff file it names, in "
+    "the handoff skill's shape (what is left as tick boxes). His no: save nothing.\n"
+    "2. " + FACTS + "\n"
+    "3. " + ENDED_LINE)
+TOPIC_TICK_CLOSE = (
+    "Every box in {file} (OPEN ITEMS topic '{title}') is ticked. Close this session, in this order.\n"
+    "1. Ask him now, word for word, and nothing else in that reply: Is {title} finished?\n"
+    "   His yes: run {save} open-item close \"{title}\" (the line leaves OPEN ITEMS, the handoff moves to "
+    f"{sb.DONE_FOLDER}/). His no: write {{file}} again in the handoff skill's shape, what is left as new tick boxes.\n"
+    "2. " + FACTS + "\n"
+    "3. " + ENDED_LINE)
+
+
+def close_ask(title):
+    """What his_yes waits for before brain_save.py closes this topic."""
+    return f"open-item close {title}"
+
+
+def topics_part(brain):
+    """Session start outside a repo: the open topics as a numbered list. "" = no topics (the start reads as before)."""
+    try:
+        items = sb.open_items(brain)
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("OPEN ITEMS not handed at session start, %s not read: %s", Path(brain) / sb.OPEN_ITEMS, err)
+        return (f"Couldn't read {sb.OPEN_ITEMS} in the second brain ({err}). Tell the user in one line: close it in "
+                "other programs, save it as UTF-8.")
+    if not items:
+        return ""
+    listed = "\n".join(f"{number}. {item['title']}" for number, item in enumerate(items, 1))
+    files = "; ".join(f"{number} = {(Path(brain) / item['link']).as_posix()}" for number, item in enumerate(items, 1))
+    return TOPICS_START.format(file=sb.OPEN_ITEMS, items=listed, files=files)
+
+
+def is_topic_file(brain, path):
+    """Is this file a topic's handoff, <brain>/O.I._HANDOFFS/<name>.md? Capitals don't count; Windows paths too."""
+    if not brain or not path:
+        return False
+    root, file = PureWindowsPath(str(brain)), PureWindowsPath(str(path))
+    deep = len(root.parts)
+    return (len(file.parts) == deep + 2 and [p.casefold() for p in file.parts[:deep]] == [p.casefold() for p in root.parts]
+            and file.parts[deep].casefold() == sb.OI_FOLDER.casefold() and file.suffix.casefold() == ".md")
+
+
+def topic_title(brain, file):
+    """The OPEN ITEMS title whose line points at this handoff file, or None (not listed, or the list can't be read)."""
+    link = f"{sb.OI_FOLDER}/{Path(file).name}".casefold()
+    try:
+        items = sb.open_items(brain)
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("OPEN ITEMS not read, the topic of %s is unknown: %s", file, err)
+        return None
+    return next((item["title"] for item in items if item["link"].casefold() == link), None)
+
+
+def topic_mark(claude, session_id):
+    name = safe_name(session_id)
+    return Path(claude).joinpath(*TOPIC_FOLDER, name) if name else None
+
+
+def note_topic(claude, session_id, file):
+    """This session works on this topic's handoff (its edit was seen). A problem is logged, never raised."""
+    mark = topic_mark(claude, session_id)
+    if mark is None:
+        return
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(str(file), encoding="utf-8")
+    except OSError as err:
+        log.warning("Topic mark %s not written, done will ask to add a new topic: %s", mark, err)
+
+
+def read_topic(claude, session_id):
+    """The topic handoff this session edited, or None."""
+    mark = topic_mark(claude, session_id)
+    if mark is None or not mark.is_file():
+        return None
+    try:
+        return Path(mark.read_text(encoding="utf-8").strip())
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Topic mark %s not read: %s", mark, err)
+        return None
+
+
+def begin_outside(claude, session_id, kind, brain, now, file=None, title=None):
+    """Start this session's close outside a repo. False when one already started (handed once per session)."""
+    close = close_file(claude, session_id)
+    if close is None or read_close(claude, session_id) is not None:
+        return False
+    try:
+        titles = [item["title"] for item in sb.open_items(brain)]
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("OPEN ITEMS not read at the close, every topic counts as new: %s", err)
+        titles = []
+    write_close(close, {"kind": kind, "brain": str(brain), "titles": titles, "file": str(file or ""),
+                        "shown": (Path(file).as_posix() if file else ""), "title": title or "",
+                        "updates": dated_lines(file) if file else [], "stop_refused": False, "declined": False}, now)
+    return True
+
+
+def outside_close_text(kind, save, today, title="", file=""):
+    """What Claude does to close outside a repo."""
+    shown = Path(file).as_posix() if file else ""
+    if kind == NEW_TALK:
+        return NEW_TALK_CLOSE.format(save=save)
+    if kind == TOPIC_TICK:
+        return TOPIC_TICK_CLOSE.format(file=shown, title=title, save=save)
+    return DONE_CLOSE.format(file=shown, today=today).replace("the handoff stays while a box is open",
+                                                             "the topic stays in OPEN ITEMS while a box is open")
+
+
+def answered(claude, session_id, said_yes, now):
+    """He answered the close's question (yes or no): Stop may send Claude back once more if it then stops unfinished.
+    A no to ADD_QUESTION ends a new talk's close with nothing saved. Returns the close's kind, or None."""
+    data = read_close(claude, session_id)
+    if data is None or data.get("saved") or data["kind"] not in (NEW_TALK, TOPIC_TICK):
+        return None
+    data["stop_refused"] = False
+    if data["kind"] == NEW_TALK and not said_yes:
+        data["declined"] = True
+    write_close(close_file(claude, session_id), data, now)
+    return data["kind"]
+
+
+def outside_finished(data):
+    """New talk: his no, or a new OPEN ITEMS topic whose handoff exists. Topic tick: the topic left OPEN ITEMS, or its
+    handoff has an open box again. Topic done: a new dated Last update line in its handoff."""
+    brain, file = Path(data.get("brain") or ""), Path(data.get("file") or "")
+    if data["kind"] == TOPIC_DONE:
+        return bool(set(dated_lines(file)) - set(data.get("updates") or []))
+    try:
+        items = sb.open_items(brain)
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("OPEN ITEMS not read at Stop, the close counts as unfinished: %s", err)
+        return False
+    if data["kind"] == NEW_TALK:
+        before = {title.casefold() for title in data.get("titles") or []}
+        return bool(data.get("declined")) or any(
+            item["title"].casefold() not in before and (brain / item["link"]).is_file() for item in items)
+    if all(item["title"] != data.get("title") for item in items):
+        return True
+    try:
+        return bool(boxes(read_text(file))[0])
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def text_after(file, tool_name, tool_input):
+    """The text the file would hold after this Write, Edit or MultiEdit. None when a change can't be applied (its old
+    text isn't there: the edit fails on its own) or the file can't be read."""
+    if tool_name == "Write":
+        content = tool_input.get("content")
+        return content if isinstance(content, str) else None
+    changes = tool_input.get("edits") if tool_name == "MultiEdit" else [tool_input]
+    if not isinstance(changes, list) or not changes:
+        return None
+    try:
+        text = read_text(file)
+    except FileNotFoundError:
+        text = ""
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Handoff %s not read before an edit, its shape is not checked: %s", file, err)
+        return None
+    for change in changes:
+        old, new = (change.get("old_string"), change.get("new_string")) if isinstance(change, dict) else (None, None)
+        if not isinstance(old, str) or not isinstance(new, str) or old not in text:
+            return None
+        text = text.replace(old, new) if change.get("replace_all") else text.replace(old, new, 1)
+    return text

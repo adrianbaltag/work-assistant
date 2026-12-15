@@ -117,10 +117,71 @@ def test_not_shown_where_the_flow_is_off(repo, claude):
     assert "NOT SAVED" not in line(data(repo))           # gates.json without "new_guards": "on"
 
 
-def test_not_shown_outside_a_project(tmp_path, claude):
+def test_not_shown_outside_a_project_without_a_brain(tmp_path, claude, monkeypatch):
+    monkeypatch.setattr(statusline, "read_settings", lambda: {})       # no brain_folder= line
     folder = tmp_path / "plain"
     folder.mkdir()
     assert "NOT SAVED" not in line(data(folder))
+
+
+# ---------- outside a repo, the flow is on (milestone 13) ----------
+
+@pytest.fixture
+def brain_set(tmp_path, monkeypatch):
+    """settings.ini names a brain folder (and a work_repos folder) that exist."""
+    brain, work_repos = tmp_path / "_2nd_brain", tmp_path / "work_repos"
+    brain.mkdir()
+    work_repos.mkdir()
+    monkeypatch.setattr(statusline, "read_settings",
+                        lambda: {"brain_folder": str(brain), "work_repos_folder": str(work_repos)})
+    return work_repos
+
+
+def test_not_saved_outside_a_repo_with_a_brain(tmp_path, claude, brain_set):
+    folder = tmp_path / "desk"
+    folder.mkdir()
+    assert "NOT SAVED: type done" in line(data(folder))
+    mark_saved(claude)
+    assert "NOT SAVED" not in line(data(folder))
+
+
+def test_a_git_repo_with_the_switch_off_stays_off_with_a_brain(repo, claude, brain_set):
+    assert "NOT SAVED" not in line(data(repo))
+
+
+def test_a_work_repos_project_without_git_is_a_repo_not_outside(claude, brain_set):
+    project = brain_set / "ticket-101"
+    project.mkdir()
+    assert "NOT SAVED" not in line(data(project))
+
+
+def test_the_old_work_jira_folder_name_counts_too(tmp_path, claude, monkeypatch):
+    brain, work_repos = tmp_path / "_2nd_brain", tmp_path / "work_repos"
+    (work_repos / "ticket-101").mkdir(parents=True)
+    brain.mkdir()
+    monkeypatch.setattr(statusline, "read_settings",
+                        lambda: {"brain_folder": str(brain), "work_jira_folder": str(work_repos)})
+    assert "NOT SAVED" not in line(data(work_repos / "ticket-101"))
+
+
+def test_outside_a_repo_with_the_brain_folder_missing_stays_off(tmp_path, claude, monkeypatch):
+    monkeypatch.setattr(statusline, "read_settings", lambda: {"brain_folder": str(tmp_path / "gone")})
+    folder = tmp_path / "desk"
+    folder.mkdir()
+    assert "NOT SAVED" not in line(data(folder))
+
+
+def test_read_settings_reads_the_work_assistant_settings_file(tmp_path, monkeypatch):
+    home = tmp_path / "wa"
+    home.mkdir()
+    (home / "settings.ini").write_text("# a comment\nbrain_folder = /x/brain\nwork_repos_folder=\n", encoding="utf-8")
+    monkeypatch.setattr(statusline, "find_home", lambda: home)
+    assert statusline.read_settings() == {"brain_folder": "/x/brain", "work_repos_folder": ""}
+
+
+def test_read_settings_with_no_settings_file_is_empty(tmp_path, monkeypatch):
+    monkeypatch.setattr(statusline, "find_home", lambda: tmp_path)
+    assert statusline.read_settings() == {}
 
 
 def test_switch_read_from_the_start_folder(repo, claude):

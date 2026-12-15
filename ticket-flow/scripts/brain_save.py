@@ -6,10 +6,19 @@
     brain_save.py new-category <name> "<holds>"
     brain_save.py add-name <category>/<page> "<name>"
     brain_save.py remove <category>/<page> "<line>"
+    brain_save.py open-item add "<title>"
+                    outside a repo, after his yes to "Should I add this to the OPEN ITEMS?": one line in
+                    OPEN_ITEMS.md; Claude then writes the handoff file this names (O.I._HANDOFFS/<slug>.md)
+    brain_save.py open-item close "<title>"
+                    after his yes to "Is <title> finished?", every box ticked: the line leaves OPEN_ITEMS.md,
+                    the handoff moves to COMPLETED_HANDOFFS/<slug>-YYYYMMDD-HHMM.md
 
 The brain folder comes only from brain_folder= in the Work Assistant folder's settings.ini. That folder is found
 the way the hooks find it (run_hook.find_home), and its second_brain.py does the stamp, the secret check, the
 usage log and the index check.
+
+open-item needs his yes, typed by him in this session after the hook asked (his_yes.py). OPEN_ITEMS.md is the one
+file whose lines go: it lists only what is open (setup rethink M13).
 
 Each action: refuses any text shaped like a secret, never deletes a line (an old fact is marked
 `(replaced <stamp>)`, a taken-back one `(removed <stamp>)`, and stays), keeps index.md in step, adds a `saved` line to usage.log, then shows what the
@@ -20,6 +29,7 @@ import logging
 import os
 import re
 import sys
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -51,7 +61,7 @@ class Parser(argparse.ArgumentParser):
     def error(self, message):
         log.warning("Brain save refused: the command was not understood (%s)", message)   # argv has no secret: checked first
         raise Refusal(f"Nothing was saved: the command was not understood ({message}); use one of add, new-page, "
-                      "new-category, add-name or remove, as the top of brain_save.py shows.")
+                      "new-category, add-name, remove or open-item, as the top of brain_save.py shows.")
 
 
 def parser():
@@ -77,6 +87,9 @@ def parser():
     remove = actions.add_parser("remove", add_help=False)
     remove.add_argument("page")
     remove.add_argument("line")
+    item = actions.add_parser("open-item", add_help=False)
+    item.add_argument("what", choices=("add", "close"))
+    item.add_argument("title")
     return top
 
 
@@ -385,7 +398,129 @@ def add_name(args, sb, brain, now):
     return f"the name {new}, in {sb.INDEX} for {found['link']}", found["link"]
 
 
-ACTIONS = {"add": add, "new-page": new_page, "new-category": new_category, "add-name": add_name, "remove": remove}
+# ---------- open-item: the OPEN ITEMS list, outside a repo (setup rethink M13) ----------
+
+SLUG_LONG = 60
+
+
+def slug_of(title):
+    """`Garden pump plan!` -> `garden-pump-plan`: letters and digits, the rest one -."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-")[:SLUG_LONG].strip("-")
+    return slug or "topic"
+
+
+def his_yes_to(what, question):
+    """His yes to this ask, typed by him (used up here). Refusal when it is missing. Call it after every other check:
+    a refusal after it would waste his yes."""
+    import his_yes
+    if not his_yes.given(None, what):
+        log.warning("Brain save refused: his yes to %r is missing", what)
+        raise Refusal(f"Nothing was saved: his yes is missing; ask him, word for word, {question} and run this again "
+                      "after he replies yes.")
+
+
+def item_lines(sb, brain):
+    """OPEN_ITEMS.md's lines and its topics. Refusal when it can't be read."""
+    file = brain / sb.OPEN_ITEMS
+    try:
+        text = file.read_bytes().decode("utf-8") if file.is_file() else ""
+        return text.splitlines(), sb.open_items(brain)
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Brain save refused: %s not read: %s", file, err)
+        raise Refusal(f"Nothing was saved: {sb.OPEN_ITEMS} could not be read; close it in other programs, or save it "
+                      "as UTF-8, then try again.") from None
+
+
+def open_item(args, sb, brain, now):
+    no_secret(sb, args.title)
+    title = no_marks(one_line(args.title, "the title"), "the title")
+    if "->" in title:
+        log.warning("Brain save refused: the title %r holds ->", title)
+        raise Refusal("Nothing was saved: the title may not hold ->; give it without.")
+    return (add_item if args.what == "add" else close_item)(title, sb, brain, now)
+
+
+def add_item(title, sb, brain, now):
+    import handoff
+    lines, items = item_lines(sb, brain)
+    if any(item["title"].casefold() == title.casefold() for item in items):
+        log.warning("Brain save refused: the open item %r is already listed", title)
+        raise Refusal(f"Nothing was saved: {title} is already in {sb.OPEN_ITEMS}; pick another title, or resume that "
+                      "topic.")
+    taken = {item["link"].casefold() for item in items}
+    slug, count = slug_of(title), 1
+    link = f"{sb.OI_FOLDER}/{slug}.md"
+    while link.casefold() in taken or (brain / link).exists():
+        count += 1
+        link = f"{sb.OI_FOLDER}/{slug}-{count}.md"
+    file = brain / sb.OPEN_ITEMS
+    if file.exists():
+        can_write(file)
+    his_yes_to(handoff.ADD_ASK, handoff.ADD_QUESTION)
+    try:
+        (brain / sb.OI_FOLDER).mkdir(exist_ok=True)
+        write_whole(file, joined((lines or ["# OPEN ITEMS", ""]) + [f"- {title} -> {link}"]))
+    except OSError as err:
+        raise write_failed(file, err) from None
+    return (f"the open item {title}, in {sb.OPEN_ITEMS}. Now write its handoff, in the handoff skill's shape: "
+            f"{(brain / link).as_posix()}", sb.OPEN_ITEMS)
+
+
+def close_item(title, sb, brain, now):
+    import handoff
+    lines, items = item_lines(sb, brain)
+    item = next((item for item in items if item["title"].casefold() == title.casefold()), None)
+    if item is None:
+        log.warning("Brain save refused: no open item %r", title)
+        raise Refusal(f"Nothing was saved: there is no open item {title} in {sb.OPEN_ITEMS}; copy the title as the "
+                      "list has it.")
+    source = brain / item["link"]
+    if source.is_file():
+        try:
+            still_open = handoff.boxes(handoff.read_text(source))[0]
+        except (OSError, UnicodeDecodeError) as err:
+            log.warning("Brain save refused: %s not read: %s", source, err)
+            raise Refusal(f"Nothing was saved: {item['link']} could not be read; close it in other programs, then try "
+                          "again.") from None
+        if still_open:
+            log.warning("Brain save refused: %d boxes of %s are open", len(still_open), source)
+            raise Refusal(f"Nothing was saved: {len(still_open)} box(es) in {item['link']} are still open; the topic "
+                          "closes only when every box is ticked.")
+    file = brain / sb.OPEN_ITEMS
+    can_write(file)
+    his_yes_to(handoff.close_ask(item["title"]), f"Is {item['title']} finished?")
+    when = now or datetime.now()
+    target = brain / sb.DONE_FOLDER / f"{source.stem}-{when:%Y%m%d-%H%M}.md"
+    count = 1
+    while target.exists():
+        count += 1
+        target = brain / sb.DONE_FOLDER / f"{source.stem}-{when:%Y%m%d-%H%M}-{count}.md"
+    kept = [line for line in lines if not is_item_line(sb, line, item)]
+    moved = False
+    try:
+        if source.is_file():
+            target.parent.mkdir(exist_ok=True)
+            os.replace(source, target)
+            moved = True
+        write_whole(file, joined(kept))
+    except OSError as err:
+        if moved:
+            try:
+                os.replace(target, source)          # put the handoff back: nothing changed
+            except OSError as back:
+                log.warning("Brain save: %s left in %s after a failed close: %s", source.name, target.parent, back)
+        raise write_failed(file, err) from None
+    where = f"; its handoff is {sb.DONE_FOLDER}/{target.name}" if moved else ""
+    return f"the open item {item['title']} is closed{where}", sb.OPEN_ITEMS
+
+
+def is_item_line(sb, line, item):
+    found = sb.OPEN_ITEM.match(line)
+    return bool(found) and found["title"] == item["title"] and found["link"] == item["link"]
+
+
+ACTIONS = {"add": add, "new-page": new_page, "new-category": new_category, "add-name": add_name, "remove": remove,
+           "open-item": open_item}
 
 
 def main(argv, home=None, now=None, claude=None, plugin_root=None):

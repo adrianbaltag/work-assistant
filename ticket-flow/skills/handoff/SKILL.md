@@ -41,6 +41,8 @@ This session: <1-2 sentences: what this session did>
 
 - After each Write, a hook stamps the real time on the Written line: read the file again before the next edit.
 - Logins and other secrets never go in the handoff.
+- Outside a repo, an OPEN ITEMS topic's handoff is `<brain>/O.I._HANDOFFS/<slug>.md`, in this same shape. The
+  hooks say when to add, tick and close a topic.
 
 ## Ticking a box
 

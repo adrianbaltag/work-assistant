@@ -147,3 +147,54 @@ def test_the_door_hands_each_prompt_to_note(folder, tmp_path):
     door.main([], stdin=stdin, env={"CLAUDE_CONFIG_DIR": str(tmp_path / "claude")},
               halves=(lambda *a: 0, lambda *a: []))
     assert his_yes.given(folder, "swap") is True
+
+
+# ---------- outside a repo (milestone 13): the ask waits in the Claude folder, for one session ----------
+
+@pytest.fixture
+def claude(tmp_path, monkeypatch):
+    folder = tmp_path / "claude-home"
+    folder.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(folder))
+    return folder
+
+
+def test_an_ask_outside_a_repo_waits_in_the_claude_folder(claude, tmp_path):
+    desk = tmp_path / "desk"
+    desk.mkdir()
+    file = transcript(tmp_path, human_row("p1"))
+    his_yes.ask(None, "open-item add", "s1")
+    assert (claude / "state" / "yes-outside.json").is_file()
+    his_yes.note(prompt_event(desk, "yes", "p1", file))               # any folder: no repo ask above it
+    assert his_yes.given(None, "open-item add") is True
+    assert his_yes.given(None, "open-item add") is False
+
+
+def test_an_outside_ask_takes_a_yes_from_its_own_session_only(claude, tmp_path):
+    file = transcript(tmp_path, human_row("p1"))
+    his_yes.ask(None, "open-item add", "another-session")
+    his_yes.note(prompt_event(tmp_path, "yes", "p1", file))           # prompt_event's session is s1
+    assert his_yes.given(None, "open-item add") is False
+
+
+def test_a_repo_ask_and_an_outside_ask_each_get_the_yes(claude, folder, tmp_path):
+    file = transcript(tmp_path, human_row("p1"))
+    his_yes.ask(folder, "swap")
+    his_yes.ask(None, "open-item add", "s1")
+    his_yes.note(prompt_event(folder, "yes", "p1", file))
+    assert his_yes.given(folder, "swap") is True
+    assert his_yes.given(None, "open-item add") is True
+
+
+def test_drop_forgets_the_ask(claude, tmp_path):
+    file = transcript(tmp_path, human_row("p1"))
+    his_yes.ask(None, "open-item add", "s1")
+    his_yes.drop(None, "open-item add")
+    his_yes.note(prompt_event(tmp_path, "yes", "p1", file))
+    assert his_yes.given(None, "open-item add") is False
+
+
+def test_drop_leaves_another_ask(claude):
+    his_yes.ask(None, "open-item close Pump", "s1")
+    his_yes.drop(None, "open-item add")
+    assert (claude / "state" / "yes-outside.json").is_file()

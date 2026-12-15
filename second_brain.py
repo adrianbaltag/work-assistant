@@ -5,6 +5,8 @@
         usage.log                 one stamped line each time a page is handed to Claude or saved (log_use)
         servers/report-server.md  one thing per page, every fact dated, old facts marked as replaced, never deleted
         apis/ paths/ people/ libraries/ utils/ projects/ completed_projects/ retro_issues/ ui_references/
+        OPEN_ITEMS.md             outside a repo: one line per open topic, `- <title> -> O.I._HANDOFFS/<slug>.md`
+        O.I._HANDOFFS/            each open topic's handoff (the handoff shape); COMPLETED_HANDOFFS/ the closed ones
 
 index.md is strict, so a program can read it:
 
@@ -58,6 +60,12 @@ PASTE_CHARS = 500
 MARKED = re.compile(r"\((replaced|removed) \d\d/\d\d/\d{4} \d\d:\d\d E[SD]T\)\s*$")   # brain_save.py's mark + stamp:
                                                     # the line is kept, no longer true (the one pattern, M9)
 HEADING = re.compile(r"^## +(?P<name>\S.*?)\s*$")
+# Outside a repo (setup rethink M13): the open topics and their handoffs. Not pages: the index check skips them.
+# Only brain_save.py open-item changes OPEN_ITEMS.md (after his yes); Claude writes and ticks the topic handoffs.
+OPEN_ITEMS = "OPEN_ITEMS.md"
+OI_FOLDER = "O.I._HANDOFFS"
+DONE_FOLDER = "COMPLETED_HANDOFFS"
+OPEN_ITEM = re.compile(r"^- (?P<title>\S.*?) -> (?P<link>" + re.escape(OI_FOLDER) + r"/[^\s/\\]+\.md)\s*$")
 HOLDS = re.compile(r"^Holds: +\S")
 PAGE_LINE = re.compile(r"^- \[(?P<title>[^\]]+)\]\((?P<link>[^)\s]+)\): +(?P<summary>\S.*?)\s*$")
 
@@ -358,8 +366,9 @@ def index_problems(folder, index):
     said = [f"Line {n} of {INDEX} is outside any category: only the title goes above the first `## ` "
             "heading." for n, _ in index["outside"]]
     categories = index["categories"]
+    not_pages = (OI_FOLDER.casefold(), DONE_FOLDER.casefold())         # the open topics' handoffs (M13)
     folders = {path.name.casefold(): path for path in folder.iterdir() if path.is_dir()
-               and not path.name.startswith(".")}
+               and not path.name.startswith(".") and path.name.casefold() not in not_pages}
     listed = {}                                  # link -> the index line that lists it first
     for name, category in categories.items():
         if not category["holds"]:
@@ -388,7 +397,7 @@ def index_problems(folder, index):
                 said.append(f"Line {page['line']} of {INDEX} points at {page['link']}, which is not there: fix the "
                             "link or take the line out.")
     for path in sorted(folder.glob("*.md")):
-        if path.name.casefold() != INDEX:
+        if path.name.casefold() not in (INDEX, OPEN_ITEMS.casefold()):
             said.append(f"{path.name} sits loose in {folder.name}: move it into the category folder it belongs to and "
                         f"list it in {INDEX}.")
     headings = {name.casefold() for name in categories}
@@ -482,3 +491,17 @@ def named_pages(prompt, index):
                 pages.append(page)
                 seen.add(page["link"])
     return pages
+
+
+def open_items(folder):
+    """The open topics in OPEN_ITEMS.md, in order: [{"title": ..., "link": "O.I._HANDOFFS/<slug>.md"}].
+    No file = []. Other lines (the title line, a blank) are skipped. OSError / UnicodeDecodeError when it can't be read."""
+    file = Path(folder) / OPEN_ITEMS
+    if not file.is_file():
+        return []
+    items = []
+    for line in file.read_bytes().decode("utf-8").splitlines():
+        found = OPEN_ITEM.match(line)
+        if found:
+            items.append({"title": found["title"], "link": found["link"]})
+    return items

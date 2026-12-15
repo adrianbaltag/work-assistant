@@ -50,7 +50,7 @@ python3 "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py" <action> ...
 
 Windows: `python "${CLAUDE_SKILL_DIR}\..\..\scripts\brain_save.py" <action> ...`. If
 `${CLAUDE_SKILL_DIR}` is not filled in with a real folder, use the "Base directory for this skill"
-that Claude Code shows when the skill loads. The 5 actions:
+that Claude Code shows when the skill loads. The 7 actions:
 
 - `add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"]`: one fact at the
   end of the page. `--from-code`: the fact was read from that file; give its full path. When the
@@ -63,6 +63,8 @@ that Claude Code shows when the skill loads. The 5 actions:
 - `add-name <category>/<page> "<name>"`: one more name on a page's index line.
 - `remove <category>/<page> "<line>"`: marks that line `(removed <stamp>)`; it stays, as history.
   Copy the line as for `--replaces`.
+- `open-item add "<title>"` and `open-item close "<title>"`: the OPEN ITEMS list, outside a repo.
+  Run them only when a hook's close text says so, after the user's yes to its question.
 
 It answers in one line. `Saved: ...` = done. `Nothing was saved: ...` = nothing written; do what
 the sentence says and run it again. After a save it may list index problems: fix each one with

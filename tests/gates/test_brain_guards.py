@@ -290,6 +290,21 @@ def test_skills_write_summaries_library_notes_and_screenshots_themselves(repo, b
     assert "brain-write" not in log_of(repo)
 
 
+@pytest.mark.parametrize("tool", ["Write", "Edit"])
+def test_claude_writes_and_ticks_topic_handoffs_itself(repo, brain, tool):
+    """Milestone 13: O.I._HANDOFFS/*.md are skipped here; the handoff shape check judges them instead."""
+    guards_on(repo)
+
+    assert fire(edit(repo, brain / "O.I._HANDOFFS" / "garden-pump-plan.md", tool)) == 0
+    assert "brain-write" not in log_of(repo)
+
+
+def test_open_items_md_stays_script_only(repo, brain):
+    guards_on(repo)
+
+    assert fire(edit(repo, brain / "OPEN_ITEMS.md")) == 2
+
+
 @pytest.mark.parametrize("page", ["index.md", "servers/lab.md", "libraries/../servers/lab.md",
                                   "completed_projects_old/x.md"])
 def test_other_brain_files_stay_refused(repo, brain, page):

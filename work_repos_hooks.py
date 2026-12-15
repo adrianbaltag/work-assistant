@@ -252,7 +252,7 @@ NOTEPAD_DAYS = 2        # notepads are deleted at a later session start (Session
 def stop(event, settings, now):
     """After every Claude reply. Returns (2, reminder) when Claude must keep going, else (0, "")."""
     closing = handoff.stop_check(claude_folder(os.environ), event.get("session_id"), event.get("stop_hook_active"),
-                                 now, swap_command())     # a close started this session (setup rethink M11)
+                                 now, swap_command(), save_command())   # a close started this session (M11, M13)
     projects, work_repos = settings_paths(settings)
     cwd = event.get("cwd") or os.getcwd()
     work = pn.work_project(work_repos, cwd)
@@ -404,9 +404,14 @@ def session_start(event, settings, now):
     me_file, index_file = (quoted(folder / sb.ME), quoted(folder / sb.INDEX)) if folder else (None, None)
     work = pn.work_project(work_repos, cwd)
     repo = work or handoff.find_repo(cwd)
+    if repo:
+        place = (handoff.start_part(repo, flow_on(repo)), quoted(repo / handoff.FOLDER / handoff.NAME))
+    elif folder is not None and folder.is_dir():     # outside a repo: the OPEN ITEMS topics (setup rethink M13)
+        place = (handoff.topics_part(folder), quoted(folder / sb.OPEN_ITEMS))
+    else:
+        place = ("", None)
     parts = [(START_NOTE, None),                     # the start-up note slot: first, empty until milestone 15
-             (handoff.start_part(repo, flow_on(repo)) if repo else "",
-              quoted(repo / handoff.FOLDER / handoff.NAME) if repo else None),
+             place,
              (me, me_file)]
     if work is not None:
         start_notepad(work, event, now)
@@ -847,7 +852,8 @@ def prompt(event, now=None, brain=None, env=None, work_repos=""):
     """Every prompt you send: the one-step reminder, "start a new session" after a tick, `done` (the early close), the
     second brain's save reminder and the pages the prompt names, new dashboard messages. env: for the Claude folder
     (None = os.environ). work_repos: settings.ini's work_repos_folder= ("" = none)."""
-    said = [one_step(event), close_on_done(event, now or datetime.now(), work_repos), brain_reminder(event, brain),
+    said = [one_step(event), close_on_done(event, now or datetime.now(), work_repos, brain),
+            close_answer(event, now or datetime.now()), brain_reminder(event, brain),
             brain_pages(event, brain, now or datetime.now(), os.environ if env is None else env)]
     work = find_inbox(event.get("cwd"))              # last: a message is marked seen only when nothing above failed
     if work:
@@ -876,7 +882,8 @@ def after_edit(event, now, brain=None):
     ticked = tick_checklist(event, now, path)
     stamped = handoff_written(event, now, path)
     closing = close_on_tick(event, now, path)
-    return "\n\n".join(part for part in (ticked, said, stamped, closing) if part)
+    topic = topic_edited(event, now, path, brain)
+    return "\n\n".join(part for part in (ticked, said, stamped, closing, topic) if part)
 
 
 def handoff_written(event, now, path):
@@ -979,15 +986,18 @@ def close_on_tick(event, now, path):
     return handoff.close_text(handoff.LAST_TICK, handoff.name_of(text), swap_command(), now.strftime("%Y-%m-%d"))
 
 
-def close_on_done(event, now, work_repos=""):
+def close_on_done(event, now, work_repos="", brain=None):
     """The whole message is `done`, in a repo with the flow on: the close, once per session.
-    Every box ticked: the last tick's close (the handoff moves). Else the early close (it stays)."""
+    Every box ticked: the last tick's close (the handoff moves). Else the early close (it stays).
+    Outside a repo, with a brain: the OPEN ITEMS close (close_outside)."""
     _, gate_proof = plugin_gates()
     if gate_proof is None or not handoff.is_done(gate_proof.typed_text(event.get("prompt") or "")):
         return ""
     cwd = event.get("cwd") or os.getcwd()
     repo = (pn.work_project(work_repos, cwd) if work_repos else None) or handoff.find_repo(cwd)
-    if repo is None or not flow_on(repo):
+    if repo is None:
+        return close_outside(event, now, brain)
+    if not flow_on(repo):
         return ""
     try:
         text = handoff.read_text(repo / handoff.FOLDER / handoff.NAME)
@@ -1002,6 +1012,130 @@ def close_on_done(event, now, work_repos=""):
         return ""
     return handoff.close_text(kind, handoff.name_of(text or ""), swap_command(), now.strftime("%Y-%m-%d"),
                               has_handoff=text is not None)
+
+
+# ---------- outside a repo: OPEN ITEMS in the second brain (setup rethink M13) ----------
+
+# The texts and checks are in handoff.py; the topics' list and the yes asks live in the brain and the Claude folder.
+# On outside a repo wherever the brain folder exists (group 3 plan, decision 2): no switch, the work laptop gets it at 33.
+BRAIN_SAVE = PLUGIN_SCRIPTS / "brain_save.py"
+OPEN_ITEMS_STOP = ("Not written: {file}. Only brain_save.py open-item add / close changes it, after the user's yes "
+                   "(the hooks say when). " + STOP_IS_FINAL + " Tell the user this in one plain sentence.")
+TOPIC_SHAPE_STOP = ("Not written: {file}. A topic's handoff has the handoff skill's shape: {problems} Write it again in "
+                    "that shape.")
+
+
+def plugin_his_yes():
+    """The plugin's his_yes.py (the door has the scripts folder on the path; else ticket-flow/scripts here), or None."""
+    try:
+        import his_yes
+    except ImportError:
+        if str(PLUGIN_SCRIPTS) not in sys.path:
+            sys.path.append(str(PLUGIN_SCRIPTS))
+        try:
+            import his_yes
+        except ImportError as err:
+            log.info("No yes ask outside a repo: the plugin's his_yes.py was not found (%s)", err)
+            return None
+    return his_yes
+
+
+def save_command():
+    """How Claude runs brain_save.py: this Python, the script's full path (PowerShell needs & in front)."""
+    python = quoted(Path(sys.executable))
+    amp = "& " if python.startswith('"') else ""
+    return f"`{amp}{python} {quoted(BRAIN_SAVE)}`"
+
+
+def ask_yes(what, session_id):
+    """Record that a yes is now waited for (his_yes, outside a repo, this session only)."""
+    his_yes = plugin_his_yes()
+    if his_yes is None:
+        return
+    try:
+        his_yes.ask(None, what, session_id)
+    except OSError as err:
+        log.warning("The yes ask %r was not recorded, brain_save.py will refuse until it is: %s", what, err)
+
+
+def close_outside(event, now, brain):
+    """`done` outside a repo, with a brain: the topic this session edited closes (its last tick, or early), else a new
+    talk asks ADD_QUESTION. Once per session."""
+    if brain is None or not Path(brain).is_dir():
+        return ""
+    claude, session = claude_folder(os.environ), event.get("session_id")
+    today = now.strftime("%Y-%m-%d")
+    topic = handoff.read_topic(claude, session)
+    title = handoff.topic_title(brain, topic) if topic and topic.is_file() else None
+    if title:
+        try:
+            open_, ticked = handoff.boxes(handoff.read_text(topic))
+        except (OSError, UnicodeDecodeError) as err:
+            log.warning("Topic handoff %s not read at done, the early close is handed: %s", topic, err)
+            open_, ticked = ["?"], []
+        kind = handoff.TOPIC_TICK if ticked and not open_ else handoff.TOPIC_DONE
+        if not handoff.begin_outside(claude, session, kind, brain, now, topic, title):
+            return ""
+        if kind == handoff.TOPIC_TICK:
+            ask_yes(handoff.close_ask(title), session)
+        return handoff.outside_close_text(kind, save_command(), today, title, topic)
+    if not handoff.begin_outside(claude, session, handoff.NEW_TALK, brain, now):
+        return ""
+    ask_yes(handoff.ADD_ASK, session)
+    return handoff.outside_close_text(handoff.NEW_TALK, save_command(), today)
+
+
+def close_answer(event, now):
+    """His yes or no to the close's question outside a repo. A no to adding the talk also forgets the yes ask."""
+    _, gate_proof = plugin_gates()
+    his_yes = plugin_his_yes()
+    if gate_proof is None or his_yes is None:
+        return ""
+    typed = gate_proof.typed_text(event.get("prompt") or "").strip()
+    said_yes, said_no = bool(his_yes.YES.match(typed)), bool(handoff.NO_WORD.match(typed))
+    if not (said_yes or said_no):
+        return ""
+    kind = handoff.answered(claude_folder(os.environ), event.get("session_id"), said_yes, now)
+    if kind == handoff.NEW_TALK and said_no:
+        his_yes.drop(None, handoff.ADD_ASK)
+    return ""
+
+
+def topic_edited(event, now, path, brain):
+    """After a Write or Edit of a topic's handoff in the brain: a Write gets the time stamp; the edit marks this
+    session's topic; its last tick starts the close (once per session) and asks "Is <topic> finished?"."""
+    if brain is None or not handoff.is_topic_file(Path(brain).resolve(), Path(path).resolve()):
+        return ""
+    file, claude, session = Path(path), claude_folder(os.environ), event.get("session_id")
+    said = handoff.after_write(file, now, ignores=False) if event.get("tool_name") == "Write" else ""
+    handoff.note_topic(claude, session, file)
+    try:
+        open_, ticked = handoff.boxes(handoff.read_text(file))
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Topic handoff %s not read after an edit, no close check: %s", file, err)
+        return said
+    title = handoff.topic_title(brain, file)
+    if open_ or not ticked or not title:
+        return said
+    if not handoff.begin_outside(claude, session, handoff.TOPIC_TICK, brain, now, file, title):
+        return said
+    ask_yes(handoff.close_ask(title), session)
+    closing = handoff.outside_close_text(handoff.TOPIC_TICK, save_command(), now.strftime("%Y-%m-%d"), title, file)
+    return "\n\n".join(part for part in (said, closing) if part)
+
+
+def outside_gate(brain, inside, path, event):
+    """Before a write in the brain: OPEN_ITEMS.md only through brain_save.py; a topic's handoff only in the agreed
+    shape. "" = go ahead."""
+    if inside.as_posix().casefold() == sb.OPEN_ITEMS.casefold():
+        return OPEN_ITEMS_STOP.format(file=sb.OPEN_ITEMS)
+    if not handoff.is_topic_file(brain, path):
+        return ""
+    text = handoff.text_after(path, event.get("tool_name"), event.get("tool_input") or {})
+    if text is None:                                 # an Edit whose old text isn't there fails on its own
+        return ""
+    problems = handoff.problems(text)
+    return TOPIC_SHAPE_STOP.format(file=inside.as_posix(), problems=" ".join(problems)) if problems else ""
 
 
 # ---------- messages from the dashboard: Note, Blocker, Unblock ----------
@@ -1152,6 +1286,11 @@ def gate(event, settings):
         brain = brain_gate(folder.resolve(), Path(path).resolve(), tool_input)
         if brain:                                    # a secret: stopped. "" = clean, the ticket rules still judge it
             return brain
+        if brain is not None:                        # OPEN_ITEMS.md and the topics' handoffs (setup rethink M13)
+            outside = outside_gate(folder.resolve(), in_brain(folder.resolve(), Path(path).resolve()),
+                                   Path(path).resolve(), event)
+            if outside:
+                return outside
     work_repos = settings.get("work_repos_folder", "").strip()
     if not work_repos:
         return ""
