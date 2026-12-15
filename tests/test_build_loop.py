@@ -124,6 +124,13 @@ def test_foreman_command_has_its_model_mode_and_tools(tmp_path):
     assert "Bash(git push *)" in denied and "Bash(git merge *)" in denied
 
 
+@pytest.mark.parametrize("role", ["foreman", "checker", "pacifier", "reviewer"])
+def test_every_session_may_work_in_the_loop_folder_outside_the_repo(role, tmp_path):
+    loop_dir = tmp_path / "build-loop"
+    cmd = bl.session_command(role, "pytest", loop_dir)
+    assert flag_values(cmd, "--add-dir") == [loop_dir.resolve().as_posix()]
+
+
 def test_a_resumed_session_gets_every_flag_again(tmp_path):
     fresh = bl.session_command("foreman", "pytest", tmp_path)
     resumed = bl.session_command("foreman", "pytest", tmp_path, resume="abc-123")

@@ -175,7 +175,8 @@ def session_command(role, test_command, loop_dir, resume=None, session_id=None):
     else:
         allowed = []
     cmd = ["claude", "-p", "--model", model, "--effort", effort, "--permission-mode", "auto",
-           "--output-format", "json"]
+           "--output-format", "json",
+           "--add-dir", loop_dir.resolve().as_posix()]   # the loop's folder may sit outside the repo
     if role in ROLE_TOOLS:
         cmd += ["--tools", ROLE_TOOLS[role]]
     if allowed:
