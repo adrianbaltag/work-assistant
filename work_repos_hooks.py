@@ -202,7 +202,7 @@ HOW = {
               "with + New project on the dashboard.",
     "blocker": 'For the Blocker: after writing it, tell the user, and ask ONCE: "stop, or work on what the blocker '
                "does not touch?\" Write their answer on its own line under ## Last update, like " + BLOCKER_ANSWER +
-               ": the next session follows it and does not ask again. "
+               ": the next session follows it and does not ask again, until the user says otherwise or sends an Unblock. "
                "Write no PENDING for it: the dashboard card already shows the user's blocker. "
                "You never clear it: only the user's Unblock on the dashboard does.",
     "unblock": "For the Unblock: the user's blocker is lifted. After writing it, say so in one line.",

@@ -90,6 +90,9 @@ If a "check only" milestone turns out to need code, it is a code milestone. All 
 Follow the milestone's steps in `PLAN.md`. The rules for tests: `at-test-file.md`, next to this file
 (the hook hands it at the first test file edit).
 
+Python logging: follow the laptop's rules, which a hook hands at your first `.py` write
+(`at-python-personal.md` or `at-python-work.md`, by `machine=` in `settings.ini`).
+
 1. **Write one test** for one behaviour, with the name from `PLAN.md` and the exact values
    from `requirements.md`. Use the real code and small made-up sample data. Fake only the
    outside world (database, API, email, clock), never your own functions.
