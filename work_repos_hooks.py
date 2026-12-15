@@ -864,7 +864,7 @@ def prompt(event, now=None, brain=None, env=None, work_repos=""):
     second brain's save reminder and the pages the prompt names, new dashboard messages. env: for the Claude folder
     (None = os.environ). work_repos: settings.ini's work_repos_folder= ("" = none)."""
     said = [one_step(event), close_on_done(event, now or datetime.now(), work_repos, brain),
-            close_answer(event, now or datetime.now()), reopen_handoff(event, brain),
+            close_answer(event, now or datetime.now()), reopen_handoff(event, brain, work_repos),
             brain_reminder(event, brain),
             brain_pages(event, brain, now or datetime.now(), os.environ if env is None else env)]
     work = find_inbox(event.get("cwd"))              # last: a message is marked seen only when nothing above failed
@@ -890,18 +890,19 @@ PART_CUT = " … (cut here: read the file for the rest)"
 PART_CHARS = 1500       # each part is cut here: the prompt hook's whole text must stay under 10,000 characters
 
 
-def reopen_handoff(event, brain):
+def reopen_handoff(event, brain, work_repos=""):
     """At a prompt that starts with `reopen:` in a ticket folder: the 3 things a reopen starts from, else "".
 
     The Status line, the newest `## Reopened` part (to the next ## heading) and the project's brain page,
     projects/<folder>.md first, else completed_projects/<folder>.md (agreed (c) 2026-12-12, SH L847-850). The
-    ticket folder = cwd or a folder above it with a requirements.md. Only the part above the pasted ticket is read.
+    ticket folder = the folder right under work_repos (settings.ini's work_repos_folder=) that cwd is in, with a
+    requirements.md; anywhere else, or no work_repos known = "" (plan: "not a ticket folder = nothing"). Only the
+    part above the pasted ticket is read.
     """
     if not REOPEN_WORD.match(event.get("prompt") or ""):
         return ""
-    here = Path(event.get("cwd") or os.getcwd())
-    work = next((folder for folder in [here, *here.parents] if (folder / pn.REQUIREMENTS).is_file()), None)
-    if work is None:
+    work = pn.work_project(work_repos, event.get("cwd") or os.getcwd())
+    if work is None or not (work / pn.REQUIREMENTS).is_file():
         return ""
     ours = without_comments(pn.requirements_text(work)).partition(pn.TICKET_HEADING)[0]
     status = [line.strip() for line in ours.splitlines() if STATUS_LINE.match(line)]
@@ -1555,7 +1556,7 @@ APPROVER = "Change approved by:"
 APPROVER_LINE = re.compile(rf"^[ \t>*-]*{APPROVER}[ \t]*[^\s(]", re.I | re.M)
 DRY_RUN = re.compile(r"\bdry[ -]run\b", re.I)
 PLAN_SECTION = re.compile(r"^###[ \t]+(?:\*\*)?(M\d+[a-z]?)\b", re.I | re.M)
-UNDO = re.compile(r"\bundo\b", re.I)
+UNDO = re.compile(r"^[ \t>*-]*(?:\*\*)?undo(?:\*\*)?[ \t]*:(?:\*\*)?[ \t]*\S", re.I | re.M)   # an `Undo:` line, with its steps
 TBD = re.compile(r"\btbd\b", re.I)
 PLAN_GUARD_STOP = ("Not written: {file}. A hook (the plan guard) checks it: {problems} "
                    "Fix that in what you write, then write it again. Tell the user in one plain sentence if you can't.")
@@ -1756,7 +1757,7 @@ def risky_problems(work, before, after):
         plan = without_comments(plan_file.read_text(encoding="utf-8-sig", errors="replace"))
     sections = PLAN_SECTION.split(plan)[1:]
     undo = [m.upper() for m, text in zip(sections[::2], sections[1::2]) if UNDO.search(text)]
-    changes = [m for m in order if m.upper() in undo]
+    changes = [m for m in order if m.upper() in undo and m not in dry]     # a dry run is never the real change
     problems = []
     if not dry or (changes and order.index(dry[0]) > order.index(changes[0])):
         problems.append("a dry-run milestone (its line says `dry run`, its proof has a `user check`) before the "

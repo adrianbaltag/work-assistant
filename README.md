@@ -449,9 +449,11 @@ Good to know:
   (`PROD_SCRIPTS`)? **Restore** it on the Completed tab first.
   From ticket-flow 0.2.48 a hook hands Claude only 3 things at a `reopen:`: the Status line, the newest
   `## Reopened` part and the project's brain page. Small changes of one reopen go in ONE fix milestone.
+  From 0.2.51 only in a ticket folder right under your work folder: anywhere else `reopen:` hands nothing.
 - **Plan checks (ticket-flow 0.2.48).** Three hooks check a plan before it is written: a milestone line in
   the shape `- [ ] M<n> — <what> · Done when: <proof>`, no `TBD` left in `PLAN.md`, and, on a `RISKY:`
-  ticket, a dry run, undo steps and the approver's name before `Plan approved by`. Until the plugin is
+  ticket, a dry run, undo steps and the approver's name before `Plan approved by`. The undo steps are an
+  `Undo:` line in `PLAN.md`, under the milestone that makes the real change, not the dry run. Until the plugin is
   packed (milestone 31) they refuse only in a test folder whose `.claude\gates.json` says
   `"new_guards": "on"`; elsewhere they only write a WOULD-BLOCK line in `.claude\state\gates.log`.
   A new wish from the creator is a new ticket: make it with **+ New project**, so it gets its

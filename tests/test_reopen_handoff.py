@@ -53,8 +53,10 @@ def brain(tmp_path):
     return folder
 
 
-def handoff(work, brain, words="reopen: the subject has no folder name", cwd=None):
-    return hooks.reopen_handoff({"prompt": words, "cwd": str(cwd or work), "session_id": "s1"}, brain)
+def handoff(work, brain, words="reopen: the subject has no folder name", cwd=None, work_repos=None):
+    """The hand-off for this prompt in this folder. work_repos: settings.ini's folder (None = the made-up one)."""
+    repos = work.parent if work_repos is None else work_repos
+    return hooks.reopen_handoff({"prompt": words, "cwd": str(cwd or work), "session_id": "s1"}, brain, str(repos))
 
 
 def test_a_reopen_hands_exactly_the_three_parts(work, brain):
@@ -113,7 +115,28 @@ def test_only_a_prompt_that_starts_with_reopen_colon_counts(work, brain, words):
 def test_not_a_ticket_folder_hands_nothing(tmp_path, brain):
     elsewhere = tmp_path / "Desktop"
     elsewhere.mkdir()
-    assert handoff(elsewhere, brain) == ""
+    assert handoff(elsewhere, brain, work_repos=tmp_path / "work_repos") == ""
+
+
+def test_a_requirements_md_outside_work_repos_hands_nothing(work, brain, tmp_path):
+    other = tmp_path / "Desktop" / "my_project"            # another project, with a requirements.md of its own
+    (other / "docs").mkdir(parents=True)
+    (other / "requirements.md").write_text(CLOSED + PASTED, encoding="utf-8")
+    assert handoff(other, brain, work_repos=work.parent) == ""
+    assert handoff(other, brain, cwd=other / "docs", work_repos=work.parent) == ""
+
+
+def test_a_requirements_md_above_work_repos_hands_nothing(work, brain, tmp_path):
+    (tmp_path / "requirements.md").write_text(CLOSED + PASTED, encoding="utf-8")     # a folder above, not a ticket
+    (work.parent / "requirements.md").write_text(CLOSED + PASTED, encoding="utf-8")  # work_repos itself
+    assert handoff(work.parent, brain, work_repos=work.parent) == ""
+    loose = tmp_path / "Downloads"
+    loose.mkdir()
+    assert handoff(loose, brain, work_repos=work.parent) == ""
+
+
+def test_no_work_repos_folder_known_hands_nothing(work, brain):
+    assert handoff(work, brain, work_repos="") == ""
 
 
 def test_a_huge_page_is_cut_so_the_hook_text_stays_short(work, brain):
@@ -125,5 +148,5 @@ def test_a_huge_page_is_cut_so_the_hook_text_stays_short(work, brain):
 def test_the_prompt_hook_hands_it(work, brain, tmp_path):
     (brain / "projects" / "demo-21.md").write_text(PAGE, encoding="utf-8")
     said = hooks.prompt({"prompt": "reopen: the subject has no folder name", "cwd": str(work), "session_id": "s1"},
-                        NOW, brain, env={"CLAUDE_CONFIG_DIR": str(tmp_path / "claude")})
+                        NOW, brain, env={"CLAUDE_CONFIG_DIR": str(tmp_path / "claude")}, work_repos=str(work.parent))
     assert STATUS in said and "what it is for" in said and hooks.ONE_STEP in said

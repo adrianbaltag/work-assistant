@@ -82,8 +82,10 @@ closes it at any stage. Something broke after the close: say `reopen: <what brok
 `## Reopened` under `## Closed`, and the fix is a new milestone. A new wish is a new ticket with
 its own folder.
 From 0.2.48 a `reopen:` prompt gets 3 parts from the prompt hook (the Status line, the newest
-`## Reopened` part, the project's brain page), and the gate checks a plan: the milestone line's shape,
-no `TBD` in `PLAN.md`, and on a `RISKY:` ticket a dry run, `Undo:` steps and a `Change approved by:`
+`## Reopened` part, the project's brain page; from 0.2.51 only in a ticket folder right under the work
+folder), and the gate checks a plan: the milestone line's shape,
+no `TBD` in `PLAN.md`, and on a `RISKY:` ticket a dry run, `Undo:` steps (a line under the milestone that
+makes the real change, not the dry run) and a `Change approved by:`
 line before `Plan approved by`. These refuse only where the ticket's `.claude/gates.json` says
 `"new_guards": "on"`; elsewhere they log WOULD-BLOCK. Limits, and what to do when a write is stopped:
 the app's README.md, "The gate: no code before the yes".

@@ -64,6 +64,9 @@ RISKY_LINES = f"## Milestones\n\n{APPROVER}\n\n{M1}\n{DRY}\n{CHANGE}\n\n"
 RISKY_PLAN = ("### M2 — dry run\n\n1. Test `test_dry_run_changes_nothing`: the folder is the same after.\n\n"
               "### M3 — delete the old files\n\n1. Test `test_deletes_only_old_files`.\n\n"
               "Undo: copy the files back from the backup folder made in step 1.\n")
+NOTHING_TO_UNDO = ("### M2 — dry run\n\n1. Test `test_dry_run_changes_nothing`: the folder is the same after, "
+                   "nothing to undo.\n\nUndo: nothing, this milestone changes nothing.\n\n"
+                   "### M3 — delete the old files\n\n1. Test `test_deletes_only_old_files`.\n")
 
 
 def req(milestones="", risky=False, approved=False):
@@ -199,6 +202,10 @@ def test_a_risky_plan_with_its_three_parts_is_approved(work_repos):
      "dry-run milestone"),                                                    # the dry run comes after the change
     (RISKY_LINES, RISKY_PLAN.split("Undo:")[0], "undo"),
     (RISKY_LINES, None, "undo"),                                                # no PLAN.md at all
+    (RISKY_LINES, NOTHING_TO_UNDO, "undo"),             # "undo" only in the dry run's section, no `Undo:` line
+    (RISKY_LINES, RISKY_PLAN.replace("Undo: copy", "We can undo it: copy"), "undo"),     # the word, not the line
+    (RISKY_LINES, RISKY_PLAN.replace("Undo: copy the files back from the backup folder made in step 1.", "Undo:"),
+     "undo"),                                                                   # an `Undo:` line with no steps
     (RISKY_LINES.replace(APPROVER + "\n\n", ""), RISKY_PLAN, "Change approved by"),
     (RISKY_LINES.replace(APPROVER, "Change approved by:"), RISKY_PLAN, "Change approved by"),    # no name
 ])
@@ -333,6 +340,17 @@ def git(work, *args):
                           cwd=work, capture_output=True, text=True, check=True).stdout
 
 
+def test_a_made_up_risky_plan_whose_undo_is_only_in_the_dry_run_is_not_approved(work_repos):
+    work = ticket(work_repos, req(RISKY_LINES, risky=True))
+    assert write(work_repos, work, NOTHING_TO_UNDO, name="PLAN.md") == ""
+    land(work, "PLAN.md", NOTHING_TO_UNDO)
+    said = write(work_repos, work, req(RISKY_LINES, risky=True, approved=True))
+    assert said.startswith("Not written: requirements.md.") and "undo" in said
+    assert hooks.ticket_state(work) != "build"
+    land(work, "PLAN.md", NOTHING_TO_UNDO + "\nUndo: copy the files back from the backup folder.\n")
+    assert write(work_repos, work, req(RISKY_LINES, risky=True, approved=True)) == ""
+
+
 def test_a_made_up_reopen_goes_from_the_hand_off_to_one_fix_milestone_and_its_two_commits(work_repos, tmp_path):
     ticked = DRAFT_LINES.replace("- [ ]", "- [x]")
     closed = req(ticked, approved=True).replace(PASTED, "## Closed\n> Works, thanks.\n(Sam Example, Slack, 2026-12-20)\n\n" + PASTED)
@@ -346,7 +364,8 @@ def test_a_made_up_reopen_goes_from_the_hand_off_to_one_fix_milestone_and_its_tw
                                                    encoding="utf-8")
     assert hooks.ticket_state(work) == "closed"
 
-    handed = hooks.reopen_handoff({"prompt": "reopen: the report skips Sundays", "cwd": str(work)}, brain)
+    handed = hooks.reopen_handoff({"prompt": "reopen: the report skips Sundays", "cwd": str(work)}, brain,
+                                  str(work_repos))
     assert "**Status:** CONFIRMED BY CREATOR (2026-12-15)" in handed and "where it is: work_repos/DEMO-21" in handed
     assert "the contract for version 1" not in handed.casefold()
 
