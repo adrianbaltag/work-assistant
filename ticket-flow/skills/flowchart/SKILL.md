@@ -5,14 +5,15 @@ description: Draw or change a flowchart as one HTML file that opens in any brows
 <!-- Built 2026-12-04, written by the rules of writing-for-agents. Moved into ticket-flow 2026-12-05 (0.2.3).
      Why HTML: the whole team has Claude, so Claude is the editor. One file, nothing to install, easy to send.
      The side file for a hand-edited diagram app was dropped 2026-12-05 (0.2.3): the team won't use it.
-     Google Drawings was checked and dropped: programs cannot write to it. -->
+     Google Drawings was checked and dropped: programs cannot write to it.
+     0.2.41 (setup rethink M24): the 7 checks are a script, check_chart.py; one question at a time. -->
 
 A flowchart is one HTML file. People look at it in a browser. To change it, they ask Claude.
 
 ## Steps
 
-1. **Understand it.** Steps, decisions or direction unclear: ask once, all questions together.
-   Otherwise draw. More than about 15 boxes: suggest one overview chart plus detail charts.
+1. **Understand it.** Steps, decisions or direction unclear: ask. One question at a time, each
+   after the last answer. Otherwise draw. More than about 15 boxes: suggest one overview chart plus detail charts.
 2. **New chart:** copy `template.html` from this skill's folder to
    `docs/diagrams/<lowercase-name-with-hyphens>.html` (make the folder if missing; a file with that
    name exists: ask before replacing). Then swap the sample chart for the new one: chart map, title, the
@@ -20,12 +21,17 @@ A flowchart is one HTML file. People look at it in a browser. To change it, they
    two sample cards under the legend unless the chart comes from a project's code.
    **Existing chart:** read its chart map first. Change the drawing and the chart map together.
    Keep the ids of boxes that stay.
-3. **Check.** Done when all of these hold:
-   - every box and arrow in the chart map is in the drawing, and nothing else is
-   - no box overlaps a box, no arrow runs through a box, no label sits on a line
-   - the legend shows only the roles this chart uses
-   - if this session can open a browser, look at the page; if it cannot, say so
-4. **Hand over.** Open the file (`open <file>` on Mac, `start "" <file>` on Windows). Tell the engineer the
+3. **Check**, after every chart write, before the engineer sees the chart:
+   `python3 "${CLAUDE_SKILL_DIR}/scripts/check_chart.py" <file> --picture` (Windows: `python`).
+   It runs 7 checks and names the box or arrow that fails: (1) the chart map = the drawing,
+   nothing extra; (2) no two boxes overlap; (3) no arrow through a box; (4) the legend shows only
+   the roles used, 4 at most; (5) 1 to 5 words in a box, 1 to 3 on an arrow;
+   (6) no link outside the file; (7) no secret. Fix each one and run it again. Done when it prints "all 7 checks passed".
+   With the project checks on, a chart that fails is refused before it is written.
+4. **Look.** The script took a picture (it prints the path): open it with the Read tool and check
+   that no label sits on a line and the chart reads top to bottom. No picture (no Playwright, the
+   script says so): the engineer looks; ask them to open the file and say what to change.
+5. **Hand over.** Open the file (`open <file>` on Mac, `start "" <file>` on Windows). Tell the engineer the
    path and, in one line, what the chart shows. Remind them once per chart: to share it, send the file
    itself, the link in the address bar only works on this computer.
 

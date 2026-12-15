@@ -1,6 +1,7 @@
 """The one script that writes to the second brain. Claude runs it, never a Write or Edit on a brain file.
 
-    brain_save.py add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"]
+    brain_save.py add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"] [--under "<section>"]
+                    (--under: the fact goes last in that `## <section>` of the page, made at the end if missing)
     brain_save.py new-page <category>/<page> "<title>" "<index line>" [--names "a|b"]
                     (a page name with the word NOW, like retro_issues/retro-NOW, gets the time stamp there)
     brain_save.py new-category <name> "<holds>"
@@ -12,6 +13,14 @@
     brain_save.py open-item close "<title>"
                     after his yes to "Is <title> finished?", every box ticked: the line leaves OPEN_ITEMS.md,
                     the handoff moves to COMPLETED_HANDOFFS/<slug>-YYYYMMDD-HHMM.md
+    brain_save.py story ask <name>
+                    project-summary, before he sees the story: checks 1 and 2 (below), then asks his yes to it
+    brain_save.py story save <name> "<index line>" [--rewrite]
+                    after his yes: the story (.drafts/<name>.md) becomes completed_projects/<name>.md with its index
+                    line, and both drafts (<name>.md, <name>.notes.md) are removed. --rewrite: the page is there.
+                    It refuses and names the check that failed: (1) both helper checks (summary-checker,
+                    summary-reader) stopped after the drafts last changed (helper_checks.py); (2) the story is one
+                    plain paragraph: no heading, list, file name or date; (3) both drafts gone after the save.
 
 The brain folder comes only from brain_folder= in the Work Assistant folder's settings.ini. That folder is found
 the way the hooks find it (run_hook.find_home), and its second_brain.py does the stamp, the secret check, the
@@ -21,7 +30,8 @@ open-item needs his yes, typed by him in this session after the hook asked (his_
 file whose lines go: it lists only what is open (setup rethink M13).
 
 Each action: refuses any text shaped like a secret, never deletes a line (an old fact is marked
-`(replaced <stamp>)`, a taken-back one `(removed <stamp>)`, and stays), keeps index.md in step, adds a `saved` line to usage.log, then shows what the
+`(replaced <stamp>)`, a taken-back one `(removed <stamp>)`, and stays; a story page is the one page rewritten whole, to match
+the code), keeps index.md in step, adds a `saved` line to usage.log, then shows what the
 index check finds. A refusal = one sentence on stderr, exit 1, nothing written. Success = one line on stdout, exit 0.
 """
 import argparse
@@ -61,7 +71,7 @@ class Parser(argparse.ArgumentParser):
     def error(self, message):
         log.warning("Brain save refused: the command was not understood (%s)", message)   # argv has no secret: checked first
         raise Refusal(f"Nothing was saved: the command was not understood ({message}); use one of add, new-page, "
-                      "new-category, add-name, remove or open-item, as the top of brain_save.py shows.")
+                      "new-category, add-name, remove, open-item or story, as the top of brain_save.py shows.")
 
 
 def parser():
@@ -73,6 +83,7 @@ def parser():
     add.add_argument("fact")
     add.add_argument("--from-code", dest="from_code")
     add.add_argument("--replaces")
+    add.add_argument("--under")
     new_page = actions.add_parser("new-page", add_help=False)
     new_page.add_argument("page")
     new_page.add_argument("title")
@@ -90,6 +101,11 @@ def parser():
     item = actions.add_parser("open-item", add_help=False)
     item.add_argument("what", choices=("add", "close"))
     item.add_argument("title")
+    story = actions.add_parser("story", add_help=False)
+    story.add_argument("what", choices=("ask", "save"))
+    story.add_argument("name")
+    story.add_argument("line", nargs="?")
+    story.add_argument("--rewrite", action="store_true")
     return top
 
 
@@ -267,6 +283,28 @@ def save_lines(page, lines):
         raise write_failed(page, err) from None
 
 
+def section_name(text):
+    """A `## <section>` name: one line of words, no # in it. Refusal otherwise."""
+    name = one_line(text, "the section name")
+    if "#" in name:
+        log.warning("Brain save refused: the section name %r holds #", name)
+        raise Refusal("Nothing was saved: the section name may not hold #; give the words only, like Key facts.")
+    return name
+
+
+def with_section_line(lines, name, entry):
+    """The page's lines with the entry last in its `## name` section; a missing section is made at the end."""
+    heading = next((number for number, line in enumerate(lines)
+                    if line.strip().casefold() == f"## {name}".casefold()), None)
+    if heading is None:
+        while lines and not lines[-1].strip():
+            lines = lines[:-1]
+        return [*lines, "", f"## {name}", entry]
+    end = next((number for number in range(heading + 1, len(lines)) if lines[number].startswith("#")), len(lines))
+    last = max([heading, *(number for number in range(heading + 1, end) if lines[number].strip())])
+    return [*lines[:last + 1], entry, *lines[last + 1:]]
+
+
 def add(args, sb, brain, now):
     category, name = page_name(args.page)
     no_secret(sb, args.fact, args.from_code, args.replaces)
@@ -278,7 +316,11 @@ def add(args, sb, brain, now):
         number = old_line(sb, lines, args.replaces, category, name, page)
         lines[number] = f"{lines[number].rstrip()} (replaced {when})"
     source = f", read from the code ({full_path(one_line(args.from_code, 'the code path'))})" if args.from_code else ""
-    lines.append(f"- {when}{source}{' |' if category == ISSUES else ':'} {fact}")
+    entry = f"- {when}{source}{' |' if category == ISSUES else ':'} {fact}"
+    if args.under is None:
+        lines.append(entry)
+    else:
+        lines = with_section_line(lines, section_name(args.under), entry)
     save_lines(page, lines)
     return f"one fact, in {category}/{name}.md", f"{category}/{name}.md"
 
@@ -293,6 +335,17 @@ def remove(args, sb, brain, now):
     lines[number] = f"{lines[number].rstrip()} (removed {sb.stamp(now)})"
     save_lines(page, lines)
     return f"one line marked removed, in {category}/{name}.md", f"{category}/{name}.md"
+
+
+def with_index_line(text, index, heading, entry):
+    """index.md's lines with the entry added as the last line under its category."""
+    lines = text.splitlines()
+    start = index["categories"][heading]["line"] - 1
+    later = [c["line"] - 1 for c in index["categories"].values() if c["line"] - 1 > start]
+    end = min(later) if later else len(lines)
+    last = max(number for number in range(start, end) if lines[number].strip())
+    lines.insert(last + 1, entry)
+    return lines
 
 
 def new_page(args, sb, brain, now):
@@ -318,12 +371,7 @@ def new_page(args, sb, brain, now):
                       "page name.")
     index_file = brain / sb.INDEX
     can_write(index_file)
-    lines = text.splitlines()
-    start = index["categories"][heading]["line"] - 1
-    later = [c["line"] - 1 for c in index["categories"].values() if c["line"] - 1 > start]
-    end = min(later) if later else len(lines)
-    last = max(number for number in range(start, end) if lines[number].strip())
-    lines.insert(last + 1, f"- [{' | '.join([title, *names])}]({link}): {summary}")
+    lines = with_index_line(text, index, heading, f"- [{' | '.join([title, *names])}]({link}): {summary}")
     try:
         with open(page, "x", encoding="utf-8", newline="\n") as file:
             file.write(f"# {title}\n")
@@ -519,8 +567,155 @@ def is_item_line(sb, line, item):
     return bool(found) and found["title"] == item["title"] and found["link"] == item["link"]
 
 
+# ---------- story: the project-summary's page (setup rethink M24c) ----------
+
+SUMMARIES = "completed_projects"
+DRAFTS = ".drafts"
+STORY_CHECKS = {1: "both helper checks ran", 2: "one plain paragraph", 3: "drafts gone after the save"}
+FILE_NAME = re.compile(r"\b[\w-]+\.(?:py|md|txt|json|jsonl|csv|ini|cfg|conf|ya?ml|toml|html?|js|css|sh|ps1|bat|cmd"
+                       r"|log|xlsx?|sql|xml|exe)\b", re.I)
+MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|December"
+          "|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec")
+DATE = re.compile(rf"\b\d{{4}}-\d{{1,2}}-\d{{1,2}}\b|\b\d{{1,2}}/\d{{1,2}}/\d{{2,4}}\b"
+                  rf"|\b(?:{MONTHS})\.?\s+\d{{1,2}}\b|\b\d{{1,2}}\s+(?:{MONTHS})\b")
+LIST_LINE = re.compile(r"(?:[-*+]|\d+[.)])\s")
+STORY_QUESTION = "\"Here is the story. Is it accurate? Type yes to save it, or say what is not accurate.\""
+
+
+class Afterwards(Exception):
+    """Saved, but a check after the save failed: the Saved line, then the problem."""
+
+    def __init__(self, saved, page, problem):
+        super().__init__(problem)
+        self.saved, self.page, self.problem = saved, page, problem
+
+
+def story_refusal(check, what, fix):
+    log.warning("Brain save refused: story check %d failed: %s", check, what)
+    return Refusal(f"Nothing was saved: check {check} ({STORY_CHECKS[check]}) failed: {what}; {fix}.")
+
+
+def not_one_paragraph(text):
+    """What makes the story more than one plain paragraph, or None."""
+    lines = text.strip().splitlines()
+    if not lines:
+        return "the story is empty"
+    if any(not line.strip() for line in lines):
+        return "more than one paragraph"
+    for line in lines:
+        if line.strip().startswith("#"):
+            return f"a heading ({line.strip()[:40]})"
+        if LIST_LINE.match(line.strip()):
+            return f"a list line ({line.strip()[:40]})"
+    for shape, what in ((FILE_NAME, "a file name"), (DATE, "a date")):
+        found = shape.search(text)
+        if found:
+            return f"{what} ({found.group(0)})"
+    return None
+
+
+def story_drafts(brain, name):
+    """The story and code notes drafts, both read. Refusal when the name is bad or a draft is missing."""
+    if not NAME.match(name):
+        log.warning("Brain save refused: the summary name is not letters, digits, - and _")
+        raise Refusal(f"Nothing was saved: {name} is not a summary name; use letters, digits, - and _ only, "
+                      "starting with a letter or digit.")
+    folder = brain / DRAFTS
+    files = (folder / f"{name}.md", folder / f"{name}.notes.md")
+    for file in files:
+        if not file.is_file():
+            log.warning("Brain save refused: draft %s is missing", file)
+            raise Refusal(f"Nothing was saved: the draft {DRAFTS}/{file.name} is not there; write the story to "
+                          f"{DRAFTS}/{name}.md and the code notes to {DRAFTS}/{name}.notes.md first.")
+    try:
+        return files, files[0].read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as err:
+        log.warning("Brain save refused: %s not read: %s", files[0], err)
+        raise Refusal(f"Nothing was saved: {files[0].name} could not be read; save it as UTF-8, then try "
+                      "again.") from None
+
+
+def checked_story(sb, brain, name):
+    """Checks 2 and 1 on the drafts, and the secret check. Returns (draft files, story, the ask his yes answers)."""
+    import hashlib
+
+    import helper_checks
+    files, story = story_drafts(brain, name)
+    problem = not_one_paragraph(story)
+    if problem:
+        raise story_refusal(2, problem, "write the story as one plain paragraph, run both helper checks again, "
+                                        "then ask again")
+    no_secret(sb, story, files[1].read_text(encoding="utf-8", errors="replace"))
+    missing = helper_checks.missing_since(max(file.stat().st_mtime for file in files))
+    if missing:
+        raise story_refusal(1, f"no {' and no '.join(missing)} since the drafts last changed",
+                            "run the summary-checker and the summary-reader on these drafts, fix what they find, "
+                            "then ask again")
+    digest = hashlib.sha256(story.encode("utf-8")).hexdigest()[:16]
+    return files, story.strip(), f"story {name} {digest}"
+
+
+def drafts_removable(files):
+    """Check 3, before his yes is used: both drafts can be removed. Refusal otherwise."""
+    folder = files[0].parent
+    if not os.access(folder, os.W_OK):
+        raise story_refusal(3, f"{folder} can't be changed, so the drafts could not be removed",
+                            "make that folder writable, then save again (his yes is kept)")
+
+
+def story(args, sb, brain, now):
+    import his_yes
+    files, text, what = checked_story(sb, brain, args.name)
+    if args.what == "ask":
+        his_yes.ask(None, what)
+        return (f"Asked. Show the engineer the story word for word ({DRAFTS}/{args.name}.md, nothing else), then "
+                f"ask {STORY_QUESTION} Yes: run story save {args.name} \"<index line>\". Not accurate: redo the "
+                "story and both helper checks, then ask again."), None
+    index_text, index = read_index(sb, brain)
+    heading = category_of(index, SUMMARIES)
+    if heading is None or not (brain / heading).is_dir():
+        log.warning("Brain save refused: category %s is not in %s", SUMMARIES, brain)
+        raise Refusal(f"Nothing was saved: there is no category {SUMMARIES}; make it first with new-category.")
+    link = f"{heading}/{args.name}.md"
+    page = brain / heading / f"{args.name}.md"
+    listed = page_line(index, link) is not None
+    if (page.exists() or listed) and not args.rewrite:
+        log.warning("Brain save refused: summary %s is already there", link)
+        raise Refusal(f"Nothing was saved: {link} is already there; same project = run it again with --rewrite, "
+                      "another project = pick another name.")
+    entry = None
+    if not listed:
+        no_secret(sb, args.line)
+        entry = f"- [{args.name}]({link}): {one_line(args.line or '', 'the index line')}"
+        can_write(brain / sb.INDEX)
+    if page.exists():
+        can_write(page)
+    drafts_removable(files)
+    his_yes_to(what, STORY_QUESTION)
+    try:
+        write_whole(page, text + "\n")
+    except OSError as err:
+        raise write_failed(page, err) from None
+    if entry:
+        try:
+            write_whole(brain / sb.INDEX, joined(with_index_line(index_text, index, heading, entry)))
+        except OSError as err:
+            raise write_failed(brain / sb.INDEX, err) from None
+    saved = f"summary of {args.name}, in {link}"
+    for file in files:
+        try:
+            file.unlink()
+        except OSError as err:
+            log.warning("Brain save: draft %s not removed after the save: %s", file, err)
+    left = [file.name for file in files if file.exists()]
+    if left:
+        raise Afterwards(saved, link, f"check 3 ({STORY_CHECKS[3]}) failed: {', '.join(left)} is still in "
+                                      f"{DRAFTS}/; delete it by hand.")
+    return saved, link
+
+
 ACTIONS = {"add": add, "new-page": new_page, "new-category": new_category, "add-name": add_name, "remove": remove,
-           "open-item": open_item}
+           "open-item": open_item, "story": story}
 
 
 def main(argv, home=None, now=None, claude=None, plugin_root=None):
@@ -544,10 +739,18 @@ def main(argv, home=None, now=None, claude=None, plugin_root=None):
     except Refusal as refusal:
         sys.stderr.write(f"{refusal}\n")
         return 1
+    except Afterwards as late:
+        sb.log_use(brain, "saved", late.page, now)
+        sys.stdout.write(f"Saved: {late.saved}.\n")
+        sys.stderr.write(f"{late.problem}\n")
+        return 1
     except Exception as err:                    # a folder with no access, a broken import: one sentence, logged
         log.warning("Brain save failed: %s: %s", type(err).__name__, err)
         sys.stderr.write(UNEXPECTED.format(why=getattr(err, "strerror", None) or err) + "\n")
         return 1
+    if page is None:                            # story ask: nothing written yet
+        sys.stdout.write(f"{saved}\n")
+        return 0
     sb.log_use(brain, "removed" if args.action == "remove" else "saved", page, now)
     sys.stdout.write(f"Saved: {saved}.\n")
     problems = sb.check_index(brain)

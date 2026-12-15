@@ -10,3 +10,4 @@
 "tools/live_try_log.py" = ["T201"]
 "ticket-flow/skills/ui-standards/scripts/*.py" = ["T201"]   # third-party search tool (MIT), copied unchanged
 "ticket-flow/scripts/set_test_command.py" = ["T201"]
+"ticket-flow/skills/flowchart/scripts/check_chart.py" = ["T201"]   # a command-line tool: its prints are its output

@@ -5,7 +5,9 @@ description: Writes the A-to-Z plain-English story of a finished project (every 
 
 <!-- Ideas borrowed, no text copied (so no licence file): a tour of every corner (every-corner-tour, MIT), a second
      agent rechecks (code-modernization), a fresh reader test (doc-coauthoring). Plan 2026-12-06.
-     0.2.7: the page is only the story, like the engineer's own example; nothing else on it (decided 2026-12-06). -->
+     0.2.7: the page is only the story, like the engineer's own example; nothing else on it (decided 2026-12-06).
+     0.2.41 (setup rethink M24c): two drafts, the engineer's yes before the save, brain_save.py story ask / save with
+     3 checks. The engineer asked for the yes and for the drafts to go after it (2026-12-12). -->
 
 # Project summary
 
@@ -17,7 +19,8 @@ No path there: say "add brain_folder= to settings.ini, then start a new session"
 
 ## What it makes
 
-One page, `_2nd_brain/completed_projects/<name>.md`, and one line in `index.md`. No copy in the
+One page, `_2nd_brain/completed_projects/<name>.md`, and one line in `index.md`, both saved by
+`brain_save.py story save` after the engineer's yes, never with the Write or Edit tool. No copy in the
 ticket folder. `<name>` is the ticket folder's name; summarising an old repo by hand, the repo
 folder's name. It takes only letters, digits, `_` and `-`, starting with a letter or digit: turn
 any other character into `-` (`report.mover` -> `report-mover`). Every step uses this name.
@@ -63,27 +66,39 @@ How to write it:
    error, branch and special case, in the order the code meets them. Never from the README
    alone: a README says what was meant, the code says what happens. Done when you can say what
    happens to each kind of input.
-3. **Write the draft** in `_2nd_brain/.drafts/<name>.md` (the dot keeps it out of the index
-   check; a half-done summary never counts as saved). The story first, in the shape above. Then,
-   below a `---` line, one line per sentence of the story with its `file:line`, for the checker
-   only. A dropped ticket: the story of what was built, and one sentence on why it stopped.
+`<brain_save.py>` below = `python3 "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py"` (Windows: `python`).
+
+3. **Write the two drafts** in the brain's `.drafts/` folder (the dot keeps them out of the index
+   check; a draft never counts as saved):
+   - `_2nd_brain/.drafts/<name>.md`: the story only, in the shape above.
+   - `_2nd_brain/.drafts/<name>.notes.md`: one line per sentence of the story with its `file:line`, for the
+     truth check only.
+   A dropped ticket: the story of what was built, and one sentence on why it stopped.
 4. **Two checks**, each a fresh agent that never saw you write. Run both, every time, whatever
    the project's size.
-   - **Truth check:** start `ticket-flow:summary-checker` with the draft's path and the code
+   - **Truth check:** start `ticket-flow:summary-checker` with both drafts' paths and the code
      path. It reports WRONG and MISSING lines and a verdict.
    - **Fresh reader test:** write 5 questions from the code, on its branches and special cases
      ("what happens when the team folder is missing?"), with your own answer to each. Start
-     `ticket-flow:summary-reader` with the draft's path and the 5 questions, and tell it to read
-     only the text above the `---` line (the page a reader will get), never the code path.
-     An answer that is wrong or "not said" marks a part of the story that is unclear.
+     `ticket-flow:summary-reader` with only the story file's path and the 5 questions: never the
+     notes, never the code path. An answer that is wrong or "not said" marks a part of the story that
+     is unclear.
    - Fix what both found, then one recheck with NEW agents (a reused agent remembers the old
-     draft). At most 2 rounds. What is still open after that is shown to the user, never dropped.
+     draft). At most 2 rounds. What is still open after that is shown to the engineer, never dropped.
      A fix keeps the story's shape: a missing branch becomes one more short sentence, not a list.
-5. **Save.** A new page: first run `python3 "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py"
-   new-page completed_projects/<name> "<name>" "<index line text>"` (Windows: `python`), which makes
-   the page and its index line. Then write only the story (everything above the `---` line) over
-   that page, delete the draft, and tell the user in one line:
-   `Saved: summary of <name>, in completed_projects/<name>.md`.
-6. **Rewrite** (a reopened ticket closed again, or the user said "same project"): write the page
-   again to match the code as it is now. This is the one page in the brain that is rewritten, not
-   added to: it must match the code. Its index line is already there: skip `new-page`.
+5. **Save, after the engineer's yes.**
+   - Run `<brain_save.py> story ask <name>`. It runs the checks first and names the one that failed:
+     (1) both helper checks stopped after the drafts last changed; (2) the story is one plain
+     paragraph, with no heading, list, file name or date. Fix it and run it again.
+   - Show the engineer the story word for word, and ask: "Here is the story. Is it accurate? Type
+     yes to save it, or say what is not accurate." Not accurate: redo the story from step 2 with what
+     they said, then steps 3 to 5 again (new checks, a new ask).
+   - Yes, typed by them: run `<brain_save.py> story save <name> "<index line text>"`. It saves the
+     story as the page and adds its index line. You never delete the drafts yourself: the script
+     does, and checks (3) that both are gone. Tell the engineer in one line:
+     `Saved: summary of <name>, in completed_projects/<name>.md`. A refusal names what failed: fix
+     that, and run it again (a refusal before the save keeps their yes).
+6. **Rewrite** (a reopened ticket closed again, or the engineer said "same project"): steps 1 to 5
+   as for a new page, to match the code as it is now, then `story save` with `--rewrite`. This is the
+   one page in the brain that is rewritten, not added to: it must match the code. Its index line
+   stays as it is.

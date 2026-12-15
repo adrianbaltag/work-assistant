@@ -50,7 +50,9 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents + handoff + grilling, grill-me,
   domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`). Every
   hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`;
-  `gate_ui.py` = ui-standards' pictures hand + page guards, its mock-up yes via `skills/ui-standards/scripts/mockup_yes.py`). Bump `version` in
+  `gate_ui.py` = ui-standards' pictures hand + page guards, its mock-up yes via `skills/ui-standards/scripts/mockup_yes.py`;
+  `skills/flowchart/scripts/check_chart.py` = the 7 chart checks; `scripts/helper_checks.py` = the summary helpers' stops,
+  read by `brain_save.py story`). Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
 - `work_repos_rules.md`: the block people paste into `work_repos\CLAUDE.md`. A change to the gate, or to what
   Claude needs in every work_repos session, also goes here. Both READMEs get every ticket-flow change.

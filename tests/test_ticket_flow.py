@@ -1904,7 +1904,7 @@ def test_the_brain_skill_gives_every_brain_save_action_exactly_as_the_script_tak
     """Each usage line at the top of brain_save.py, word for word, so the skill can't drift from the script."""
     script = (PLUGIN / "scripts" / "brain_save.py").read_text(encoding="utf-8")
     usage = [line.split("brain_save.py ", 1)[1] for line in script.splitlines() if line.startswith("    brain_save.py ")]
-    assert len(usage) == 7                          # 0.2.31: open-item add and close (M13)
+    assert len(usage) == 9                          # 0.2.31: open-item add and close (M13); 0.2.41: story ask, save (M24)
     text = skill_text("second-brain")
     for line in usage:
         assert line in text, line
@@ -1969,9 +1969,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_40():                    # 0.2.40: the mock-up refusal says where the yes stands (M23)
+def test_the_plugin_version_is_0_2_41():                    # 0.2.41: chart checks, story save, notes via brain_save (M24)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.40"
+    assert meta["version"] == "0.2.41"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -2063,11 +2063,12 @@ def test_both_readmes_say_what_the_project_summary_is_and_list_the_two_agents():
 # -- live try 1 (2026-12-06): a draft "in your scratchpad" was refused, so the checks never ran --
 
 def test_the_draft_keeps_the_file_lines_below_the_story_and_only_the_story_is_saved():
-    """0.2.7: the checker needs a file:line per step, the page has none."""
+    """0.2.7: the checker needs a file:line per step, the page has none.
+    0.2.41 (M24c, SH L654-658): the file lines moved from below a `---` line to their own draft, <name>.notes.md."""
     text = one_line(skill_text("project-summary"))
-    assert "below a `---` line" in text and "only the story" in text
+    assert "`_2nd_brain/.drafts/<name>.notes.md`: one line per sentence" in text and "only the story" in text
     checker = one_line(agent("summary-checker")[1])
-    assert "below the `---` line" in checker
+    assert "The code notes have one line per sentence of the story with its `file:line`" in checker
     assert "How to run" not in checker and "Where in the code" not in checker
 
 
@@ -2084,8 +2085,9 @@ def test_the_draft_goes_in_a_dot_folder_of_the_brain_and_is_deleted_after_the_sa
 def test_the_reader_reads_only_the_story_above_the_line_never_the_file_lines():
     """BUG: the draft's file:line lines are not on the page; a reader who sees them could pass an unclear story."""
     step_4 = one_line(between(skill_text("project-summary"), "4. **Two checks**", "5. **Save"))
-    assert "read only the text above the `---` line" in step_4
-    assert "Read only the text above the `---` line" in one_line(agent("summary-reader")[1])
+    # 0.2.41 (M24c, SH L654-658): two draft files; the reader is given only the story file.
+    assert "with only the story file's path and the 5 questions: never the notes" in step_4
+    assert "Read only the file your task names" in one_line(agent("summary-reader")[1])
 
 
 def test_a_taken_page_name_is_asked_about_unless_the_ticket_was_reopened():

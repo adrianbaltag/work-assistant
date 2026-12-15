@@ -11,7 +11,7 @@ and `settings.ini` live there, not in the plugin.
 | `clear-ticket` (skill) | From a vague ticket to a real issue the creator said yes to. |
 | `plan-milestones` (skill) | Cuts the confirmed ticket into milestones, each with a proof. |
 | `build-milestone` (skill) | Builds one milestone per session: test, code, proof, review, tick. |
-| `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. |
+| `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. `scripts/check_chart.py` runs the 7 checks after each chart write. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. A new page starts from one HTML mock-up you approve (pictures you like, in the second brain's `ui_references/`, are its reference for colours, fonts and spacing, never a copy). Then the page is built exactly like it and compared with it (`compare_mockup.py`, with Playwright, 3 fix rounds at most; without Playwright you compare by eye). Laptop width only, unless the project's CLAUDE.md asks for phone. Works in any project. |
 | `second-brain` (skill) | Your own folder of lasting facts (`brain_folder=` in settings.ini): saves what you give right away, finds it later. |
 | `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\` in the second brain. |
@@ -109,7 +109,9 @@ removed or replaced are never handed.
 
 From 0.2.21 skills write summaries, library notes and screenshots themselves: the brain guard
 lets `completed_projects/`, `libraries/`, `ui_references/` and `.drafts/` through (their index lines still
-go through `brain_save.py new-page`). Marks inside quotes no longer split a command for the guard.
+go through `brain_save.py new-page`). From 0.2.41 the summary page goes through `brain_save.py story save` and
+a library note through `brain_save.py add ... --under "<section>"` (each line dated, kept in its `##` section);
+the skills write only the drafts and screenshots themselves. Marks inside quotes no longer split a command for the guard.
 
 From 0.2.22 a ticket folder keeps where the work stands in `handoffs/HANDOFF.md` (tick boxes under
 `## Next up`), and the pasted ticket at the end of `requirements.md`. The hooks and skills name these files;
@@ -168,10 +170,16 @@ Delete the backup yourself, once you are sure nothing is missing.
 
 When a ticket closes, Claude writes its project summary: what the code does, A to Z, as one short
 story in simple words, every branch and special case where the code meets it. The page holds only
-that story (the `file:line` list the checker needs stays in the draft). One page per
-project in `completed_projects\` of the second brain, plus its `index.md` line. Two fresh agents
-check the draft first: `summary-checker` compares it with the code, `summary-reader` answers 5
-questions from the summary alone. At most 2 fix rounds; what is left is shown to you. A closed
+that story. One page per project in `completed_projects\` of the second brain, plus its `index.md`
+line. From 0.2.41 there are two drafts in `_2nd_brain\.drafts\`: `<name>.md` (the story) and
+`<name>.notes.md` (the `file:line` list the checker needs). Two fresh agents check them first:
+`summary-checker` compares both with the code, `summary-reader` gets only the story file and answers 5
+questions from it. At most 2 fix rounds; what is left is shown to you. Then `brain_save.py story ask`
+runs two checks (both agents stopped after the drafts last changed, as the hooks recorded it in
+`~/.claude/state/helper-checks.json`; the story is one plain paragraph: no heading, list, file name or
+date) and asks your yes. You see the story word for word: `yes` = `brain_save.py story save` writes the
+page and its index line and deletes both drafts (check 3: they are gone); "not accurate" = Claude redoes
+it, checks again and asks again. A refusal names the check that failed. A closed
 ticket without its page gets a reminder from the Stop hook, once per session, also for tickets
 closed before 0.2.6. No reminder while the summary is being written (its draft in
 `_2nd_brain\.drafts\` changed in the last hour; an older draft was left behind, so it reminds again). For an old project with no ticket, open Claude in work_repos and say
