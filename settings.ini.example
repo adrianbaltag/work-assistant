@@ -26,11 +26,6 @@ work_repos_folder=
 #   Mac:     /Users/YOUR-NAME/Desktop/_2nd_brain
 brain_folder=
 
-# Which laptop this is, for the ticket-flow hooks: work or personal. Missing or anything else = work.
-# work: the team's logging wins, and Claude never edits the ticket-flow plugin (findings go to the brain's
-# retro_issues/). personal: only the standard logging library, and the plugin can be edited.
-machine=work
-
 # Base URL of your Jira, used by "Open in Jira" (it adds /browse/TICKET-ID).
 jira_url=https://jira.example.com
 

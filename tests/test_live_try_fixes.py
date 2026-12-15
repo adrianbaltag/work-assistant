@@ -19,7 +19,7 @@ import work_repos_hooks as hooks
 from test_project_note import history_of, projects, work_project
 from test_review_fixes import claude_lines, log_text, write_log
 from test_ticket_flow import between, section, side_file, skill_text, table_row, whole_skill
-from test_two_way_hooks import BLOCKER, NOTE, TODAY, ask, send, write_in_log
+from test_two_way_hooks import BLOCKER, NOTE, TODAY, ask, rule_block, send, write_in_log
 from test_work_repos_hooks import NOW, begin, ticket
 
 DAY = "2026-10-22"
@@ -163,12 +163,9 @@ def test_claude_is_told_the_line_holds_only_the_users_words(tmp_path):
         assert "only the user's words" in template and "its own dated line" in template
 
 
-def test_the_hand_over_says_the_line_holds_only_the_users_words(tmp_path):
-    """Since 18c this rule travels with the message, not in the rule block."""
-    settings, work = ticket(tmp_path)
-    send(work)
-    said = " ".join(ask(work).split())
-    assert "only the user's words" in said and "its own dated line" in said
+def test_the_rule_block_says_the_line_holds_only_the_users_words():
+    rules = " ".join(rule_block().split())
+    assert "only the user's words" in rules and "its own dated line" in rules
 
 
 # ---------- the user's answer to "stop, or work around it?" is written down and followed ----------
@@ -202,13 +199,10 @@ def test_the_blocker_answer_line_reaches_the_card_as_claudes_line(tmp_path):
     assert claude_lines(card) == ["Blocker answer: work on the report page"]
 
 
-def test_the_blocker_hand_over_has_the_blocker_answer_line(tmp_path):
-    """Since 18c this rule travels with the message, not in the rule block."""
-    settings, work = ticket(tmp_path)
-    send(work, "blocker", BLOCKER)
-    said = " ".join(ask(work).split())
-    assert f"`{TODAY} — Blocker answer: stop`" in said and f"`{TODAY} — Blocker answer: work on <what>`" in said
-    assert "does not ask again" in said
+def test_the_rule_block_has_the_blocker_answer_line():
+    rules = " ".join(rule_block().split())
+    assert "`YYYY-MM-DD — Blocker answer: stop`" in rules and "`YYYY-MM-DD — Blocker answer: work on <what>`" in rules
+    assert "does not ask again" in rules
 
 
 # ---------- wording: the page hint, and the three skills ----------

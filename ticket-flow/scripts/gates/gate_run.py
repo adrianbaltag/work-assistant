@@ -13,12 +13,8 @@ import gate_edit
 import gate_git
 import gate_hand
 import gate_handoff
-import gate_laptop
-import gate_late
 import gate_milestones
 import gate_proof
-import gate_review
-import gate_words
 
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
 BRAIN_EDIT_TOOLS = (*EDIT_TOOLS, "NotebookEdit")
@@ -58,17 +54,6 @@ FIXES = {
     "test-delete": "Keep the test. A wrong test is fixed, never deleted; if it truly must go, ask the user.",
     "test-command": "Give the user this command to type themselves; Claude never runs set_test_command.py.",
     "gates-file": "Leave .claude/gates.json as it is. Tell the user what should change; they edit it.",
-    "open-finding": "Settle every finding in review-notes.md first: the user picks it for repair or leaves it, and "
-                    "a picked one leaves 'Open' when a repair check says FIXED. Then tick.",
-    "third-round": "Two repair checks are done. Ask the user to pick one: another round (they type: another round), "
-                   "split the milestone, or think the approach over.",
-    "repair-count": "The repair count only goes up, and a block with a count keeps its number. Leave 'Repair checks so "
-                    "far' as it was. A Tidy that must move a block with a count above 0: stop and ask the user.",
-    "other-logging": "Use only the standard logging library (import logging) on this laptop.",
-    "plugin-at-work": "At work the plugin is never edited: save the finding as one line in the brain's retro_issues/ "
-                      "(the retro skill says how); it is built on the Mac.",
-    "glossary": "Put the address or login in the brain (the second-brain skill), not in the glossary: it holds "
-                "words and what they mean.",
 }
 
 
@@ -123,24 +108,16 @@ def on_edit(root, config, event):
         return
     if event["hook_event_name"] == "PreToolUse":
         gate_milestones.before_edit(root, config, session, path, event)
-        if path == gate_milestones.REQUIREMENTS:
-            gate_review.before_tick(root, session, event)
-        elif path == gate_review.REVIEW_NOTES:
-            gate_review.before_notes_edit(root, session, event)
         gate_edit.check_test_first(root, config, session, path)
         gate_edit.check_skill(root, config, session, path)
         gate_edit.check_agent_text(root, config, session, path)
         gate_handoff.check_edit(root, session, path, event)
         gate_git.check_claude_md(root, session, path, event)
         gate_edit.check_gates_file(root, session, path)
-        gate_laptop.before_python_edit(root, config, session, path, event)
-        gate_words.before_edit(root, session, path, event)
     else:
         gate_edit.check_ruff(root, config, session, path)
         gate_edit.check_colours(root, config, session, path)
         gate_milestones.after_edit(root, config, session, path)
-        gate_laptop.after_python_edit(root, config, session, path)
-        gate_words.after_edit(root, session, path)
 
 
 def can_refuse(event):
@@ -171,19 +148,14 @@ def handle(root, event):
     is_tool_event = name in ("PreToolUse", "PostToolUse")
     minutes = gate_milestones.on_event(root, config, event)
     if name == "SessionStart":
-        if event.get("source") == "compact":
-            gate_late.forget(root, event.get("session_id"))
         write_brief(root, config, minutes, event.get("session_id"))
     elif name == "UserPromptSubmit":
         gate_proof.note_typed(root, config, event)
-        gate_words.on_prompt(root, event)
     elif name == "Stop":
         gate_milestones.on_stop(root, config, event)
         gate_proof.on_stop(root, config, event)
     elif is_tool_event and tool in EDIT_TOOLS:
         on_edit(root, config, event)
-    elif name == "PreToolUse" and tool in gate_review.AGENT_TOOLS:
-        gate_review.before_agent(root, event.get("session_id"), event)
     elif gate_proof.is_reviewer(event):
         if name == "SubagentStart":
             gate_proof.on_reviewer_start(root, config, event)
@@ -215,8 +187,7 @@ def run(event):
             gate_handoff.check_shell(root, event.get("session_id"), event)
         elif root is None and where == "SessionStart":
             write_outside_text(event)
-        refused = (gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
-                   + plugin_guards(event))
+        refused = gate_core.stop_refusing() + shell_guards(root, event) + brain_guards(event)
         write_texts(event)
         return set_test_command_guard(root, event) + refused
     except Exception:
@@ -292,27 +263,6 @@ def brain_guards(event):
     except Exception:
         gate_core.stop_refusing()
         gate_core.record_failure(root, "brain guard")
-        return []
-
-
-def plugin_guards(event):
-    """Before a file tool: no ticket-flow plugin edits on the work laptop (gate_laptop). Returns the refusals.
-
-    A plugin file sits in no project, so this goes by the project the session started in, as brain_guards does.
-    """
-    if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") not in BRAIN_EDIT_TOOLS:
-        return []
-    start = gate_core.start_folder(event)
-    root = gate_core.find_project(start) if start else None
-    if root is None:
-        return []
-    try:
-        gate_core.start_refusing(old_checks=False)
-        gate_laptop.check_plugin_edit(root, event.get("session_id"), event)
-        return gate_core.stop_refusing()
-    except Exception:
-        gate_core.stop_refusing()
-        gate_core.record_failure(root, "plugin guard")
         return []
 
 

@@ -795,56 +795,19 @@ def rule_block():
     return text[text.index("```markdown"):text.rindex("```")]
 
 
-def test_the_rule_block_for_the_work_folder_has_no_dashboard_message_part():
-    """Since 18c the how-to travels with each message (hand_over), so it is no longer read in every session."""
-    assert "Dashboard messages" not in rule_block()
-    assert "Dashboard messages" not in (REPO / "work_repos_rules.md").read_text(encoding="utf-8")
+def test_the_rule_block_for_the_work_folder_has_the_dashboard_message_rules():
+    """work_repos_rules.md is pasted into the work folder's CLAUDE.md: the same rules as the hook's message."""
+    rules = " ".join(rule_block().split())
 
-
-# Each rule of the old "Dashboard messages" part of work_repos_rules.md, and the kind of hand-over that carries it.
-OLD_PART = {
-    "note": ["From the dashboard, sent by the user", "words in quotes are the user's own", "## Last update",
-             "{today} — Dashboard note: <text>", "stay off the dashboard card",
-             "anything you want to add goes on its own dated line",
-             "`Got your dashboard note: <text>. Written to the log.`",
-             "propose the milestone line and its place (for example M2b or M4)", "wait for the user's OK",
-             "the current milestone goes on", "conflicts with the current milestone, stop and ask"],
-    "blocker": ["{today} — Dashboard blocker: <text>", "## Last update", "stay off the dashboard card",
-                'ask ONCE: "stop, or work on what the blocker does not touch?"', "Blocker answer: stop",
-                "Blocker answer: work on <what>", "does not ask again",
-                "until the user says otherwise or sends an Unblock", "no PENDING",
-                "only the user's Unblock on the dashboard does"],
-    "unblock": ["{today} — Dashboard unblock", "## Last update", "the user's blocker is lifted",
-                "say so in one line"],
-}
-
-
-@pytest.mark.parametrize("kind", OLD_PART)
-def test_each_hand_over_carries_the_old_rules_of_its_kind_only(tmp_path, kind):
-    settings, work = ticket(tmp_path)
-    if kind == "unblock":
-        send(work, "blocker", BLOCKER)
-        begin(settings, work)
-        write_in_log(work)
-    send(work, kind, BLOCKER if kind == "blocker" else "" if kind == "unblock" else NOTE, minutes=5)
-
-    said = " ".join(ask(work).split())
-
-    for rule in OLD_PART[kind]:
-        assert rule.format(today=TODAY) in said
-    others = {"note": "Got your dashboard note", "blocker": "ask ONCE", "unblock": "blocker is lifted"}
-    for other, mark in others.items():
-        if other != kind:
-            assert mark not in said
-
-
-def test_a_note_on_a_closed_ticket_carries_the_old_closed_rule(tmp_path):
-    settings, work = ticket(tmp_path, reqs=CLOSED)
-    send(work)
-
-    said = " ".join(ask(work).split())
-
-    assert "reopen: <what broke>" in said and "a new ticket with its own folder" in said
+    assert "## Dashboard messages" in rules and "Note, a Blocker or an Unblock" in rules
+    assert "`Got your dashboard note: <text>. Written to the log.`" in rules
+    for entry in hooks.LOG_ENTRY.values():
+        assert entry.format(today="YYYY-MM-DD") in rules         # the very line the hook asks for
+    assert "(for example M2b or M4)" in rules and "wait for the user's OK" in rules
+    assert "conflicts with the current milestone: stop and ask" in rules
+    assert '"stop, or work on what the blocker does not touch?"' in rules and "ONCE" in rules
+    assert "only the user's Unblock on the dashboard" in rules and "No PENDING" in rules
+    assert "a new ticket with its own folder" in rules
 
 
 def test_the_rule_block_keeps_its_line_width():
