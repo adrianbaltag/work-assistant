@@ -383,7 +383,8 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    repo; no `git add .` / `-A` / `--all` / `*` and no `git commit -a` (name the files). The `Git:` line
    at the top of the project's `CLAUDE.md` says the rest: `Git: main, no push` or `Git: branch, push`.
    `no push`, or no line, refuses `git push`; `main` lets Claude edit code on main with a milestone open.
-   No line: at session start Claude asks you which. Claude writes or changes that line only after you
+   No line: at session start Claude asks you which (from 0.3.3 also in a git repo with no gates.json; the
+   push refusal then says to ask you). Claude writes or changes that line only after you
    typed the pick yourself (`main, no push` or `branch, push`), and only as you typed it.
    The test guards (0.2.34): before Claude's `git commit` with code staged, the test command runs on
    `tests/e2e` (up to 300 s; red or too slow refuses the commit; a green run for the same code is not

@@ -241,10 +241,9 @@ def run(event):
 
 
 def write_outside_text(event):
-    """Session start in a folder with no gates.json: a git repo gets the test command text
-    (GUARDS_EVERYWHERE, on from milestone 31). Any other folder: nothing."""
-    text = gate_git.start_text_outside(gate_core.start_folder(event))
-    if text:
+    """Session start in a folder with no gates.json: a git repo gets the Git: line ask (none in its CLAUDE.md) and
+    the test command text (GUARDS_EVERYWHERE, on from milestone 31). Any other folder: nothing."""
+    for text in gate_git.start_texts_outside(gate_core.start_folder(event)):
         gate_core.add_text(text)
 
 

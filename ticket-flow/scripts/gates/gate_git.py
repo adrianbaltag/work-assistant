@@ -227,7 +227,7 @@ def check_push(root, session_id, args):
         return
     line = read_git_line(root)
     if line is None:
-        gate_core.guard(root, session_id, "git-push",
+        gate_core.guard(root, session_id, "git-line",  # its fix line: ask the user for the pick
                         f"this repo's CLAUDE.md has no Git: line ({LINES[0]} or {LINES[1]}), so no push")
     elif not line[1]:
         gate_core.guard(root, session_id, "git-push", f"this repo's CLAUDE.md says {LINES[0]}")
@@ -278,11 +278,14 @@ def in_git_repo(folder):
         return False
 
 
-def start_text_outside(folder):
-    """A git repo with no gates.json, once GUARDS_EVERYWHERE is on (31): the test command text. Else None."""
-    if gate_core.GUARDS_EVERYWHERE and folder and in_git_repo(folder):
-        return NO_TEST_COMMAND_TEXT
-    return None
+def start_texts_outside(folder):
+    """A git repo with no gates.json, once GUARDS_EVERYWHERE is on (31): the test command text, and the Git: line
+    ask when its top CLAUDE.md has none (the push guard runs there too). Any other folder: []."""
+    if not (gate_core.GUARDS_EVERYWHERE and folder and in_git_repo(folder)):
+        return []
+    top = gate_core.git_strict(folder, "rev-parse", "--show-toplevel").strip()
+    texts = [NO_LINE_TEXT] if read_git_line(top) is None else []
+    return texts + [NO_TEST_COMMAND_TEXT]
 
 
 # ---------- the test guards (17b) ----------

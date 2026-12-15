@@ -408,3 +408,59 @@ def test_a_shell_command_meets_the_git_guard_and_the_handoff_guard(repo, capsys)
     err = capsys.readouterr().err
     assert "force-push" in err
     assert "handoff-shell" in err
+
+
+def loose_repo(tmp_path):
+    """A git repo with no gates.json at or above it (like work-assistant)."""
+    folder = tmp_path / "loose"
+    folder.mkdir()
+    git(folder, "init", "-q")
+    return folder
+
+
+def test_outside_a_project_no_git_line_tells_claude_to_ask_at_session_start(tmp_path, capsys):
+    """Group 7 fix round: the push guard runs with no gates.json, so the ask must be handed there too."""
+    folder = loose_repo(tmp_path)
+
+    text = start(folder, capsys)
+
+    assert "no Git: line" in text
+    assert "`Git: main, no push` or `Git: branch, push`" in text
+    assert "no test command" in text
+
+
+def test_outside_a_project_a_git_line_means_no_ask_at_session_start(tmp_path, capsys):
+    folder = loose_repo(tmp_path)
+    git_line(folder, "Git: branch, push")
+
+    text = start(folder, capsys)
+
+    assert "no Git: line" not in text
+    assert "no test command" in text
+
+
+def test_outside_a_project_a_push_with_no_git_line_is_refused_and_says_to_ask(tmp_path, capsys):
+    folder = loose_repo(tmp_path)
+
+    assert fire(shell(folder, "git push")) == 2
+    err = capsys.readouterr().err
+    assert "no Git: line" in err
+    assert "Ask the user to type the pick" in err
+    assert "the user pushes" not in err
+
+
+def test_in_a_project_a_push_with_no_git_line_says_to_ask(repo, capsys):
+    guards_on(repo)
+
+    assert fire(shell(repo, "git push")) == 2
+    err = capsys.readouterr().err
+    assert "Ask the user to type the pick" in err
+    assert "the user pushes" not in err
+
+
+def test_under_no_push_the_refusal_still_says_the_user_pushes(repo, capsys):
+    guards_on(repo)
+    git_line(repo, "Git: main, no push")
+
+    assert fire(shell(repo, "git push")) == 2
+    assert "the user pushes" in capsys.readouterr().err
