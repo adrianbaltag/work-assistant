@@ -58,6 +58,12 @@ def edit(cwd, file, tool="Write", session="s1"):
             "tool_input": {key: str(file), "content": "x"}}
 
 
+def bring_in_ran(work_repos, outside):
+    """The hook sees the bring-in run, then the script moves the folder in (a refused run moves nothing)."""
+    fire(shell(work_repos, f'python3 "/plugin/scripts/run_bring_in.py" "{outside}"'))
+    outside.rename(work_repos / outside.name)
+
+
 def moves(outside, work_repos):
     return [
         f'mv "{outside}" "{work_repos}/"',
@@ -125,7 +131,7 @@ def test_no_work_repos_setting_means_no_guard(work_repos, outside, monkeypatch):
 @pytest.mark.parametrize("tool", ["Write", "Edit", "MultiEdit", "NotebookEdit"])
 def test_an_edit_in_the_folder_brought_in_is_refused_for_that_session(tool, work_repos, outside, capsys):
     guards_on(work_repos)
-    fire(shell(work_repos, f'python3 "/plugin/scripts/run_bring_in.py" "{outside}"'))
+    bring_in_ran(work_repos, outside)
 
     assert fire(edit(work_repos, work_repos / "OLD_REPORT" / "report.py", tool)) == 2
     err = capsys.readouterr().err
@@ -134,7 +140,7 @@ def test_an_edit_in_the_folder_brought_in_is_refused_for_that_session(tool, work
 
 
 def test_an_edit_in_the_folder_brought_in_only_logs_without_the_switch(work_repos, outside):
-    fire(shell(work_repos, f'python3 "/plugin/scripts/run_bring_in.py" "{outside}"'))
+    bring_in_ran(work_repos, outside)
 
     assert fire(edit(work_repos, work_repos / "OLD_REPORT" / "report.py")) == 0
     assert "WOULD-BLOCK bring-in-edit" in log_of(work_repos)
@@ -145,6 +151,8 @@ def test_a_join_guards_the_ticket_folder_it_joined(work_repos, outside):
     for name in ("ABC-1", "_templates", "zz-other"):
         (work_repos / name).mkdir()
     fire(shell(work_repos, f'python "C:/plugin/scripts/run_bring_in.py" "{outside}" --into 1'))
+    (work_repos / "ABC-1").rename(work_repos.parent / "ABC-1_notes_backup")   # the join, as bring_in.py does it
+    outside.rename(work_repos / "ABC-1")
 
     assert fire(edit(work_repos, work_repos / "ABC-1" / "handoffs" / "HANDOFF.md")) == 2
     assert fire(edit(work_repos, work_repos / "zz-other" / "x.md")) == 0
@@ -162,17 +170,38 @@ def test_edits_pass_when_nothing_was_brought_in(before, work_repos, outside):
 
 def test_another_session_may_edit_the_folder_brought_in(work_repos, outside):
     guards_on(work_repos)
-    fire(shell(work_repos, f'python3 "/plugin/scripts/run_bring_in.py" "{outside}"'))
+    bring_in_ran(work_repos, outside)
 
     assert fire(edit(work_repos, work_repos / "OLD_REPORT" / "report.py", session="s2")) == 0
 
 
 def test_an_edit_next_to_the_folder_brought_in_passes(work_repos, outside):
     guards_on(work_repos)
-    fire(shell(work_repos, f'python3 "/plugin/scripts/run_bring_in.py" "{outside}"'))
+    bring_in_ran(work_repos, outside)
 
     assert fire(edit(work_repos, work_repos / "OLD_REPORT_2" / "x.py")) == 0
     assert fire(edit(work_repos, work_repos / "notes.md")) == 0
+
+
+def test_a_refused_bring_in_guards_nothing(work_repos, outside):
+    """Review fix: work_repos/OLD_REPORT already exists, so the script refuses and nothing moves. That other
+    project stays open for edits."""
+    guards_on(work_repos)
+    (work_repos / "OLD_REPORT").mkdir()
+    fire(shell(work_repos, f'python3 "/plugin/scripts/run_bring_in.py" "{outside}"'))
+
+    assert outside.is_dir()                                  # the script refused: nothing moved
+    assert fire(edit(work_repos, work_repos / "OLD_REPORT" / "main.py")) == 0
+    assert "bring-in-edit" not in log_of(work_repos)
+
+
+def test_a_refused_join_guards_nothing(work_repos, outside):
+    """Review fix: a refused --into N (backup already there, a file locked) moves nothing: the ticket stays open."""
+    guards_on(work_repos)
+    (work_repos / "ABC-1").mkdir()
+    fire(shell(work_repos, f'python3 "/plugin/scripts/run_bring_in.py" "{outside}" --into 1'))
+
+    assert fire(edit(work_repos, work_repos / "ABC-1" / "main.py")) == 0
 
 
 def test_the_guards_number_the_folders_as_the_script_does(work_repos):

@@ -288,6 +288,33 @@ def test_a_mockup_changed_between_the_ask_and_the_page_is_not_approved(repo, tmp
     assert "not approved" in err
 
 
+def test_a_second_mockup_ask_before_the_page_keeps_the_first_yes(repo, tmp_path, capsys):
+    """Review fix: the yes to mock-up A is kept when mock-up B is asked before page A is written."""
+    guards_on(repo)
+    ready(repo)
+    write(repo, "design-system/mockup-orders.html", PAGE)
+    write(repo, "design-system/mockup-stock.html", PAGE.replace("Orders", "Stock"))
+    approve(repo, "design-system/mockup-orders.html", tmp_path)
+    gate_ui.ask_yes(repo, repo / "design-system/mockup-stock.html")
+    code, _, err = fire(write_event(repo, "templates/orders.html"), capsys)
+    assert code == 0, err
+
+
+def test_another_scripts_ask_before_the_page_keeps_the_mockup_yes(repo, tmp_path, capsys):
+    """Review fix: Claude runs a script that asks his yes (swap_handoff.py): the hook before that command keeps
+    the mock-up's yes, so the new ask does not wipe it."""
+    guards_on(repo)
+    ready(repo)
+    write(repo, "design-system/mockup-orders.html", PAGE)
+    approve(repo, "design-system/mockup-orders.html", tmp_path)
+    run_swap = {"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": str(repo), "tool_name": "Bash",
+                "tool_input": {"command": "python3 swap_handoff.py"}}
+    assert fire(run_swap, capsys)[0] == 0
+    his_yes.ask(repo, "swap the handoff")
+    code, _, err = fire(write_event(repo, "templates/orders.html"), capsys)
+    assert code == 0, err
+
+
 def test_a_yes_to_another_question_does_not_approve_the_mockup(repo, tmp_path, capsys):
     guards_on(repo)
     ready(repo)

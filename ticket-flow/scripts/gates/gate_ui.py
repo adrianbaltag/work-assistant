@@ -13,7 +13,9 @@ The guards (23d). Each refuses where gates.json has "new_guards": "on", else log
    <script> blocks (dataviz picks those), and every line the edit does not add.
 3. the mock-up guard: a Write of a NEW page needs an approved mock-up, design-system/mockup-<page>.html, the
    engineer's yes to it held by his_yes.py (asked by mockup_yes.py, its hash in the ask, so a later change needs
-   a new yes), or "no mock-up for this one" typed this session.
+   a new yes), or "no mock-up for this one" typed this session. The yes goes into the "mockups" proof at the first
+   event after it (keep_mockup_yes, every event of a project but SessionEnd, shell commands too) and before the
+   next mock-up ask: his_yes keeps one ask only, so a later ask would wipe it.
    Skips: the mock-up files themselves (design-system/), flowcharts (docs/diagrams/), explain pages (any .html
    under docs/, or outside the project), every non-.html file, an Edit (only a Write makes a new page), and a page
    already in git HEAD or on disk (a change to an existing page passes).
@@ -40,6 +42,7 @@ MOCKUP_FOLDER = "design-system"
 SKIP_FOLDERS = ("design-system/", "docs/")       # mock-ups; flowcharts and explain pages
 DIAGRAMS = "docs/diagrams/"
 NO_MOCKUP_WORDS = ("no mock-up for this one", "no mockup for this one")
+ASK_START = "mock-up "
 YES_SCRIPT = gate_edit.PLUGIN_ROOT / "skills" / UI_SKILL / "scripts" / "mockup_yes.py"
 
 
@@ -154,7 +157,7 @@ def digest(file):
 
 def what_for(rel, file):
     """The ask his yes answers: the mock-up's path and its hash, so a changed mock-up needs a new yes."""
-    return f"mock-up {rel} {digest(file)}"
+    return f"{ASK_START}{rel} {digest(file)}"
 
 
 def project_root(file):
@@ -173,8 +176,19 @@ def project_root(file):
     return Path.cwd()
 
 
+def keep_mockup_yes(root):
+    """His yes to the waiting mock-up ask goes into the "mockups" proof now, so a later ask can't wipe it."""
+    asked = his_yes.read_ask(his_yes.ask_file(root))
+    if asked is None or not asked["what"].startswith(ASK_START) or not isinstance(asked.get("yes"), dict):
+        return
+    mockup, _, now = asked["what"][len(ASK_START):].rpartition(" ")
+    if mockup and his_yes.given(root, asked["what"]):
+        gate_core.save_proof(root, "mockups", {**gate_core.read_proof(root, "mockups"), mockup: now})
+
+
 def ask_yes(root, file):
     """mockup_yes.py ask: the engineer's next yes approves this mock-up as it is now."""
+    keep_mockup_yes(root)
     rel = gate_core.relative(root, file) or Path(file).name
     his_yes.ask(root, what_for(rel, file))
 
@@ -199,7 +213,8 @@ def why_not_approved(root, mockup):
         gate_core.save_proof(root, "mockups", {**approved, mockup: now})
         return None
     if mockup in approved:
-        return f"{mockup} changed since the engineer's yes: ask again (ui-standards, step 5)"
+        return f"{mockup} is not approved as it is now: it changed since the engineer's yes: ask again " \
+               "(ui-standards, step 5)"
     return f"{mockup} is not approved: {where_the_yes_stands(root, what_for(mockup, file), mockup)}"
 
 

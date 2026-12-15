@@ -5,6 +5,8 @@
     half a folder in each place.
 (2) bring-in-edit: once the bring-in script ran in a session, a Write or Edit inside the folder it brought in is
     refused for the rest of that session: Claude opens a new session in that folder for the work.
+    The run is noted before it starts (PreToolUse), with the folder it moves from; it counts only once that folder is
+    gone. The script moves all or nothing, so a refused run leaves it where it was and guards nothing.
 
 Both go by the project the session started in (its gates.json "new_guards": "on" refuses, else WOULD-BLOCK is logged),
 as the brain guards do. Where work_repos is: work_repos_folder= in the Work Assistant's settings.ini.
@@ -15,7 +17,8 @@ Skips:
 - the bring-in script's own run (run_bring_in.py, bring_in.py): it is what records the folder for guard (2);
 - a move or copy whose source is a file, or a folder already inside work_repos, or whose destination is outside it;
 - --list: it brings nothing in;
-- another session: guard (2) holds only in the session that ran the bring-in.
+- another session: guard (2) holds only in the session that ran the bring-in;
+- a run whose source folder is not there before it, or still there after it (the script refused, nothing moved).
 """
 
 import shlex
@@ -132,7 +135,7 @@ def check_shell(root, session_id, event, work_repos):
         part_words = words(part)
         after = runs_script(part_words)
         if after is not None:
-            remember(root, session_id, brought_in(after, work_repos, cwd))
+            remember(root, session_id, brought_in(after, work_repos, cwd), source_of(after, cwd))
             continue
         found = mover(part_words)
         if found is None:
@@ -160,14 +163,30 @@ def brought_in(after, work_repos, cwd):
     return Path(work_repos) / place(after[0], cwd).name
 
 
-def remember(root, session_id, folder):
-    if folder is None:
+def source_of(after, cwd):
+    """The folder this bring-in run moves from, or None (--list)."""
+    return place(after[0], cwd) if after and after[0] != "--list" else None
+
+
+def remember(root, session_id, folder, source):
+    """Note the run, with the folder it moves from: it counts only once that folder is gone (check_edit)."""
+    if folder is None or source is None or not source.is_dir():
         return
     notes = gate_core.read_notes(root, session_id)
     kept = notes.get(NOTES_KEY, [])
-    if str(folder) not in kept:
-        notes[NOTES_KEY] = [*kept, str(folder)]
+    entry = {"folder": str(folder), "source": str(source)}
+    if entry not in kept:
+        notes[NOTES_KEY] = [*kept, entry]
         gate_core.save_notes(root, session_id, notes)
+
+
+def moved_in(entry):
+    """The folder a noted run brought in, or None while its source is still there (refused, or not run yet)."""
+    if isinstance(entry, str):                          # a note from before the source was kept
+        return entry
+    if not isinstance(entry, dict) or not entry.get("folder") or Path(entry.get("source") or "").exists():
+        return None
+    return entry["folder"]
 
 
 def check_edit(root, session_id, event):
@@ -176,7 +195,7 @@ def check_edit(root, session_id, event):
     file = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not file:
         return
-    for folder in gate_core.read_notes(root, session_id).get(NOTES_KEY, []):
+    for folder in filter(None, map(moved_in, gate_core.read_notes(root, session_id).get(NOTES_KEY, []))):
         if inside(Path(file).resolve(), Path(folder).resolve()):
             gate_core.guard(root, session_id, EDIT_RULE,
                             f"{Path(folder).name} was brought in this session: Open Claude in that folder to start "

@@ -189,6 +189,8 @@ def run(event):
         if skill:
             gate_edit.note_skill(event.get("session_id"), skill)
         root = project_of(event)
+        if root and where != "SessionEnd":
+            gate_ui.keep_mockup_yes(root)     # before anything can ask again (a shell command too)
         if root and event.get("tool_name") != SHELL:  # a shell command meets the shell guards only (7b, 17a)
             handle(root, event)
         elif root and event.get("hook_event_name") == "PreToolUse":
