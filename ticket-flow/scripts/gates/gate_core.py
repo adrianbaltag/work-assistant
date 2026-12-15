@@ -5,6 +5,7 @@ finding refuses the event, but only while gate_run says this event can be refuse
 """
 
 import fnmatch
+import hashlib
 import json
 import logging
 import os
@@ -92,15 +93,46 @@ def is_stand_in(root):
     return Path(root).resolve() == stand_in().resolve()
 
 
-def state_folder(root):
-    """Where a project keeps its log and session notes. The stand-in keeps them in its own state/ folder."""
+# ---------- a folder with no gates.json (milestone 31, group 7 rulings d1 and d2) ----------
+
+lent = {}  # folder with no gates.json -> the project whose switch and log it uses. One hook event is one process.
+
+
+def lend(folder, owner):
+    """Judge folder's files with the defaults, but owner's switch and log. owner = the project the session started
+    in, else the stand-in (ruling d2: the start project's switch wins for every outside file). folder's session
+    notes and proofs go in a folder of their own inside owner's state, never in folder itself."""
+    if Path(folder).resolve() != Path(owner).resolve():
+        lent[Path(folder).resolve()] = Path(owner)
+
+
+def is_lent(root):
+    return Path(root).resolve() in lent
+
+
+def owner_of(root):
+    """The project whose switch and log root uses: itself, unless it was lent."""
+    return lent.get(Path(root).resolve(), Path(root))
+
+
+def own_state(root):
+    """A project's own state folder. The stand-in keeps it in its own state/ folder."""
     return Path(root) / "state" if is_stand_in(root) else Path(root) / STATE_FOLDER
+
+
+def state_folder(root):
+    """Where a project keeps its session notes and proofs. A lent folder: a folder named after it in its owner's."""
+    if not is_lent(root):
+        return own_state(root)
+    resolved = Path(root).resolve()
+    key = hashlib.sha256(resolved.as_posix().encode("utf-8")).hexdigest()[:12]
+    return own_state(owner_of(root)) / "outside" / f"{resolved.name}-{key}"
 
 
 def load_config(root):
     """The project's gates.json with defaults filled in. Raises ConfigError if it can't be used.
-    The stand-in has no gates.json: the defaults."""
-    if is_stand_in(root):
+    The stand-in and a lent folder have no gates.json: the defaults."""
+    if is_stand_in(root) or is_lent(root):
         return dict(DEFAULTS)
     path = Path(root) / GATES_FILE
     try:
@@ -129,9 +161,10 @@ def new_guards_on(root):
 
     Every new guard asks this. Off = the guard only logs that it would refuse. A gates.json that can't be used
     keeps them off: a broken file must never start refusals.
+    A lent folder asks its owner (lend).
     """
     try:
-        return load_config(root)["new_guards"] != "off"
+        return load_config(owner_of(root))["new_guards"] != "off"
     except ConfigError:
         return False
 
@@ -161,12 +194,15 @@ def open_log(path):
 
 
 def project_log(root):
-    return state_folder(root) / LOG_NAME
+    """The project's log. A lent folder writes to its owner's."""
+    return own_state(owner_of(root)) / LOG_NAME
 
 
 def record(root, level, rule, detail):
-    """Write one line to the project's log."""
+    """Write one line to the project's log. A lent folder's line names the folder."""
     open_log(project_log(root))
+    if is_lent(root):
+        detail = f"{detail} (in {Path(root).resolve().as_posix()})"
     logger.info("%s %s %s", level, rule, detail)
 
 
@@ -301,7 +337,7 @@ def save_notes(root, session_id, notes):
 
 def proof_file(root, name):
     """Each proof has its own file, so a hook saving one can't overwrite another."""
-    return Path(root) / STATE_FOLDER / f"proof-{name}.json"
+    return state_folder(root) / f"proof-{name}.json"
 
 
 def read_proof(root, name):
@@ -314,7 +350,7 @@ def save_proof(root, name, proof):
 
 
 def waiting_file(root):
-    return Path(root) / STATE_FOLDER / WAITING_NAME
+    return state_folder(root) / WAITING_NAME
 
 
 def read_waiting(root):

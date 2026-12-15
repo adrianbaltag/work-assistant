@@ -13,6 +13,8 @@ Skips (each guard leaves these alone):
 - set_test_command.py: reading or testing it (`cat`, `grep`, `pytest`), only running it counts.
 
 Each finding refuses unless gates.json says "new_guards": "off", else it logs WOULD-BLOCK (gate_core.guard).
+A folder with no gates.json gets them too (milestone 31, group 7 ruling d1): judged from its git top with the defaults,
+the switch of the project the session started in, else Claude's folder (gate_run.outside).
 The `Git:` line: `Git: main, no push` or `Git: branch, push`, any case, spaces free. Another shape counts as missing.
 """
 

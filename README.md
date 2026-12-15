@@ -779,8 +779,10 @@ From ticket-flow 0.2.33 the hooks hand Claude a rule text at the moment it needs
 before the first test file, page file, `PLAN.md` or `requirements.md` edit (that first edit is refused once,
 with the rules as the reason; the same edit then goes through), after a code review comes back, when a session
 starts in a new ticket folder, and when you type "ticket done" or `reopen: ...`. Each text once per session.
-In every project, unless its `.claude\gates.json` says `"new_guards": "off"`. The list: the plugin's README.md,
-"Rules handed at the moment".
+In every project, unless its `.claude\gates.json` says `"new_guards": "off"`. From 0.3.1 also in a folder with no
+`gates.json`, and so are the other new guards (git, handoff, bring-in, page, brain, skill-runs): there the switch
+and the log are the ones of the project Claude started in, else Claude Code's folder (`~\.claude\state\gates.log`).
+The list: the plugin's README.md, "Rules handed at the moment".
 
 ### The handoff headings the hooks read
 

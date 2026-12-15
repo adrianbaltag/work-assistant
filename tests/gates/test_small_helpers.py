@@ -135,9 +135,12 @@ def test_the_gate_with_the_switch_off_only_logs_would_block(repo, claude):
     assert [line["kind"] for line in runs_log(claude)] == ["log"]          # no block was counted
 
 
-def test_the_gate_outside_any_project_does_nothing(tmp_path, claude):
+def test_the_gate_outside_any_project_blocks_a_stop_too(tmp_path, claude):
+    """Milestone 31, ruling d1: was "does nothing". With no project Claude's folder stands in, guards on."""
     knock(claude, skill_ran(tmp_path))
-    assert knock(claude, stop(tmp_path))[:2] == (0, "")
+    code, _, err = knock(claude, stop(tmp_path))
+    assert code == door.REFUSED
+    assert "Skill ticket-flow:retro ran" in err
 
 
 def test_a_recorded_clean_lets_the_stop_through(repo, claude):

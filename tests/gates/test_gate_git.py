@@ -388,12 +388,13 @@ def test_every_new_rule_has_its_fix_line():
         assert rule in gate_run.FIXES
 
 
-def test_outside_a_project_nothing_is_checked(tmp_path):
+def test_outside_a_project_a_force_push_is_refused_and_leaves_no_state(tmp_path):
+    """Milestone 31, group 7 ruling d1: was "nothing is checked". Every new guard runs with no gates.json."""
     folder = tmp_path / "loose"
     folder.mkdir()
     git(folder, "init", "-q")
 
-    assert fire(shell(folder, "git push --force")) == 0
+    assert fire(shell(folder, "git push --force")) == 2
     assert not (folder / ".claude").exists()
     assert gate_core.find_project(folder) is None
 

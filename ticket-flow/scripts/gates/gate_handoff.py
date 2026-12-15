@@ -1,6 +1,7 @@
 """The handoff guard (setup rethink M10): Claude writes the handoff only in the agreed shape, and only in handoffs/.
 
-Checked before a Write, Edit or MultiEdit in a project:
+Checked before a Write, Edit or MultiEdit in a project, or in a folder with no gates.json (judged from its git top,
+gate_run.outside: milestone 31, group 7 ruling d1):
 - handoffs/HANDOFF.md and handoffs/HANDOFF-new.md: the text after the edit must have the agreed shape
   (handoff.py's problems: headings in order, tick boxes under ## Next up, dated Last update lines, no secret);
 - a file named HANDOFF*.md (any capitals) anywhere else: refused, the handoff lives in handoffs/;
@@ -14,7 +15,8 @@ Files it skips: every path outside handoffs/ and COMPLETED_HANDOFFS/ not named H
 The brain's own OPEN_ITEMS.md and O.I._HANDOFFS/*.md sit in no project: the ticket half's gate checks those
 (work_repos_hooks.outside_gate: OPEN_ITEMS.md only through brain_save.py, a topic's handoff in the agreed shape).
 
-It refuses only where gates.json has "new_guards": "on" (gate_core.guard); anywhere else it logs WOULD-BLOCK.
+It refuses unless gates.json says "new_guards": "off" (gate_core.guard); there it logs WOULD-BLOCK.
+A file in the brain folder: the brain guards judge it, not this one (gate_run.outside).
 handoff.py comes from the Work Assistant folder; not found = the shape check is skipped and that is logged.
 """
 

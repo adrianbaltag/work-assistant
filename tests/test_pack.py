@@ -212,3 +212,29 @@ def test_prepare_home_sets_up_the_clone_like_a_set_up_laptop(tmp_path):
     assert Path(settings["projects_folder"]).parent == tmp_path / "made-up"
     assert Path(settings["brain_folder"]).parent == tmp_path / "made-up"          # never the real brain
     assert (claude / "ticket-flow-home.txt").read_text(encoding="utf-8") == str(clone)
+
+
+# ---------- group 7 review: the parts of the install check that read Claude's output ----------
+
+LISTING = json.dumps([  # the shape `claude plugin list --json` prints (seen 2026-12-15), made-up paths
+    {"id": "other@somewhere", "version": "1.0.0", "scope": "user", "enabled": True,
+     "installPath": "/scratch/plugins/cache/somewhere/other/1.0.0"},
+    {"id": check_pack.PLUGIN_ID, "version": "0.3.0", "scope": "user", "enabled": True,
+     "installPath": "/scratch/plugins/cache/work-assistant/ticket-flow/0.3.0"},
+])
+
+
+def test_installed_path_finds_ticket_flow_in_the_plugin_list():
+    assert check_pack.installed_path(LISTING) == "/scratch/plugins/cache/work-assistant/ticket-flow/0.3.0"
+
+
+@pytest.mark.parametrize("listing", ["not json", "{}", '{"id": "ticket-flow@work-assistant"}', "[]", '["x", 1]',
+                                     json.dumps([{"id": "other@somewhere", "installPath": "/x"}])])
+def test_installed_path_is_none_for_bad_or_other_output(listing):
+    assert check_pack.installed_path(listing) is None
+
+
+def test_the_scratch_setup_drops_the_real_session_start_folder(tmp_path):
+    """Run from a Claude session, CLAUDE_PROJECT_DIR would make the installed door judge the real repo."""
+    env = check_pack.scratch_env({"PATH": "/bin", "CLAUDE_PROJECT_DIR": "/real/repo"}, tmp_path)
+    assert env == {"PATH": "/bin", "CLAUDE_CONFIG_DIR": str(tmp_path)}

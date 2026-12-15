@@ -334,8 +334,11 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    folder with `.claude/gates.json`. `"mode": "watch"` only logs, to `.claude/state/gates.log`.
    The newer guards refuse everywhere from 0.3.0, in watch mode too. To make them only log in one project,
    put `"new_guards": "off"` in its `.claude/gates.json`. A `gates.json` that can't be read keeps them
-   logging only. Outside any project, Claude Code's own folder stands in: the newer guards run, the log is
-   `~/.claude/state/gates.log`. So an edit to `~/.claude` texts (`CLAUDE.md`, rules, skills, agents) meets them too.
+   logging only. In a folder with no `gates.json` every newer guard runs too (0.3.1): git, handoff, bring-in,
+   page and brain guards, the rule texts, the skill-runs check at Stop. Paths count from the folder's git top.
+   The on/off switch and the log are the ones of the project the session started in; a session started outside
+   any project uses Claude Code's own folder (log: `~/.claude/state/gates.log`). So an edit to `~/.claude` texts
+   (`CLAUDE.md`, rules, skills, agents) meets them too. A page outside any git repo (an explain page) passes.
    The first newer guard (0.2.13): an edit to a `SKILL.md`, a `CLAUDE.md`, or an `.md` in a
    `skills`, `rules` or `agents` folder waits until the `writing-for-agents` skill has run in that
    session. Once per session is enough.

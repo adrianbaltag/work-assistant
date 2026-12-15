@@ -136,6 +136,13 @@ def installed_path(listing):
     return None
 
 
+def scratch_env(environ, scratch):
+    """The settings every claude command and the door get: Claude's folder = the scratch folder, and no
+    CLAUDE_PROJECT_DIR, so a run from inside a Claude session never points the door at the real repo."""
+    env = {name: value for name, value in environ.items() if name != "CLAUDE_PROJECT_DIR"}
+    return {**env, "CLAUDE_CONFIG_DIR": str(scratch)}
+
+
 def prepare_home(clone, scratch, made_up):
     """Set the clone up like a set-up laptop: a made-up settings.ini (its folders under made_up, never your
     real ones) and the pointer file in the scratch Claude folder, as check_setup.py writes it."""
@@ -154,7 +161,7 @@ def check(source, branch, claude):
         clone, scratch, empty = Path(temp) / "clone", Path(temp) / "claude", Path(temp) / "session"
         scratch.mkdir()
         empty.mkdir()
-        env = {**os.environ, "CLAUDE_CONFIG_DIR": str(scratch)}
+        env = scratch_env(os.environ, scratch)
         where = f"{source} ({branch})" if branch else source
         command = ["git", "clone", "--quiet", "--depth", "1"] + (["--branch", branch] if branch else [])
         run(f"clone {where}", command + [source, str(clone)], env)
