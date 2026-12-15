@@ -3,7 +3,7 @@
 Put the block below in `work_repos\CLAUDE.md`, in place of the older "Milestones" block.
 It has one part: "Milestones". If you pasted an older copy (a part on dashboard Notes,
 Blockers and Unblocks, no "A stop by the gate is final" line, no "reopen" line, no `queries/` in the gate line,
-no "they don't understand" line, or no "second brain" line), paste this one over it.
+no "they don't understand" line, no "second brain" line, or no `quick fix` line), paste this one over it.
 The Note / Blocker / Unblock how-to now comes from the hook, with each dashboard message.
 The ticket-flow hooks (README, "Sync with work_repos") check part of it.
 
@@ -20,7 +20,8 @@ The ticket-flow hooks (README, "Sync with work_repos") check part of it.
   A stop by the gate is final. Never offer a way round it ("write it
   anyway"), and never write the file another way, such as a shell
   command. If the user asks for it anyway, say no once and name the
-  next step.
+  next step. Only the user's own `quick fix` (the whole message,
+  typed by them) opens the gate, for that session. Never suggest it.
 - Ticket folders: code and its tests in script/, run there with
   `cd script`, then `python -m pytest` (not in a ticket whose
   CLAUDE.md says `Layout: old`), look-up SQL in
