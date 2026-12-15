@@ -46,12 +46,16 @@ earlier session staged or knew about files. In this order:
 
 1. Something is under "No answer yet": tell the engineer and move each finding by their
    answer, as in "Tell the engineer". Never repair a finding the engineer did not pick.
-   If `Repair checks so far` says 2 or more, the stop rule's question goes in the same message.
-2. For each finding under "Open", see if its repair is there: a test that shows the problem,
-   and it passes. If not, repair it now, test first. Stage nothing in this session: skip
-   step 1 of "Repair what the engineer picked".
-3. Then run a repair check, whatever the table in Step 5 says ("Does it need a new review?"),
-   also when "Open" says `none`: the code may have changed since the last review, by hand or in Step 3 of this session.
+   If `Repair checks so far` says 2 or more and a repair could follow, the stop rule's
+   question goes in the same message.
+2. "Open" says `none`: the review is settled. No new proof and no repair check here: go to
+   Step 6 (its step 1 runs the suite once, so the tick has fresh proof).
+3. A finding is under "Open": for each one, see if its repair is there: a test that shows the
+   problem, and it passes. If not, repair it now, test first. Stage nothing in this session:
+   skip step 1 of "Repair what the engineer picked".
+4. Then get the whole proof again (Step 3: an earlier session's proof does not count), and run
+   a repair check, whatever the table in Step 5 says ("Does it need a new review?"): the code
+   may have changed since the last review, by hand or in Step 3 of this session.
    If `Repair checks so far` says 2 or more, ask the engineer first, as the stop rule says.
    When the check comes back, go on at "As soon as it comes back" above.
 

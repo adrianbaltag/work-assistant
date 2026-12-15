@@ -46,7 +46,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `project_note.py`: keeps a dashboard card in step with its `work_repos` folder (`card_file`: handoffs/HANDOFF.md,
   else the newest in COMPLETED_HANDOFFS/, else tracking_log.md; milestones).
 - `second_brain.py`: the second brain (`brain_folder=` in settings.ini, its own place): starter folder, index check,
-  secret shapes, `usage.log` + New York stamp. Pure Python.
+  secret shapes, `usage.log` + New York stamp; `move_project_page` (✓ Complete / Restore move
+  `projects/<ticket>.md`). Pure Python.
 - `dashboard_inbox.py`: Note / Blocker / Unblock message files for Claude (`<work folder>/.claude/dashboard-inbox/`).
   The app only adds them, the hooks only mark them. Pure Python, no Flask.
 - `work_repos_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,

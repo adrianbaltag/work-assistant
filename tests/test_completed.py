@@ -743,3 +743,123 @@ def test_restore_after_work_repos_moved_points_the_card_at_the_new_place(folders
 
     assert (new_work / "ABC-1" / "requirements.md").is_file()
     assert fields(projects / "ABC-1")["folder"] == str(new_work / "ABC-1")
+
+
+# ----- The project's page in the second brain moves too (setup rethink M29) -----
+
+from pathlib import Path  # noqa: E402
+
+import second_brain  # noqa: E402  (M29 tests only)
+
+
+@pytest.fixture
+def brain(folders):
+    """A made-up brain with projects/abc-1.md and its index line."""
+    folder = folders[0].parent / "_2nd_brain"
+    second_brain.make_starter(folder)
+    (folder / "projects" / "abc-1.md").write_text("# ABC-1\n- 12/01/2026 09:00 EST: where it is: old place\n",
+                                                  encoding="utf-8")
+    index = (folder / "index.md").read_text(encoding="utf-8").replace(
+        "(done = it moves to completed_projects).\n",
+        "(done = it moves to completed_projects).\n- [ABC-1](projects/abc-1.md): a made-up report.\n")
+    (folder / "index.md").write_text(index, encoding="utf-8")
+    return folder
+
+
+@pytest.fixture
+def brain_client(folders, brain):
+    projects, work = folders
+    app = create_app(projects, work_repos_folder=str(work), home=projects.parent, brain_folder=brain)
+    app.config.update(TESTING=True)
+    return app.test_client()
+
+
+def lock_brain(monkeypatch, brain):
+    """Every move of a file in the brain fails, as with a page open in another program (Windows)."""
+    real_replace = second_brain.os.replace
+
+    def replace(src, dst):
+        if brain in Path(src).parents:
+            raise PermissionError(13, "The process cannot access the file")
+        real_replace(src, dst)
+    monkeypatch.setattr(second_brain.os, "replace", replace)
+
+
+def page_links(brain, category):
+    return [p["link"] for p in second_brain.read_index(brain)["categories"][category]["pages"]]
+
+
+def test_complete_moves_the_brain_page_and_restore_moves_it_back(folders, brain, brain_client):
+    projects, work = folders
+    card(projects, "ABC-1", linked_to=ticket(work, "ABC-1", CLOSED))
+
+    done = complete(brain_client, folders, "ABC-1")
+
+    assert done.json == {"ok": True}
+    assert page_links(brain, "completed_projects") == ["completed_projects/abc-1.md"]
+    page = (brain / "completed_projects" / "abc-1.md").read_text(encoding="utf-8")
+    assert page.splitlines()[-1].endswith(f"where it is: {(prod(folders) / 'ABC-1').resolve()}")
+
+    back = brain_client.post("/api/completed/ABC-1/restore")
+
+    assert back.json == {"id": "ABC-1", "still_closed": True}
+    assert page_links(brain, "projects") == ["projects/abc-1.md"] and page_links(brain, "completed_projects") == []
+    page = (brain / "projects" / "abc-1.md").read_text(encoding="utf-8")
+    assert page.splitlines()[-1].endswith(f"where it is: {work / 'ABC-1'}")
+    assert second_brain.check_index(brain) == []
+
+
+def test_complete_and_restore_with_no_brain_or_no_page_work_as_before(folders, brain, brain_client, client):
+    projects, work = folders
+    card(projects, "ABC-2", linked_to=ticket(work, "ABC-2", CLOSED))       # no page abc-2.md in the brain
+    card(projects, "ABC-3", linked_to=ticket(work, "ABC-3", CLOSED))       # client: no brain at all
+    before = sorted(p.relative_to(brain).as_posix() for p in brain.rglob("*.md"))
+
+    assert complete(brain_client, folders, "ABC-2").json == {"ok": True}
+    assert complete(client, folders, "ABC-3").json == {"ok": True}
+    assert brain_client.post("/api/completed/ABC-2/restore").json == {"id": "ABC-2", "still_closed": True}
+    assert client.post("/api/completed/ABC-3/restore").json == {"id": "ABC-3", "still_closed": True}
+    assert sorted(p.relative_to(brain).as_posix() for p in brain.rglob("*.md")) == before
+
+
+def test_a_locked_brain_page_lets_complete_stand_and_says_so(folders, brain, brain_client, monkeypatch, caplog):
+    projects, work = folders
+    card(projects, "ABC-1", linked_to=ticket(work, "ABC-1", CLOSED))
+
+    lock_brain(monkeypatch, brain)
+    with caplog.at_level("WARNING"):
+        done = complete(brain_client, folders, "ABC-1")
+
+    assert done.status_code == 200 and done.json["ok"] is True
+    assert done.json["warning"].startswith("Your second brain page projects/abc-1.md did not move")
+    assert (prod(folders) / "ABC-1" / "requirements.md").is_file() and (projects / "_archive" / "ABC-1").is_dir()
+    assert (brain / "projects" / "abc-1.md").is_file() and "abc-1.md" in caplog.text
+
+
+def test_a_locked_brain_page_lets_restore_stand_and_adds_its_line(folders, brain, brain_client, monkeypatch):
+    import shutil
+    projects, work = folders
+    card(projects, "ABC-1", linked_to=ticket(work, "ABC-1", CLOSED))
+    complete(brain_client, folders, "ABC-1")
+    shutil.rmtree(prod(folders) / "ABC-1")                                 # the folder gone: its warning too
+
+    lock_brain(monkeypatch, brain)
+    back = brain_client.post("/api/completed/ABC-1/restore")
+
+    assert back.status_code == 200 and "ABC-1" in rows(brain_client)
+    assert back.json["warning"].startswith(app_module.FOLDER_MISSING.format(str((prod(folders) / "ABC-1").resolve())))
+    assert "Your second brain page completed_projects/abc-1.md did not move" in back.json["warning"]
+
+
+def test_the_real_app_reads_the_brain_from_settings(monkeypatch, tmp_path):
+    """No brain passed in a real run: brain_folder= in settings.ini names it (second_brain.brain_folder)."""
+    seen = {}
+
+    def fake_folder(settings):
+        seen["settings"] = settings
+        return tmp_path, ""
+    monkeypatch.setattr(app_module.second_brain, "brain_folder", fake_folder)
+    assert app_module.read_brain_folder({"brain_folder": str(tmp_path)}) == tmp_path
+    assert seen["settings"] == {"brain_folder": str(tmp_path)}
+    monkeypatch.setattr(app_module.second_brain, "brain_folder", lambda settings: (None, "no line"))
+    assert app_module.read_brain_folder({}) is None
