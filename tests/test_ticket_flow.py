@@ -1969,9 +1969,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_2_44():                              # 0.2.44: bring-in-repo brought back (M25)
+def test_the_plugin_version_is_0_2_45():                              # 0.2.45: small helpers brought back (M26)
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.2.44"
+    assert meta["version"] == "0.2.45"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
