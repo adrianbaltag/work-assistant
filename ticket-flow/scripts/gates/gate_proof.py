@@ -28,7 +28,7 @@ CACHE_FILES = ("__pycache__/*", "*/__pycache__/*", "*.pyc")  # Running the tests
 SECRET_NAMES = (".env*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "*secret*", "*credential*",
                 "*token*", "*password*", "*passwd*")
 VERDICTS = {"VERDICT: PASS": "PASS", "VERDICT: FIX": "FIX"}
-OK_WORDS = {"tested ok": "tested-ok", "quick fix": "quick-fix"}
+OK_WORDS = {"tested ok": "tested-ok", "quick fix": "quick-fix", "another round": "another-round"}
 # The Git: line pick (17a): only these whole messages, any case, spaces free. gate_git reads the proofs.
 PICK_WORDS = {"main,nopush": "git-pick-main", "branch,push": "git-pick-branch"}
 LEADING_REMINDERS = re.compile(r"\s*(?:<system-reminder>.*?</system-reminder>\s*)+", re.S)
@@ -258,8 +258,8 @@ def typed_text(prompt):
 
 
 def ok_word(prompt):
-    """tested-ok or quick-fix if the whole message is exactly those words, a git-pick word if it is only a Git: line
-    pick (`main, no push`, `branch, push`), else None."""
+    """tested-ok, quick-fix or another-round if the whole message is exactly those words, a git-pick word if it is
+    only a Git: line pick (`main, no push`, `branch, push`), else None."""
     text = typed_text(prompt)
     return OK_WORDS.get(text) or PICK_WORDS.get(re.sub(r"\s+", "", text.lower()))
 
@@ -318,7 +318,8 @@ def settle_typed(root, typed):
     session, word, code = typed["session"], typed["word"], typed["code"]
     sender = sender_of(root, typed)
     if sender == "human":
-        gate_core.save_proof(root, word, {"code": code, "session": session, "when": typed.get("when", 0)})
+        gate_core.save_proof(root, word, {"code": code, "session": session, "when": typed.get("when", 0),
+                                          "prompt": typed["prompt_id"]})
         gate_core.finding(root, session, "NOTED", word, f"typed by you, saved against code {short(code)}")
     elif sender == "other":
         gate_core.finding(root, session, "FLAG", word, "not counted, the transcript doesn't mark it as typed by a person")
