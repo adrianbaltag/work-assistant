@@ -7,7 +7,8 @@
     swap_handoff.py finish        after his yes: handoffs/HANDOFF.md -> COMPLETED_HANDOFFS/, no new one
 
 Before the move, the project's dashboard card syncs from the old handoff (setup rethink M12a), so its Last update
-lines reach the card's history. No dashboard card = nothing to sync; a card that can't be written = nothing moved.
+lines reach the card's history. No dashboard card = nothing to sync; a card that can't be written = nothing moved,
+and his yes is kept (the sync runs before his yes is used up, so a rerun after closing note.md still counts it).
 
 A handoff moves only when every box under ## Next up is ticked, and only after his yes (his_yes.py: typed by him,
 after the ask, counted once). Until milestone 31 it works only in a project whose .claude/gates.json has
@@ -186,11 +187,11 @@ def main(argv, cwd=None, now=None, log_to_file=False, settings_file=None):
             his_yes.ask(repo, what)
             sys.stdout.write(ask_text(repo, what, old, handoff) + "\n")
             return 0
-        if not his_yes.given(repo, what):
+        now = now or datetime.now()
+        sync_card(repo, settings_file or find_home() / "settings.ini", now)    # before his yes is used up: a
+        if not his_yes.given(repo, what):                                       # refused sync keeps it for the rerun
             raise Refusal(f"Nothing was moved: his yes is missing; run swap_handoff.py ask {what}, ask him, and run "
                           f"{what} again after he replies yes.")
-        now = now or datetime.now()
-        sync_card(repo, settings_file or find_home() / "settings.ini", now)
         target = move(repo, what, now, handoff)
     except Refusal as refusal:
         log.warning("Handoff swap refused: %s", refusal)

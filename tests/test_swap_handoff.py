@@ -312,6 +312,26 @@ def test_a_card_that_cannot_be_written_moves_nothing(carded, monkeypatch, capsys
     assert not (work / "COMPLETED_HANDOFFS").exists()
 
 
+def test_a_card_that_cannot_be_written_keeps_his_yes(carded, monkeypatch, tmp_path):
+    """His yes typed for real (not faked): a locked card refuses, and after he closes note.md, the same yes still
+    counts, as the refusal says ("then run this again"). Review finding: the yes was used up before the sync."""
+    work, projects = carded
+    talk = tmp_path / "talk.jsonl"
+    talk.write_text(json.dumps({"promptId": "p1", "origin": {"kind": "human"}}) + "\n", encoding="utf-8")
+    assert run(work, "ask", "swap") == 0
+    swap.his_yes.note({"prompt": "yes", "cwd": str(work), "prompt_id": "p1", "transcript_path": str(talk)})
+
+    def locked(path, text):
+        raise PermissionError("locked")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(notes, "safe_write", locked)
+        assert run(work, "swap") == 1
+    assert not (work / "COMPLETED_HANDOFFS").exists()
+    assert run(work, "swap") == 0
+    assert done_file(work).is_file()
+
+
 def test_a_repo_without_a_card_still_swaps(carded, monkeypatch):
     """A repo in work_repos with no dashboard card (or no settings.ini, as in the tests above): nothing to sync."""
     work, projects = carded

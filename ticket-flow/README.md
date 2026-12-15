@@ -291,6 +291,7 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    finished close writes `~/.claude/state/saved/<session id>`, which clears the status line's NOT SAVED.
    From 0.2.30 the swap (and `finish`) first syncs the project's dashboard card from the old handoff, so its
    Last update lines reach the card's History; a card that can't be written (note.md open elsewhere) = nothing moved.
+   From 0.2.32 that refusal keeps your `yes`: close note.md and Claude runs the swap again, no new ask.
    From 0.2.31 outside a repo (with the brain folder there): session start lists the brain's OPEN ITEMS topics;
    `done` on a new talk asks "Should I add this to the OPEN ITEMS?" (yes = `brain_save.py open-item add` + the
    topic's handoff in `O.I._HANDOFFS/`, no = nothing); a resumed topic's last tick asks "Is <topic> finished?"
