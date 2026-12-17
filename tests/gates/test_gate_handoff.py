@@ -115,7 +115,7 @@ def test_a_handoff_outside_handoffs_is_refused(repo, name, capsys):
     assert "handoff-place" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", ["handoffs/notes.md", "handoffs/handoff.md", "handoffs/old/HANDOFF.md"])
+@pytest.mark.parametrize("name", ["handoffs/notes.md", "handoffs/old/HANDOFF.md"])   # handoffs/handoff.md: note 12
 def test_any_other_file_in_handoffs_is_refused(repo, name, capsys):
     guards_on(repo)
     assert fire(write(repo, name)) == 2
@@ -182,3 +182,58 @@ def test_a_shell_command_only_logs_where_the_project_turns_them_off(repo):
     guards_off(repo)
     assert fire(shell(repo, "rm handoffs/HANDOFF.md")) == 0
     assert "WOULD-BLOCK handoff-shell" in log_of(repo)
+
+
+# ---------- a ticket folder with no git yet (final review must-fix 2) and capitals (note 12) ----------
+
+def stand_in_log(claude_home):
+    file = claude_home / "state" / "gates.log"
+    return file.read_text(encoding="utf-8") if file.is_file() else ""
+
+
+@pytest.fixture
+def no_git_ticket(tmp_path):
+    """A ticket folder as ticket_start.py leaves it: starter files, no git init, no gates.json."""
+    ticket = tmp_path / "T-1"
+    (ticket / "handoffs").mkdir(parents=True)
+    (ticket / "handoffs" / "HANDOFF.md").write_text(GOOD, encoding="utf-8")
+    (ticket / "CLAUDE.md").write_text("# T-1\n", encoding="utf-8")
+    return ticket
+
+
+@pytest.mark.parametrize("name", ["handoffs/HANDOFF.md", "handoffs/HANDOFF-new.md"])
+def test_a_handoff_in_a_ticket_folder_with_no_git_goes_through(no_git_ticket, name, claude_home):
+    assert fire(write(no_git_ticket, name)) == 0
+    assert "handoff" not in stand_in_log(claude_home)
+
+
+def test_a_handoff_edit_in_a_ticket_folder_with_no_git_goes_through(no_git_ticket, claude_home):
+    assert fire(edit(no_git_ticket, "handoffs/HANDOFF.md", "## Next up", "## Next up")) == 0
+    assert "handoff" not in stand_in_log(claude_home)
+
+
+def test_a_bad_handoff_in_a_ticket_folder_with_no_git_meets_the_shape_guard(no_git_ticket, capsys):
+    assert fire(write(no_git_ticket, "handoffs/HANDOFF.md", "x\n")) == 2
+    err = capsys.readouterr().err
+    assert "handoff-shape" in err and "handoff-place" not in err
+
+
+def test_a_ticket_folder_right_under_work_repos_is_judged_whole(tmp_path, claude_home, monkeypatch):
+    """No marker in it at all (an old ticket folder): the folder right under work_repos is still the ticket."""
+    import gate_bring_in
+    work_repos = tmp_path / "work_repos"
+    (work_repos / "T-2" / "notes").mkdir(parents=True)
+    monkeypatch.setattr(gate_bring_in, "work_repos_folder", lambda root: work_repos)
+
+    assert fire(write(work_repos / "T-2", "notes/HANDOFF.md")) == 2
+    assert "BLOCKED handoff-place notes/HANDOFF.md:" in stand_in_log(claude_home)
+
+
+@pytest.mark.parametrize("name", ["Handoffs/Handoff.md", "handoffs/handoff-NEW.md"])
+def test_the_handoff_names_are_matched_without_capitals(repo, name, capsys):
+    """Mac and Windows disks ignore capitals: Handoffs/Handoff.md is the handoff, so it gets the shape guard."""
+    guards_on(repo)
+    assert fire(write(repo, name)) == 0
+    assert fire(write(repo, name, "x\n")) == 2
+    err = capsys.readouterr().err
+    assert "handoff-shape" in err and "handoff-place" not in err

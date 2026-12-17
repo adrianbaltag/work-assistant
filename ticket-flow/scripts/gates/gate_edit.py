@@ -128,8 +128,9 @@ def check_agent_text(root, config, session_id, path):
 
 def check_gates_file(root, session_id, path):
     """A new guard: Claude's Write, Edit or MultiEdit of .claude/gates.json. The user changes it, the test command
-    with set_test_command.py. Skips: every other file."""
-    if path == gate_core.GATES_FILE.as_posix():
+    with set_test_command.py. Skips: every other file. Capitals don't count: .Claude/Gates.json is the same file on
+    the Mac and on Windows."""
+    if path.casefold() == gate_core.GATES_FILE.as_posix().casefold():
         gate_core.guard(root, session_id, "gates-file", f"{path}: only the user changes the project checks' settings")
 
 

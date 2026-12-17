@@ -55,7 +55,7 @@ def check_edit(root, session_id, path, event):
     if top == DONE_FOLDER:
         gate_core.guard(root, session_id, "handoff-done", f"{path}: only {SWAP_SCRIPT} moves files into COMPLETED_HANDOFFS/")
         return
-    if path in ALLOWED:
+    if path.casefold() in (name.casefold() for name in ALLOWED):     # capitals don't count, as DONE_FOLDER
         check_shape(root, session_id, path, event)
         return
     if parts[-1].casefold() == OPEN_ITEMS:
