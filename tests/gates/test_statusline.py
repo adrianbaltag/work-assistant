@@ -85,7 +85,11 @@ def test_no_branch_outside_git(tmp_path, claude):
     assert "\033[35m" not in text
 
 
-def test_windows_paths_in_the_json(claude):
+def test_windows_paths_in_the_json(claude, tmp_path, monkeypatch):
+    # On the Mac "C:\..." is a relative path: run from an empty folder, so the repo's own gates.json is not found,
+    # with no settings.ini, so the real brain folder is not found either.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(statusline, "find_home", lambda: None)
     payload = data(Path("."))
     payload["workspace"] = {"current_dir": "C:\\Users\\someone\\work_repos\\demo-app\\",
                             "project_dir": "C:\\Users\\someone\\work_repos\\demo-app"}
