@@ -2,7 +2,8 @@
 
 Guard A, the shape: a Status line exactly as clear-ticket writes it, only one, the Step 5 headings, the pasted ticket
 kept. Guard B, "Confirmed": CONFIRMED BY CREATOR only with the creator's yes written under it, in one of three shapes.
-They refuse only in a ticket folder whose .claude/gates.json says "new_guards": "on"; elsewhere they log WOULD-BLOCK.
+They refuse unless the ticket folder's .claude/gates.json says "new_guards": "off" (or can't be read): then they
+log WOULD-BLOCK. No gates.json = on (final review must-fix 1).
 Made-up folders and text only.
 """
 import json
@@ -203,10 +204,15 @@ def test_with_the_switch_on_a_bare_confirmed_line_reads_as_waiting(work_repos):
     assert hooks.ticket_state(work) == "plan"
 
 
-@pytest.mark.parametrize("switch", ["off", None])
-def test_with_the_switch_off_a_bare_confirmed_line_still_opens_the_plan(work_repos, switch):
-    work = ticket(work_repos, confirmed(""), switch=switch)
+def test_with_the_switch_off_a_bare_confirmed_line_still_opens_the_plan(work_repos):
+    work = ticket(work_repos, confirmed(""), switch="off")
     assert hooks.ticket_state(work) == "plan"
+
+
+def test_with_no_gates_json_a_bare_confirmed_line_reads_as_waiting(work_repos):
+    """No gates.json = the new guards on (final review must-fix 1). Was: the plan opened."""
+    work = ticket(work_repos, confirmed(""), switch=None)
+    assert hooks.ticket_state(work) == "waiting"
 
 
 def test_a_bare_confirmed_line_keeps_code_shut_with_the_switch_on(work_repos):
@@ -216,11 +222,17 @@ def test_a_bare_confirmed_line_keeps_code_shut_with_the_switch_on(work_repos):
 
 # ---------- the switch, and what is skipped ----------
 
-@pytest.mark.parametrize("switch", ["off", None])
-def test_with_the_switch_off_a_bad_shape_is_only_logged(work_repos, switch):
-    work = ticket(work_repos, WAITING_SENT, switch=switch)
+def test_with_the_switch_off_a_bad_shape_is_only_logged(work_repos):
+    work = ticket(work_repos, WAITING_SENT, switch="off")
     assert write(work_repos, work, confirmed("")) == ""
     assert "WOULD-BLOCK creator-yes" in log_of(work)
+
+
+def test_with_no_gates_json_a_bad_shape_is_refused(work_repos):
+    """No gates.json = the new guards on (final review must-fix 1). Was: only logged."""
+    work = ticket(work_repos, WAITING_SENT, switch=None)
+    assert "Not written: requirements.md" in write(work_repos, work, confirmed(""))
+    assert "BLOCKED creator-yes" in log_of(work)
 
 
 def test_an_old_ticket_without_a_status_line_is_skipped(work_repos):

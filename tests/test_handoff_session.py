@@ -2,8 +2,8 @@
 
 Session start shows what the handoff is about and its open boxes; one start text is at most 10,000 characters,
 the start-up note slot first. The last tick, or `done`, starts the close; Stop refuses once while the close is not
-finished; a finished close writes the saved mark the status line reads. The parts that change or refuse run only
-with "new_guards": "on" in the repo's .claude/gates.json (group 3 plan, decision 2).
+finished; a finished close writes the saved mark the status line reads. The parts that change or refuse run unless
+the repo's .claude/gates.json says "new_guards": "off" or can't be read; no gates.json = on (final review must-fix 1).
 
 Made-up repo in tmp_path, fake hook JSON, a made-up Claude folder (CLAUDE_CONFIG_DIR).
 """
@@ -32,12 +32,15 @@ def claude(tmp_path, monkeypatch):
 
 
 def make_repo(tmp_path, text=GOOD, flow=True):
-    """A made-up git repo with a handoff (text=None: none) and the switch on or off."""
+    """A made-up git repo with a handoff (text=None: none). flow: True = the switch on, False = "off",
+    None = no gates.json (on), any text = that text as its gates.json."""
     repo = tmp_path / "garden"
     (repo / ".git").mkdir(parents=True)
     (repo / ".claude").mkdir()
-    if flow:
-        (repo / ".claude" / "gates.json").write_text(json.dumps({"new_guards": "on"}), encoding="utf-8")
+    if isinstance(flow, bool):
+        flow = json.dumps({"new_guards": "on" if flow else "off"})
+    if flow is not None:
+        (repo / ".claude" / "gates.json").write_text(flow, encoding="utf-8")
     if text is not None:
         (repo / "handoffs").mkdir()
         (repo / "handoffs" / "HANDOFF.md").write_text(text, encoding="utf-8")
@@ -160,6 +163,16 @@ def test_the_last_tick_without_the_switch_is_no_close(tmp_path, claude):
     assert stop(tmp_path, repo) == ""
 
 
+def test_the_last_tick_with_no_gates_json_hands_the_close(tmp_path, claude):
+    """Every work ticket has no gates.json (ticket_start.py makes none): the flow is on there."""
+    said = tick_edit(make_repo(tmp_path, flow=None), ALL_TICKED)
+    assert "swap_handoff.py" in said and "Session ended, start a new one" in said
+
+
+def test_the_last_tick_with_a_broken_gates_json_is_no_close(tmp_path, claude):
+    assert "swap_handoff.py" not in tick_edit(make_repo(tmp_path, flow="{not json"), ALL_TICKED)
+
+
 def test_ticking_the_new_handoff_is_no_close(tmp_path, claude):
     repo = make_repo(tmp_path)
     new = repo / "handoffs" / "HANDOFF-new.md"
@@ -186,6 +199,10 @@ def test_other_words_are_no_close(tmp_path, claude, words):
 
 def test_done_without_the_switch_is_no_close(tmp_path, claude):
     assert "Session ended" not in typed(make_repo(tmp_path, flow=False), "done")
+
+
+def test_done_with_no_gates_json_hands_the_close(tmp_path, claude):
+    assert "Session ended, start a new one" in typed(make_repo(tmp_path, flow=None), "done")
 
 
 def test_done_outside_a_repo_is_no_close_here(tmp_path, claude):

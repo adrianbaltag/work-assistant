@@ -18,6 +18,7 @@ import pytest
 
 import dashboard_inbox as inbox
 import notes
+import handoff
 import project_note as pn
 import work_repos_hooks as hooks
 from test_project_note import LOG, PAUSED, work_project
@@ -91,12 +92,12 @@ def test_the_message_comes_after_the_tickets_next_step(tmp_path):
 def test_a_paused_ticket_still_gets_the_message(tmp_path):
     """PENDING in the log = no next step is named. A dashboard message must still arrive."""
     settings, work = ticket(tmp_path, log=PAUSED)
-    assert begin(settings, work) == ("", "")
+    assert begin(settings, work) == (handoff.NO_HANDOFF, "")     # the handoff offer only (final review must-fix 1)
     send(work)
 
     context, _ = begin(settings, work)
 
-    assert context.startswith("From the dashboard") and f'"{NOTE}"' in context
+    assert context.startswith(handoff.NO_HANDOFF + "\n\nFrom the dashboard") and f'"{NOTE}"' in context
     assert "ticket-flow:" not in context                         # still no next step: the ticket waits
 
 
@@ -362,7 +363,7 @@ def test_a_paused_ticket_still_hears_the_standing_blocker(tmp_path):
     send(work, "blocker", BLOCKER)
     begin(settings, work)
     write_in_log(work, f"{TODAY} — Dashboard blocker: {BLOCKER}")       # M12b: written = its words are in the log
-    assert begin(settings, work)[0].startswith("Standing fact")
+    assert begin(settings, work)[0].startswith(handoff.NO_HANDOFF + "\n\nStanding fact")   # the offer: must-fix 1
 
 
 # ---------- the card decides if the user's blocker is on (one truth: what the user sees) ----------
@@ -459,7 +460,29 @@ def test_a_session_start_with_many_messages_stays_under_the_cut(tmp_path):
 
     assert len(context) < 10_000
     assert "Got your dashboard note" in context and "Standing fact" in context
-    assert len(listed(context)) == hooks.AT_ONCE
+    shown = len(listed(context))                     # the messages part's own cap (MESSAGES_CHARS): fewer than AT_ONCE
+    assert 0 < shown < hooks.AT_ONCE
+    assert hooks.MORE_AT_START.format(n=20 - shown, folder=".claude/dashboard-inbox/") in context
+
+
+def test_at_a_session_start_the_messages_part_stays_under_its_own_cap(tmp_path):
+    """The handoff offer, me.md and the ticket text share the 10,000 with it: the messages part is capped as a whole,
+    so it is never dropped in one piece. What does not fit is not marked seen: it comes with a later message."""
+    settings, work = ticket(tmp_path)
+    for n in range(hooks.AT_ONCE + 4):
+        send(work, text=f"{n} {LONG}", minutes=n)
+
+    part = hooks.dashboard_messages(work, NOW, start=True)
+
+    shown = len(listed(part))
+    assert len(part) <= hooks.MESSAGES_CHARS and "Got your dashboard note" in part
+    assert 0 < shown < hooks.AT_ONCE and listed(part)[0].startswith('- Note, sent 2026-10-22 16:05: "0 ')
+    left = hooks.AT_ONCE + 4 - shown
+    assert hooks.MORE_AT_START.format(n=left, folder=".claude/dashboard-inbox/") in part.splitlines()
+    assert [bool(m["seen"]) for m in inbox.read_all(work)] == [True] * shown + [False] * left
+
+    later = ask(work)                                                    # the next prompt hands the rest, in order
+    assert f': "{shown} word' in listed(later)[0]
 
 
 def test_the_stop_reminder_lists_a_few_at_a_time(tmp_path):

@@ -9,7 +9,8 @@ Three guards hang on it:
    Goes by the project the session started in, as the brain guards do (gate_run.outside_guards).
 
 Skips: logging = files that are not .py, exempt globs, Bash; plugin guard = files outside a ticket-flow plugin
-folder, Bash, a session started outside any project.
+folder, Bash. A session started outside any project: Claude's folder stands in (final review must-fix 5); a .py file
+in a folder with no gates.json gets the logging guard and text too (gate_run.outside).
 """
 
 import json

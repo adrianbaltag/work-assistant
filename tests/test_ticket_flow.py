@@ -295,7 +295,7 @@ def test_the_gate_reads_the_plan_and_the_end_exactly_as_the_skills_write_them(tm
     plan, closing = skill_text("plan-milestones"), side_file("build-milestone", "CLOSING.md")
     approved_line = "Plan approved by <engineer> (YYYY-MM-DD)"
     assert f"`{approved_line}`" in plan
-    confirmed = "**Status:** CONFIRMED BY CREATOR (2026-11-15)\n\n"
+    confirmed = "**Status:** CONFIRMED BY CREATOR (2026-11-15)\n\n## The creator's yes\nTold by Sam: go ahead.\n\n"
     milestones = milestone_example(plan)
     approved = milestones.replace("## Milestones\n", f"## Milestones\n{approved_line}\n")
 

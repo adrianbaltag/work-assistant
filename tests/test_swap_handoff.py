@@ -181,6 +181,22 @@ def test_swap_is_off_where_the_project_turns_the_new_guards_off(repo, monkeypatc
     assert not (repo / "COMPLETED_HANDOFFS").exists()
 
 
+def test_ask_swap_works_in_a_repo_with_no_gates_json(repo, capsys):
+    """Every work ticket has no gates.json (ticket_start.py makes none): the flow is on there (final review
+    must-fix 1)."""
+    (repo / ".claude" / "gates.json").unlink()
+    assert run(repo, "ask", "swap") == 0
+    assert "COMPLETED_HANDOFFS" in capsys.readouterr().out
+
+
+def test_swap_is_off_where_the_gates_json_is_broken(repo, monkeypatch, capsys):
+    his_yes_given(monkeypatch)
+    (repo / ".claude" / "gates.json").write_text("{not json", encoding="utf-8")
+    assert run(repo, "swap") == 1
+    assert "can't be read" in capsys.readouterr().err
+    assert not (repo / "COMPLETED_HANDOFFS").exists()
+
+
 # ---------- finish ----------
 
 def test_finish_with_his_yes_moves_the_handoff_and_writes_no_new_one(repo, monkeypatch):

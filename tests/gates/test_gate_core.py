@@ -94,6 +94,18 @@ def test_a_new_guards_value_that_is_not_on_or_off_raises_a_clear_error(tmp_path,
         gate_core.load_config(tmp_path)
 
 
+def test_new_guards_are_on_in_a_folder_with_no_gates_json(tmp_path):
+    """Final review must-fix 1: no gates.json = the defaults, the new guards on (every work ticket has none)."""
+    assert gate_core.new_guards_on(tmp_path) is True
+
+
+def test_a_folder_with_no_gates_json_inside_a_project_follows_the_project_switch(tmp_path):
+    write(tmp_path, ".claude/gates.json", json.dumps({"new_guards": "off"}))
+    (tmp_path / "DEMO-1").mkdir()
+
+    assert gate_core.new_guards_on(tmp_path / "DEMO-1") is False
+
+
 @pytest.mark.parametrize("text", ["{not json", '{"new_guards": "yes"}'])
 def test_new_guards_stay_off_when_the_config_cannot_be_used(tmp_path, text):
     """A broken gates.json must never turn a refusing guard on."""

@@ -7,6 +7,7 @@ switch wins for every outside file). Its session notes stay out of the folder it
 
 import io
 import json
+from pathlib import Path
 
 import pytest
 from gate_helpers import git, write
@@ -189,6 +190,129 @@ def test_from_a_project_with_the_guards_on_a_force_push_elsewhere_is_refused_and
     assert fire(shell(loose, "git push --force origin main")) == 2
     assert "BLOCKED force-push" in log_of(repo)
     assert stand_in_log(claude_home) == ""
+
+
+# ---------- final review must-fix 5: the review, chart, words and laptop guards run here too ----------
+
+REVIEW_BLOCK = ("## M1 (2026-12-14)\nRepair checks so far: {count}\n\n"
+                "No answer yet (the engineer has not said what to do):\n- none\n\n"
+                "Open (picked for repair, not past a repair check yet):\n- {open_}\n")
+REQUIREMENTS = "# Requirements\n\n- [ ] M1 — the report · Done when: user check — the page\n"
+CHART = (Path(__file__).resolve().parents[2] / "ticket-flow" / "skills" / "flowchart" / "template.html").read_text(
+    encoding="utf-8")
+WAIT_WHAT_STEPS = "Your last message did not land"
+WORK_ASSISTANT = Path(__file__).resolve().parents[2]
+
+
+def review_setup(folder, count=0, open_="none"):
+    write(folder, "requirements.md", REQUIREMENTS)
+    write(folder, "review-notes.md", "# Review notes\n\n" + REVIEW_BLOCK.format(count=count, open_=open_))
+
+
+def edit_event(cwd, file, old, new, session="s1"):
+    return {"hook_event_name": "PreToolUse", "session_id": session, "cwd": str(cwd), "tool_name": "Edit",
+            "tool_input": {"file_path": str(file), "old_string": old, "new_string": new}}
+
+
+def handed(capsys):
+    out = capsys.readouterr().out
+    return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out.strip() else ""
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """A fake Work Assistant folder: settings.ini says which laptop; second_brain.py (the secret shapes) is found."""
+    folder = tmp_path / "work-assistant"
+    folder.mkdir()
+    (folder / "second_brain.py").write_text((WORK_ASSISTANT / "second_brain.py").read_text(encoding="utf-8"),
+                                            encoding="utf-8")
+    monkeypatch.setattr(gate_edit, "work_assistant_folder", lambda: folder)
+    return folder
+
+
+def set_machine(home, value):
+    (home / "settings.ini").write_text(f"machine={value}\n", encoding="utf-8")
+
+
+def test_a_tick_with_an_open_finding_is_refused_in_a_repo_with_no_gates_json(loose, claude_home, capsys):
+    review_setup(loose, open_="MUST FIX: the total is off by one")
+
+    assert fire(edit_event(loose, loose / "requirements.md", "- [ ] M1", "- [x] M1")) == 2
+    assert "open-finding:" in capsys.readouterr().err
+    assert "BLOCKED open-finding" in stand_in_log(claude_home)
+
+
+def test_a_third_repair_check_is_refused_in_a_repo_with_no_gates_json(loose, capsys):
+    review_setup(loose, count=2, open_="MUST FIX: the total is off by one")
+    event = {"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": str(loose), "tool_name": "Agent",
+             "tool_input": {"subagent_type": "ticket-flow:code-reviewer", "description": "repair check",
+                            "prompt": "check the fixes"}}
+
+    assert fire(event) == 2
+    assert "third-round:" in capsys.readouterr().err
+
+
+def test_lowering_the_repair_count_is_refused_in_a_repo_with_no_gates_json(loose, capsys):
+    review_setup(loose, count=2)
+
+    assert fire(edit_event(loose, loose / "review-notes.md", "Repair checks so far: 2",
+                           "Repair checks so far: 0")) == 2
+    assert "repair-count:" in capsys.readouterr().err
+
+
+def test_a_bad_chart_is_refused_in_a_repo_with_no_gates_json(loose, capsys):
+    bad = CHART.replace("Alarm comes in", "When a new alarm comes in here")
+
+    assert fire(write_event(loose, loose / "docs" / "diagrams" / "alarms.html", bad)) == 2
+    assert "chart: docs/diagrams/alarms.html" in capsys.readouterr().err
+
+
+def test_a_question_mark_hands_the_wait_what_steps_in_a_repo_with_no_gates_json(loose, capsys):
+    fire(typed(loose, "?"))
+
+    assert WAIT_WHAT_STEPS in handed(capsys)
+
+
+def test_an_address_in_a_glossary_is_refused_in_a_repo_with_no_gates_json(loose, home, capsys):
+    assert fire(write_event(loose, loose / "GLOSSARY.md", "# Glossary\n\n- **Lab**: https://wiki.example.test\n")) == 2
+    assert "glossary:" in capsys.readouterr().err
+
+
+def test_a_new_decision_record_hands_its_text_in_a_repo_with_no_gates_json(loose, capsys):
+    record = loose / "docs" / "decisions" / "0001-one-file.md"
+    assert fire(write_event(loose, record, "# One file\n")) == 0
+    capsys.readouterr()
+    write(loose, "docs/decisions/0001-one-file.md", "# One file\n")
+    fire({**write_event(loose, record, "# One file\n"), "hook_event_name": "PostToolUse"})
+
+    said = handed(capsys)
+    assert "decision record" in said and "second-brain" in said
+
+
+def test_another_logging_package_is_refused_on_personal_in_a_repo_with_no_gates_json(loose, home, capsys):
+    set_machine(home, "personal")
+
+    assert fire(write_event(loose, loose / "app.py", "import loguru\n")) == 2
+    assert "other-logging:" in capsys.readouterr().err
+
+
+def test_the_logging_text_is_handed_in_a_repo_with_no_gates_json(loose, home, capsys):
+    set_machine(home, "work")
+    write(loose, "app.py", "VALUE = 2\n")
+    fire({**write_event(loose, loose / "app.py", "VALUE = 2\n"), "hook_event_name": "PostToolUse"})
+
+    assert "The team's logging wins" in handed(capsys)
+
+
+def test_a_plugin_edit_at_work_is_refused_in_a_session_started_outside_any_project(
+        tmp_path, loose, home, claude_home, capsys):
+    plugin = tmp_path / "cache" / "ticket-flow"
+    write(plugin, ".claude-plugin/plugin.json", json.dumps({"name": "ticket-flow"}))
+    set_machine(home, "work")
+
+    assert fire(write_event(loose, plugin / "skills" / "build-milestone" / "SKILL.md")) == 2
+    assert "plugin-at-work:" in capsys.readouterr().err
+    assert "BLOCKED plugin-at-work" in stand_in_log(claude_home)
 
 
 def test_reading_an_outside_file_from_a_project_session_lends_nothing(loose, tmp_path):

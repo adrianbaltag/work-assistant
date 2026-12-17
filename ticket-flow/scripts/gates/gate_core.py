@@ -160,10 +160,14 @@ def new_guards_on(root):
 
     Every new guard asks this. Off = the guard only logs that it would refuse. A gates.json that can't be used
     keeps them off: a broken file must never start refusals.
-    A lent folder asks its owner (lend).
+    A lent folder asks its owner (lend). A folder with no gates.json (every work ticket: ticket_start.py makes none)
+    asks the project above it, else Claude's folder stands in: on (final review must-fix 1).
     """
+    owner = owner_of(root)
+    if not is_stand_in(owner) and not (Path(owner) / GATES_FILE).exists():
+        owner = find_project(owner) or stand_in()
     try:
-        return load_config(owner_of(root))["new_guards"] != "off"
+        return load_config(owner)["new_guards"] != "off"
     except ConfigError:
         return False
 

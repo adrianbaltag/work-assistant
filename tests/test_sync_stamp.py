@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import pytest
 
 import notes
+import handoff
 import project_note as pn
 import work_repos_hooks as hooks
 from app import create_app
@@ -298,7 +299,8 @@ def test_session_start_survives_a_log_that_is_not_utf8(tmp_path):
     work, card = synced_card(tmp_path)
     ansi_log(work)
     context, _ = hooks.session_start({"cwd": str(work), "source": "startup", "session_id": SESSION}, settings, NOW)
-    assert context == ""                          # a broken log pauses the ticket: the Stop hook asks to fix it
+    assert context == handoff.NO_HANDOFF          # a broken log pauses the ticket: the Stop hook asks to fix it;
+                                                  # only the handoff offer (flow on with no gates.json, must-fix 1)
 
 
 def test_the_milestone_check_survives_a_log_that_is_not_utf8(tmp_path):
