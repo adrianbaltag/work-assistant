@@ -307,8 +307,10 @@ def outside(event):
     The folder: the git top of the file (a file tool) or of the event's folder, else that folder itself. It is lent
     (gate_core.lend): the defaults, and the switch and log of the project the session started in, else Claude's
     folder stands in (ruling d2). What runs: the edit guards (writing-for-agents, ui-standards, handoff, Git: line,
-    gates.json, page guards), the handoff shell guard, the rule-text hands and the page hands; gate_run.run adds
-    the git, brain and bring-in guards. A typed word is noted, so a typed Git: pick counts here too.
+    gates.json, page guards, review, chart, logging, decisions), the reviewer-start guard, the wait-what text, the
+    logging and decision texts after an edit, the handoff shell guard, the rule-text hands and the page hands;
+    gate_run.run adds the git, brain, bring-in, plugin and glossary guards. A typed word is noted, so a typed Git:
+    pick counts here too.
     Skips: SessionEnd (it only closes the milestone list, an old check); an event with no file to edit whose folder
     is in a project (a Read of an outside file names it, but the event is that project's); a file in the brain folder (the brain
     guards judge it); a file outside the judged folder; a page (front-end file) in no git repo: an explain page,
@@ -343,8 +345,13 @@ def outside(event):
     explain_page = bool(file) and not in_git and Path(file).suffix.lower() in gate_edit.FRONT_END_FILES
     if name == "UserPromptSubmit":
         gate_proof.note_typed(folder, config, event)
+        gate_words.on_prompt(folder, event)
     elif name == "PreToolUse" and file:
         outside_edit(folder, config, event, file, explain_page)
+    elif name == "PostToolUse" and file:
+        outside_after_edit(folder, config, event, file)
+    elif name == "PreToolUse" and tool in gate_review.AGENT_TOOLS:
+        gate_review.before_agent(folder, event.get("session_id"), event)
     gate_ui.on_event(folder, event)
     if not explain_page:
         gate_hand.on_event(folder, config, event)
@@ -373,12 +380,29 @@ def outside_edit(folder, config, event, file, explain_page):
     path = gate_core.relative(folder, file)
     if path is None:
         return
+    if path == gate_milestones.REQUIREMENTS:
+        gate_review.before_tick(folder, session, event)
+    elif path == gate_review.REVIEW_NOTES:
+        gate_review.before_notes_edit(folder, session, event)
     gate_handoff.check_edit(folder, session, path, event)
     gate_git.check_claude_md(folder, session, path, event)
     gate_edit.check_gates_file(folder, session, path)
+    gate_laptop.before_python_edit(folder, config, session, path, event)
+    gate_words.note_new_decision(folder, session, path, event)   # the glossary: outside_glossary_guards
+    gate_chart.before_edit(folder, session, path, event)
     if not explain_page:
         gate_edit.check_skill(folder, config, session, path)
         gate_ui.before_edit(folder, config, session, path, event)
+
+
+def outside_after_edit(folder, config, event, file):
+    """After a file tool on a file in no project: the logging text (a .py file) and a new decision record's text."""
+    path = gate_core.relative(folder, file)
+    if path is None:
+        return
+    session = event.get("session_id")
+    gate_laptop.after_python_edit(folder, config, session, path)
+    gate_words.after_edit(folder, session, path)
 
 
 def brain_guards(event):
@@ -414,14 +438,13 @@ def brain_guards(event):
 def plugin_guards(event):
     """Before a file tool: no ticket-flow plugin edits on the work laptop (gate_laptop). Returns the refusals.
 
-    A plugin file sits in no project, so this goes by the project the session started in, as brain_guards does.
+    A plugin file sits in no project, so this goes by the project the session started in, as brain_guards does. A
+    session started outside any project is guarded too: Claude's folder stands in (final review must-fix 5).
     """
     if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") not in BRAIN_EDIT_TOOLS:
         return []
     start = gate_core.start_folder(event)
-    root = gate_core.find_project(start) if start else None
-    if root is None:
-        return []
+    root = (gate_core.find_project(start) if start else None) or gate_core.stand_in()
     try:
         gate_core.start_refusing(old_checks=False)
         gate_laptop.check_plugin_edit(root, event.get("session_id"), event)
@@ -438,6 +461,7 @@ def outside_glossary_guards(event):
 
     The work folder's one glossary sits at its top, outside the ticket folders, so this goes by the project the
     session started in, as brain_guards does. A GLOSSARY.md inside a project is checked by that project (on_edit).
+    A session started outside any project is guarded too: Claude's folder stands in (final review must-fix 5).
     """
     if event.get("hook_event_name") != "PreToolUse" or event.get("tool_name") not in EDIT_TOOLS:
         return []
@@ -445,9 +469,7 @@ def outside_glossary_guards(event):
     if Path(path).name.casefold() != gate_words.GLOSSARY or project_of(event) is not None:
         return []
     start = gate_core.start_folder(event)
-    root = gate_core.find_project(start) if start else None
-    if root is None:
-        return []
+    root = (gate_core.find_project(start) if start else None) or gate_core.stand_in()
     try:
         gate_core.start_refusing(old_checks=False)
         gate_words.check_glossary(root, event.get("session_id"), path, event)

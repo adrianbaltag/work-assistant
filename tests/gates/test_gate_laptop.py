@@ -261,12 +261,14 @@ def test_a_plugin_edit_at_work_only_logs_without_the_switch(repo, home, plugin):
     assert "WOULD-BLOCK plugin-at-work" in log_of(repo)
 
 
-def test_a_session_started_outside_any_project_is_not_guarded(repo, home, plugin, tmp_path):
+def test_a_session_started_outside_any_project_is_guarded_too(repo, home, plugin, tmp_path, claude_home):
+    """Final review must-fix 5: Claude's folder stands in. Was: not guarded."""
     set_machine(home, "work")
     event = write(repo, plugin / "README.md")
     event["cwd"] = str(tmp_path)
 
-    assert fire(event) == 0
+    assert fire(event) == 2
+    assert "BLOCKED plugin-at-work" in (claude_home / "state" / "gates.log").read_text(encoding="utf-8")
 
 
 def test_a_settings_file_that_cannot_be_read_counts_as_work_and_says_why(repo, home):

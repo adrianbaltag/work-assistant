@@ -12,6 +12,7 @@ import pytest
 from pathlib import Path, PureWindowsPath
 
 import notes
+import handoff
 import project_note as pn
 import work_repos_hooks as hooks
 from test_project_note import LOG, age, fields_of, history_of, work_project
@@ -378,7 +379,8 @@ def test_session_start_in_a_ticket_without_real_milestones_points_to_clear_ticke
 def test_session_start_in_a_paused_ticket_without_milestones_says_nothing(tmp_path):
     settings, work = ticket(tmp_path, reqs="none yet — waiting for approval\n",
                             log=LOG.replace("M2 — parse the alarm file", "PENDING (user, 2026-10-22): waiting."))
-    assert begin(settings, work) == ("", "")
+    # Only the handoff offer: the flow is on with no gates.json (final review must-fix 1).
+    assert begin(settings, work) == (handoff.NO_HANDOFF, "")
 
 
 def test_editing_another_file_says_nothing(tmp_path):
@@ -608,7 +610,7 @@ def test_session_start_never_offers_git_once_the_folder_has_it(tmp_path):
 
 def test_session_start_never_offers_git_in_a_paused_ticket(tmp_path):
     settings, work = ticket(tmp_path, log=PAUSED, git=False)
-    assert begin(settings, work) == ("", "")
+    assert begin(settings, work) == (handoff.NO_HANDOFF, "")     # the handoff offer only (final review must-fix 1)
 
 
 def test_session_start_never_offers_git_in_a_folder_still_being_set_up(tmp_path):

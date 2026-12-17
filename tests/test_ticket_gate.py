@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import pytest
 
+import handoff
 import project_note as pn
 import work_repos_hooks as hooks
 from test_work_repos_hooks import NOW, SESSION, begin, setup, tick, write_ini
@@ -33,6 +34,7 @@ CONFIRMED = """# DEMO-42 — requirements
 **Status:** CONFIRMED BY CREATOR (2026-11-15)
 
 ## The creator's yes
+Pasted:
 > Yes, go ahead.
 (Maria, Slack, 2026-11-15)
 """
@@ -53,7 +55,7 @@ OLD = MILESTONES.format(approved="")                      # a ticket from before
 OLD_NO_MILESTONES = "# DEMO-42\n\nSend a report of the late orders every morning.\n"
 # An old ticket whose own text has a line that starts with "Status:". It is a requirement, not our Status line.
 OLD_STATUS_BULLET = "# DEMO-42\n\n- Status: only open alarms count\n- Status : closed ones are skipped\n" + OLD
-YES_LINE = "\n**Status:** CONFIRMED BY CREATOR (2026-11-15)\n"
+YES_LINE = "\n**Status:** CONFIRMED BY CREATOR (2026-11-15)\n\n## The creator's yes\nTold by Sam: go ahead.\n\n"
 
 
 def ticket(tmp_path, reqs):
@@ -438,7 +440,8 @@ def test_session_start_in_a_ticket_that_waits_says_nothing(tmp_path):
                               "PENDING (creator, 2026-11-14): waiting for Maria to answer 3 questions.")
     work = work_project(tmp_path, log=waiting_log)
     (work / "requirements.md").write_text(WAITING, encoding="utf-8")
-    assert begin(settings, work)[0] == ""                        # [1] is the "card added" note for the user
+    # Only the handoff offer: no handoff yet, and the flow is on with no gates.json (final review must-fix 1).
+    assert begin(settings, work)[0] == handoff.NO_HANDOFF        # [1] is the "card added" note for the user
 
 
 def test_a_requirement_that_starts_with_status_never_keeps_the_gate_shut(tmp_path):

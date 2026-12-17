@@ -15,7 +15,9 @@ follow the new_guards switch.
 
 The glossary guard runs from the file's own project, or, for a GLOSSARY.md in no project (the work folder's one
 glossary sits at its top, outside the ticket folders), from the project the session started in
-(gate_run.outside_glossary_guards), as the brain guards do. A session started outside any project: no check.
+(gate_run.outside_glossary_guards), as the brain guards do. A session started outside any project: Claude's folder
+stands in (final review must-fix 5). In a folder with no gates.json (gate_run.outside) the wait-what and decisions
+parts run too.
 """
 
 import re
@@ -112,6 +114,11 @@ def is_decision(path):
 def before_edit(root, session_id, path, event):
     """The glossary guard, and remember a Write that is about to make a new decision record."""
     check_glossary(root, session_id, path, event)
+    note_new_decision(root, session_id, path, event)
+
+
+def note_new_decision(root, session_id, path, event):
+    """Remember a Write that is about to make a new decision record (after_edit hands its text)."""
     if event.get("tool_name") == "Write" and is_decision(path) and not (Path(root) / path).exists():
         notes = gate_core.read_notes(root, session_id)
         notes[NEW_KEY] = [*notes.get(NEW_KEY, []), path]

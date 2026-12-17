@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+import handoff
 import second_brain as sb
 import work_repos_hooks as hooks
 
@@ -155,7 +156,8 @@ def test_in_a_ticket_folder_me_md_comes_whole_before_full_dashboard_messages(tmp
     for n in range(20):
         send(work, text=f"{n} {LONG}", minutes=n)
     context, _ = begin(settings, work)
-    assert context.startswith("About the user (people/me.md")
+    # The handoff offer first (the flow is on with no gates.json, final review must-fix 1), then me.md.
+    assert context.startswith(handoff.NO_HANDOFF + "\n\nAbout the user (people/me.md")
     assert notes.rstrip() in context[:10_000]
     assert "Got your dashboard note" in context
 

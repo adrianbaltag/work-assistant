@@ -189,7 +189,10 @@ NOT_ON = " (no longer on)"
 CUT = " … (cut here: ask the user for the rest)"
 TEXT_CHARS = 500        # a longer message is cut: Claude Code cuts a hook's whole text at 10,000 characters
 AT_ONCE = 8             # ...and no more messages than this in one text, so the instructions after the list survive
+MESSAGES_CHARS = 4000   # the whole messages part at a session start: Claude Code cuts a hook's whole text at 10,000,
+                        # and the handoff offer, me.md and the ticket's text share it (over = the part was dropped)
 MORE = "{n} more are waiting: you get them later, a few at a time."
+MORE_AT_START = "{n} more are waiting in {folder}: you get them later, a few at a time, or read them there now."
 # One dated line under ## Last update, starting with the words in dashboard_inbox.LOG_WORDS. The dashboard sync
 # leaves such a line off the card: the History already has the user's own line for the message.
 LOG_ENTRY = {kind: "{today} — " + words + (" <text>" if kind in inbox.NEEDS_TEXT else "")
@@ -1035,12 +1038,12 @@ def start_note():
 
 
 def flow_on(folder):
-    """Is the new flow on for this folder? The same answer the guards and the status line get."""
+    """Is the new flow on for this folder? The same answer the guards and the status line get: no gates.json in it
+    or above = on (every work ticket: ticket_start.py makes none); a broken one = off."""
     gate_core, _ = plugin_gates()
     if gate_core is None:
         return False
-    root = gate_core.find_project(folder)
-    return root is not None and gate_core.new_guards_on(root)
+    return gate_core.new_guards_on(gate_core.find_project(folder) or folder)
 
 
 def swap_command():
@@ -1265,7 +1268,8 @@ def dashboard_messages(work, now, start, on_card=None):
 
     Every time: the messages no hook handed over yet, at most AT_ONCE (the rest comes with a later prompt).
     At a session start (start=True) also the ones Claude got but did not write down (their words are not in the
-    card file), and the user's blocker while it is on.
+    card file), and the user's blocker while it is on. There the hand-over keeps to MESSAGES_CHARS: the newest
+    messages that don't fit wait (not marked seen), and its last line says how many and where they are.
     on_card = card_blocker() at a session start: the card decides if the blocker is on. None (the prompt hook
     has no settings.ini, or there is no card) = the newest Blocker message with no Unblock after it decides.
     A problem with a message file never fails the hook: it is skipped, and the message comes next time.
@@ -1278,8 +1282,12 @@ def dashboard_messages(work, now, start, on_card=None):
         blocker = None if on_card == "" else inbox.active_blocker(messages)  # off on the card = off
         said = []
         if handed:
-            said.append(hand_over(work, handed, again, blocker, now, len(waiting) - len(handed)))
-            inbox.mark_seen(work, [m["id"] for m in handed], now)            # a file that can't be saved: told again
+            text = hand_over(work, handed, again, blocker, now, len(waiting) - len(handed), start)
+            while start and len(handed) > 1 and len(text) > MESSAGES_CHARS:  # one message alone always fits
+                handed = handed[:-1]
+                text = hand_over(work, handed, again, blocker, now, len(waiting) - len(handed), start)
+            said.append(text)
+            inbox.mark_seen(work, [m["id"] for m in handed], now)            # only these: the rest comes again
         still_on = on_card if on_card is not None else (blocker["text"] if blocker else "")
         if start and still_on and blocker not in handed:
             sent = f" (sent {blocker['sent'][:16]})" if blocker and blocker["sent"] else ""
@@ -1291,10 +1299,10 @@ def dashboard_messages(work, now, start, on_card=None):
         return ""
 
 
-def hand_over(work, handed, again, blocker, now, more=0):
+def hand_over(work, handed, again, blocker, now, more=0, start=False):
     """The text that hands these messages to Claude: the list, how to log them, then what each kind asks for.
 
-    more = how many messages still wait for a later hand-over."""
+    more = how many messages still wait for a later hand-over; at a session start (start) its line names the inbox."""
     kinds = {m["kind"] for m in handed}
     has_log = pn.card_file(work) is not None
     how = [(WRITE_NOW if has_log else WRITE_LATER).format(lines=log_lines(handed, now), log=log_name(work))]
@@ -1307,7 +1315,8 @@ def hand_over(work, handed, again, blocker, now, more=0):
     listed = [listed_message(m, TOLD_BEFORE.format(log=log_name(work)) if m in again else "",
                              NOT_ON if m["kind"] == "blocker" and m != blocker else "") for m in handed]
     if more:
-        listed.append(MORE.format(n=more))
+        folder = inbox.INBOX_DIR.as_posix() + "/"
+        listed.append(MORE_AT_START.format(n=more, folder=folder) if start else MORE.format(n=more))
     return "\n".join([FROM_DASHBOARD, *listed, " ".join(how)])
 
 

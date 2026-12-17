@@ -5,7 +5,8 @@ Guard C, the milestone line: a new or changed open milestone line in requirement
 Guard D, a risky plan: on a ticket whose requirements.md starts with `RISKY:`, the `Plan approved by` line needs a
 dry-run milestone before the milestone that changes something, undo steps in PLAN.md, and the approver's name.
 Guard E, "TBD": PLAN.md is never left with a step that reads TBD.
-They refuse only in a ticket folder whose .claude/gates.json says "new_guards": "on"; elsewhere they log WOULD-BLOCK.
+They refuse unless the ticket folder's .claude/gates.json says "new_guards": "off" (or can't be read): then they
+log WOULD-BLOCK. No gates.json = on (final review must-fix 1).
 Made-up folders and text only.
 """
 import json
@@ -173,11 +174,17 @@ def test_the_pasted_ticket_and_comments_are_never_judged(work_repos):
 
 
 def test_a_bad_milestone_line_is_only_logged_where_the_switch_is_off(work_repos):
-    for switch in ("off", None):
-        work = ticket(work_repos, req(), switch=switch)
-        assert write(work_repos, work, req(f"## Milestones\n\n{BAD_LINES[0]}\n\n")) == ""
-        assert "WOULD-BLOCK milestone-line" in log_of(work)
-        assert "BLOCKED" not in log_of(work)
+    work = ticket(work_repos, req(), switch="off")
+    assert write(work_repos, work, req(f"## Milestones\n\n{BAD_LINES[0]}\n\n")) == ""
+    assert "WOULD-BLOCK milestone-line" in log_of(work)
+    assert "BLOCKED" not in log_of(work)
+
+
+def test_a_bad_milestone_line_is_refused_in_a_ticket_with_no_gates_json(work_repos):
+    """No gates.json = the new guards on with their defaults (final review must-fix 1). Was: only logged."""
+    work = ticket(work_repos, req(), switch=None)
+    assert "Not written: requirements.md" in write(work_repos, work, req(f"## Milestones\n\n{BAD_LINES[0]}\n\n"))
+    assert "BLOCKED milestone-line" in log_of(work)
 
 
 def test_the_reason_names_every_bad_line(work_repos):
