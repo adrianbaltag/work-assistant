@@ -70,6 +70,12 @@ def reviewer_stop(root, session="s1"):
                  last_assistant_message="VERDICT: PASS")
 
 
+def as_ticket(root):
+    """Final review 39: the "a review came back" text is for a ticket folder, one with a requirements.md."""
+    write(root, "requirements.md", "# T-1 — requirements\n\n## Milestones\n- [ ] M1 — a thing · Done when: tests\n")
+    return root
+
+
 def typed(root, words, session="s1"):
     return event(root, "UserPromptSubmit", session, prompt=words)
 
@@ -210,6 +216,7 @@ def test_a_text_file_too_long_hands_nothing_and_flags(repo, tmp_path, monkeypatc
 # ---------- late: reviewer back ----------
 
 def test_reviewer_back_in_the_foreground_hands_once(repo, capsys):
+    as_ticket(repo)
     guards_on(repo)
     _, context, _ = fire(reviewer_stop(repo), capsys)
     assert context == ""                                  # SubagentStop only marks it due
@@ -224,6 +231,7 @@ def test_reviewer_back_in_the_foreground_hands_once(repo, capsys):
 
 
 def test_reviewer_back_in_the_background_hands_once(repo, capsys):
+    as_ticket(repo)
     guards_on(repo)
     fire(reviewer_stop(repo), capsys)
 
@@ -235,6 +243,7 @@ def test_reviewer_back_in_the_background_hands_once(repo, capsys):
 
 
 def test_reviewer_back_can_ride_on_stop(repo, capsys):
+    as_ticket(repo)
     guards_on(repo)
     fire(reviewer_stop(repo), capsys)
 
@@ -244,6 +253,7 @@ def test_reviewer_back_can_ride_on_stop(repo, capsys):
 
 
 def test_reviewer_back_hands_again_in_a_new_session(repo, capsys):
+    as_ticket(repo)
     guards_on(repo)
     fire(reviewer_stop(repo), capsys)
     fire(typed(repo, "go on"), capsys)
@@ -255,6 +265,7 @@ def test_reviewer_back_hands_again_in_a_new_session(repo, capsys):
 
 
 def test_reviewer_back_only_logs_where_the_project_turns_them_off(repo, capsys):
+    as_ticket(repo)
     guards_off(repo)
     fire(reviewer_stop(repo), capsys)
 
@@ -264,7 +275,19 @@ def test_reviewer_back_only_logs_where_the_project_turns_them_off(repo, capsys):
     assert "WOULD-HAND rules-reviewer-back" in log_of(repo)
 
 
+def test_a_review_back_outside_a_ticket_folder_hands_nothing(repo, capsys):
+    """Final review 39: a folder with no requirements.md is not a ticket folder, so no ticket review text."""
+    guards_on(repo)
+    fire(reviewer_stop(repo), capsys)
+
+    _, context, _ = fire(typed(repo, "what did it find?"), capsys)
+
+    assert text_of("reviewer-back") not in context
+    assert "rules-reviewer-back" not in log_of(repo)
+
+
 def test_another_agent_stopping_hands_nothing(repo, capsys):
+    as_ticket(repo)
     guards_on(repo)
     fire(event(repo, "SubagentStop", agent_type="Explore", agent_id="a2"), capsys)
 
@@ -394,6 +417,7 @@ def test_the_door_joins_a_late_text_with_the_ticket_half(repo, capsys):
     import sys
     sys.path.insert(0, str(Path(gate_hand.__file__).resolve().parents[1]))
     import door
+    as_ticket(repo)
     guards_on(repo)
     fire(reviewer_stop(repo), capsys)
     out = io.StringIO()

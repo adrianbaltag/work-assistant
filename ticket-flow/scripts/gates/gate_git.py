@@ -50,7 +50,7 @@ SET_SCRIPT = gate_edit.PLUGIN_ROOT / "scripts" / "set_test_command.py"
 E2E_FOLDER = "tests/e2e"
 MAX_FAILED_NAMES = 5
 NO_TEST_COMMAND_TEXT = ("This project has no test command. Read the repo for it, then give the user ONE command "
-                        f'to type: `python {SET_SCRIPT} "<command>"`.')
+                        f'to type: `python "{SET_SCRIPT}" "<command>"`.')
 NO_LINE_TEXT = ("This repo's CLAUDE.md has no Git: line. Ask the user: `Git: main, no push` or "
                 "`Git: branch, push`? Add only the line they pick.")
 
@@ -279,9 +279,9 @@ def in_git_repo(folder):
 
 
 def start_texts_outside(folder):
-    """A git repo with no gates.json, once GUARDS_EVERYWHERE is on (31): the test command text, and the Git: line
-    ask when its top CLAUDE.md has none (the push guard runs there too). Any other folder: []."""
-    if not (gate_core.GUARDS_EVERYWHERE and folder and in_git_repo(folder)):
+    """A git repo with no gates.json (on since milestone 31): the test command text, and the Git: line ask when its
+    top CLAUDE.md has none (the push guard runs there too). Any other folder: []."""
+    if not (folder and in_git_repo(folder)):
         return []
     top = gate_core.git_strict(folder, "rev-parse", "--show-toplevel").strip()
     texts = [NO_LINE_TEXT] if read_git_line(top) is None else []

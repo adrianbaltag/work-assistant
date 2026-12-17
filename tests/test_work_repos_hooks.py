@@ -422,7 +422,21 @@ def test_the_checklist_after_a_tick_asks_for_the_users_answer_to_every_finding(t
     message = edited(tick(work))
     assert "answered every finding" in message
     assert '"No answer yet"' in message and '"Open"' in message  # the same two lists Step 6 of build-milestone reads
-    assert message.index('"No answer yet"') < message.index("untick it")     # so the guard sentence covers it
+    assert message.index('"No answer yet"') < message.index("If either is missing")  # so the guard sentence covers it
+
+
+@pytest.mark.parametrize("name", ["TICKED", "LOCKED_CAN"])
+def test_the_tick_texts_never_ask_for_an_untick(name):
+    """Final review 9: in block mode the milestone guard refuses an untick, so no text may order one."""
+    text = getattr(hooks, name)
+    assert "untick it in requirements.md" not in text and "untick it and do that first" not in text
+    assert "stays ticked: never untick it" in text
+
+
+def test_the_tick_text_asks_for_the_tested_ok_the_guard_takes():
+    """Final review 10: block mode's tick-proof and commit check accept only the typed words `tested ok`."""
+    assert "`tested ok`" in hooks.TICKED
+    assert "in their own words" in hooks.TICKED and "does not count" in hooks.TICKED   # the open question stays
 
 
 def test_an_edit_without_a_new_tick_says_nothing(tmp_path):

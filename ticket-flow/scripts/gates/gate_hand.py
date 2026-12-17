@@ -21,7 +21,7 @@ Skips:
 - refuse once: every file not in the table (PLAN.md and requirements.md count only at the project's top), files
   outside the project (a folder with no gates.json is judged as its own, gate_run.outside), `exempt` globs, writes
   from a shell command (Bash), a page in no git repo (an explain page: gate_run.outside skips it).
-- reviewer back: agents that are not reviewers.
+- reviewer back: agents that are not reviewers, and a folder with no requirements.md (not a ticket folder).
 - done or reopen: a bare `done` (that word closes the session), and any message that names neither.
 - new ticket folder: a folder outside the work folder (settings.ini `work_repos_folder=`), or one with files of its
   own beyond the pasted ticket.
@@ -193,7 +193,8 @@ def on_event(root, config, event):
         if is_new_ticket(root):
             hand(root, session, "new-folder", Path(root).name)
     elif name == "SubagentStop":
-        if gate_proof.is_reviewer(event) and not handed(root, session, "reviewer-back"):
+        if (gate_proof.is_reviewer(event) and (Path(root) / REQUIREMENTS).is_file()
+                and not handed(root, session, "reviewer-back")):
             mark(root, session, "reviewer-back", key="due")
         return
     elif name == "UserPromptSubmit":

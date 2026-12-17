@@ -167,6 +167,12 @@ def test_folder_not_found_says_so_once_at_session_start_and_never_stops_claude(t
         assert (out.out, out.err) == ("", "")                                     # quiet, and the write goes ahead
 
 
+def test_folder_not_found_says_only_the_ticket_hooks_are_off():
+    """Final review 11: the gates and helpers halves still run without the Work Assistant folder."""
+    assert "the ticket-flow hooks do nothing" not in starter.NOT_FOUND
+    assert "project checks" in starter.NOT_FOUND and "still run" in starter.NOT_FOUND
+
+
 def test_the_door_hands_the_event_to_the_hook_file_it_found(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(hooks, "main", lambda argv, event=None: seen.append((argv, event)) or 0)

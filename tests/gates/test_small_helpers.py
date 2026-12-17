@@ -193,3 +193,11 @@ def test_a_crash_in_the_helpers_half_refuses_nothing(repo, claude):
     def broken(*_args):
         raise RuntimeError("made-up crash")
     assert knock(claude, stop(repo), helpers=broken)[:3] == (0, "", "")
+
+
+def test_the_doctor_done_step_hands_python_and_a_quoted_path(tmp_path, claude):
+    """Final review 7: `python`, not `python3` (the Windows Store stub), and the path in quotes."""
+    _, out, _ = knock(claude, start(tmp_path))
+    context = answer(out)["hookSpecificOutput"]["additionalContext"]
+    assert 'run: python "' in context and 'doctor_due.py" done' in context
+    assert "python3" not in context

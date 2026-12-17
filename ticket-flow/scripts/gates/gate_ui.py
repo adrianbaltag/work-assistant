@@ -223,7 +223,7 @@ def where_the_yes_stands(root, what, mockup):
     """What Claude does next: ask, wait, or have the engineer type the yes in the chat themselves."""
     asked = his_yes.read_ask(his_yes.ask_file(root))
     if asked is None or asked["what"] != what:
-        return f"run python3 \"{YES_SCRIPT}\" ask {mockup}, then the engineer types yes"
+        return f"run python \"{YES_SCRIPT}\" ask {mockup}, then the engineer types yes"
     if isinstance(asked.get("yes"), dict):
         return ("a yes came, but it is not marked as typed by the engineer (a script's or a `claude -p` yes never "
                 "counts): ask the engineer to type yes in this chat themselves")

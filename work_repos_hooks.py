@@ -100,9 +100,10 @@ Never push.
 A code milestone is ticked only after a ticket-flow:code-reviewer review passed, or every "must fix" is fixed, \
 or is in review-notes.md with the user's reason. And only when the user has answered every finding: "No answer yet" \
 and "Open" in the milestone's block in review-notes.md both say none. \
-A milestone with a user check in its "Done when" is ticked only after the user said in chat, in their own words, what they saw, and it \
-matched. A "yes" to an answer you said first does not count. Output in the chat (from a `!` command, or pasted) is \
-shown, not checked: it does not count either. If either is missing, untick it and do that first.
+A milestone with a user check in its "Done when" is ticked only after the user said in chat, in their own words, what they saw, it \
+matched, and then they typed `tested ok` (those two words alone, as the whole message). A "yes" to an answer you said first does not count. \
+Output in the chat (from a `!` command, or pasted) is shown, not checked: it does not count either. If either is \
+missing, tell the user what is missing and do that first. The milestone stays ticked: never untick it.
 For the rest of this session only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written in this ticket folder."""
 # Step 3 of TICKED. After the last milestone the skill's Step 6 does part 1 of the close first (setup rethink M29).
 NEXT_THEN_STOP = "Tell the user what's next, then STOP. One milestone per session: do not start the next one."
@@ -179,7 +180,8 @@ MILESTONE_FIRST = ('Code needs an open milestone: to change code now, first add 
 CLOSED_NOTES = "Only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written in a closed ticket."
 LOCKED = "{ids} ticked in this session, and it is one milestone per session."
 LOCKED_CAN = """Only notes (.md files, charts in docs/diagrams/, .sql in queries/, not PLAN.md) can be written now: finish the closing steps, then tell the \
-user to start a new session (or `/clear`). If the tick was a mistake, untick it in requirements.md."""
+user to start a new session (or `/clear`). A ticked milestone stays ticked: never untick it. If the tick was \
+a mistake, tell the user, and in the next session add a milestone for the fix with the ticket-flow:plan-milestones skill."""
 
 # Messages the user sent from the dashboard (dashboard_inbox.py). The text in quotes is always the user's own words.
 FROM_DASHBOARD = "From the dashboard, sent by the user. The words in quotes are the user's own:"

@@ -343,7 +343,7 @@ def test_an_empty_test_command_gets_the_one_command_text_at_session_start(repo, 
 
     assert "This project has no test command." in text
     assert "give the user ONE command to type" in text
-    assert f'python {gate_git.SET_SCRIPT} "<command>"' in text
+    assert f'python "{gate_git.SET_SCRIPT}" "<command>"' in text
 
 
 def test_a_set_test_command_means_no_text(repo, capsys):
@@ -368,20 +368,17 @@ def plain_git_repo(tmp_path):
     return folder
 
 
-def test_a_git_repo_with_no_gates_json_gets_the_text_once_guards_run_everywhere(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(gate_core, "GUARDS_EVERYWHERE", True)
-
+def test_a_git_repo_with_no_gates_json_gets_the_text(tmp_path, capsys):
+    """Milestone 31 turned this on for good; final review 13 removed the switch that never changed."""
     assert "This project has no test command." in start(plain_git_repo(tmp_path), capsys)
 
 
-def test_milestone_31_turned_guards_everywhere_on(tmp_path, capsys):
-    """Was "gets nothing until then" (GUARDS_EVERYWHERE False); 31 flips it (group 4 plan, 17b)."""
-    assert gate_core.GUARDS_EVERYWHERE is True
-    assert "This project has no test command." in start(plain_git_repo(tmp_path), capsys)
+def test_the_guards_everywhere_switch_is_gone():
+    """Final review 13: GUARDS_EVERYWHERE was always True, so its branch in gate_git could never be false."""
+    assert not hasattr(gate_core, "GUARDS_EVERYWHERE")
 
 
-def test_a_folder_outside_git_gets_nothing_even_then(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(gate_core, "GUARDS_EVERYWHERE", True)
+def test_a_folder_outside_git_gets_nothing(tmp_path, capsys):
     folder = tmp_path / "loose"
     folder.mkdir()
 
@@ -400,3 +397,8 @@ def test_the_e2e_run_keeps_gits_own_variables_out(e2e_repo, monkeypatch):
     stage_code(e2e_repo)
 
     assert fire(shell(e2e_repo, 'git commit -m "save"')) == 0
+
+
+def test_the_no_test_command_text_quotes_the_script_path():
+    """Final review 8: an unquoted path breaks with a space in the user name (C:\\Users\\Jane Doe\\...)."""
+    assert f'`python "{gate_git.SET_SCRIPT}" "<command>"`' in gate_git.NO_TEST_COMMAND_TEXT

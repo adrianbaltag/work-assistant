@@ -26,7 +26,7 @@ import skill_runs  # noqa: E402
 EDIT_TOOLS = ("Write", "Edit", "MultiEdit")
 RULE = "skill-runs"
 DOCTOR_STEP = ("A setup checkup is due (the user sees the line). When the user has run /doctor and the reports are saved "
-               "as doctor-reports/YYYY-MM-DD.md in Claude Code's folder, run: python3 \"{script}\" done. "
+               "as doctor-reports/YYYY-MM-DD.md in Claude Code's folder, run: python \"{script}\" done. "
                "Report only: never suggest removing a safety rule, a deny rule or a gate.")
 
 

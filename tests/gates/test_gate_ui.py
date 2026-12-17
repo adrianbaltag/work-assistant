@@ -451,3 +451,15 @@ def test_a_yes_not_typed_by_a_person_says_so(repo, tmp_path, capsys):
     code, _, err = fire(write_event(repo, "templates/orders.html"), capsys)
     assert code == 2
     assert "not marked as typed by the engineer" in err
+
+
+def test_no_ask_yet_hands_python_and_a_quoted_path(repo, capsys):
+    """Final review 7: on Windows `python3` is often the Store stub; hooks.json uses `python`. A space in the
+    user name breaks an unquoted path."""
+    guards_on(repo)
+    ready(repo)
+    write(repo, "design-system/mockup-orders.html", PAGE)
+    _, _, err = fire(write_event(repo, "templates/orders.html"), capsys)
+    script = SCRIPTS.parent / "skills" / "ui-standards" / "scripts" / "mockup_yes.py"
+    assert f'run python "{script}" ask' in err
+    assert "python3" not in err

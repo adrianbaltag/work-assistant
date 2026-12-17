@@ -9,14 +9,15 @@ Where the folder is:
    check_setup.py writes it. Needed when Claude Code copied the plugin to its cache.
 
 Folder not found = door.py says so once at session start, and the ticket half does nothing
-(so no write is ever stopped by mistake).
+(so no write is ever stopped by mistake). The gates and helpers halves still run.
 """
 from pathlib import Path
 
 HOOK_FILE = "work_repos_hooks.py"
 POINTER = "ticket-flow-home.txt"
 NOT_FOUND = ("ticket-flow cannot find the Work Assistant folder. Run check_setup.py in that folder. "
-             "Until then the ticket-flow hooks do nothing.")
+             "Until then the ticket hooks (ticket folders, milestones, the dashboard) do nothing; the project checks "
+             "and the small helpers still run.")
 
 
 def claude_folder(env):
