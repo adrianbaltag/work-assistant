@@ -352,8 +352,10 @@ def outside(event):
 
 
 def judged_folder(path):
-    """(the git top folder of path, True), else (path's own folder, False): a file's is its nearest folder that
-    exists. (None, False): no path."""
+    """(the git top folder of path, True), else (its ticket folder, False). (None, False): no path.
+
+    Outside git (a new ticket folder has no git yet) the nearest folder that exists is walked up to its ticket
+    folder (ticket_folder, else marked_folder), so <ticket>/handoffs/HANDOFF.md is judged as handoffs/HANDOFF.md."""
     if not path:
         return None, False
     folder = Path(path)
@@ -362,7 +364,40 @@ def judged_folder(path):
     try:
         return Path(gate_core.git_strict(folder, "rev-parse", "--show-toplevel").strip()), True
     except gate_core.GitError:
-        return folder, False
+        return ticket_folder(folder) or marked_folder(folder), False
+
+
+PROJECT_MARKS = ("requirements.md", "handoffs", ".claude")   # what a project folder holds (ticket_start, clear-ticket)
+
+
+def ticket_folder(folder):
+    """The folder right under work_repos (settings.ini's work_repos_folder=) that folder is in, or None. The same
+    rule as project_note.work_project: capitals don't count; _templates, hidden folders and PROD_SCRIPTS (its tag
+    file) are no tickets."""
+    work_repos = gate_bring_in.work_repos_folder(gate_core.stand_in())
+    if work_repos is None:
+        return None
+    root, here = Path(work_repos).resolve(), Path(folder).resolve()
+    deep = len(root.parts)
+    if len(here.parts) <= deep or [p.casefold() for p in here.parts[:deep]] != [p.casefold() for p in root.parts]:
+        return None
+    ticket = Path(*here.parts[:deep + 1])
+    if ticket.name.startswith(("_", ".")) or (ticket / gate_bring_in.TAG).is_file():
+        return None
+    return ticket
+
+
+def marked_folder(folder):
+    """A folder outside work_repos: the nearest folder at or above it that holds a PROJECT_MARKS item, never the home
+    folder or above (home holds ~/.claude). None found = folder itself."""
+    home = Path.home().resolve()
+    for place in [folder, *Path(folder).parents]:
+        resolved = place.resolve()
+        if resolved == home or resolved in home.parents:
+            break
+        if any((place / mark).exists() for mark in PROJECT_MARKS):
+            return place
+    return folder
 
 
 def outside_edit(folder, config, event, file, explain_page):

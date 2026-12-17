@@ -590,3 +590,37 @@ def test_a_skill_file_in_an_exempt_folder_is_still_watched(repo):
     gate_edit.check_agent_text(repo, config, "s1", "scripts/skills/a/SKILL.md")
 
     assert "WOULD-BLOCK writing-for-agents scripts/skills/a/SKILL.md" in log_of(repo)
+
+
+# ---------- the gates.json guard: no git yet (final review must-fix 2), capitals (note 12) ----------
+
+def fire_write(cwd, file):
+    import io
+    import json
+
+    import gates
+    event = {"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": str(cwd), "tool_name": "Write",
+             "tool_input": {"file_path": str(file), "content": json.dumps({"new_guards": "off"})}}
+    return gates.main(stdin=io.StringIO(json.dumps(event)))
+
+
+def test_a_gates_json_write_in_a_folder_with_no_git_is_refused(tmp_path, capsys):
+    """A ticket folder with a .claude/ folder (settings, dashboard messages) but no gates.json and no git yet."""
+    ticket = tmp_path / "T-1"
+    write(ticket, ".claude/settings.local.json", "{}")
+
+    assert fire_write(ticket, ticket / ".claude" / "gates.json") == 2
+    assert "gates-file" in capsys.readouterr().err
+    assert not (ticket / ".claude" / "gates.json").exists()
+
+
+@pytest.mark.parametrize("name", [".Claude/Gates.json", ".CLAUDE/GATES.JSON"])
+def test_a_gates_json_write_with_other_capitals_is_refused(repo, name, capsys):
+    assert fire_write(repo, repo / name) == 2
+    assert "gates-file" in capsys.readouterr().err
+
+
+def test_the_gates_file_guard_ignores_capitals(repo):
+    gate_edit.check_gates_file(repo, "s1", ".Claude/Gates.JSON")
+
+    assert "gates-file .Claude/Gates.JSON" in log_of(repo)
