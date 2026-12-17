@@ -79,6 +79,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 
 ## Rules
 
+Git: branch, push
+
 - PUBLIC repo: never commit tokens, real Slack workspace/user/channel IDs, or company URLs. Tests use made-up IDs.
 - Text or code copied from another project ships with its licence file: check this in the plan.
   <!-- Retro 2026-12-05: a draw.io side file (Apache-2.0) reached review before anyone asked. -->
