@@ -396,7 +396,8 @@ reads what Claude Code sends once, then runs two halves in that same Python:
    typed the pick yourself (`main, no push` or `branch, push`), and only as you typed it.
    The test guards (0.2.34): from 0.3.7 Claude's `git commit` no longer runs `tests/e2e`: those run by hand,
    only before shipping. From 0.3.8 the `build-milestone` and `tdd` skills run only the milestone's test files
-   after each test and each repair: the whole suite runs once before the review and once before the tick.
+   after each test and each repair (from 0.3.9 also after a bug fix): the whole suite runs once before the
+   review and once before the tick.
    The hook fires before the command runs, so what an earlier `git add` or `git rm` in the
    same command names counts as staged (0.2.36). A shell delete of a test file (`rm`, `git rm`, `del`, `erase`, `Remove-Item`, `ri`), or a
    commit that deletes one, is refused; your own hand-typed commit only logs it. Claude never edits

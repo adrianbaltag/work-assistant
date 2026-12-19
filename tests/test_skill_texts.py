@@ -653,6 +653,7 @@ SUITE_ONCE = [
     ("build-milestone", "SKILL.md", "Fix only that. Run this milestone's test files"),
     ("build-milestone", "at-reviewer-back.md", "leaves it when the milestone's test files pass"),
     ("tdd", "SKILL.md", "Run the test files of the code you are changing"),
+    ("build-milestone", "BUGS.md", "Run this milestone's test files, then the command"),      # 0.3.9
 ]
 
 
@@ -661,5 +662,5 @@ def test_the_whole_suite_is_not_run_after_every_test_or_repair(name, file, marke
     text = read(name, file)
     assert marker in text
     for old in ("Run the WHOLE suite", "Fix only that. Run the whole suite.", "Run all the tests.",
-                "leaves it when the whole suite passes"):
+                "leaves it when the whole suite passes", "Run the whole suite, then the command"):
         assert old not in text

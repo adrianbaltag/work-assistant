@@ -23,9 +23,9 @@ once, or a test that fails and you cannot say why. Do the steps in order. No fix
    tag, such as `[DEBUG-x1]`.
    Done when: one cause's prediction came true.
 5. **Fix it.** The shrunk case becomes a failing test (the Step 2 rule: watch it fail first).
-   Fix the cause, not the place where the error showed. Run the whole suite, then the command
-   from step 1 on the first, full case.
-   Done when: the new test passes and the suite is green.
+   Fix the cause, not the place where the error showed.
+   Run this milestone's test files, then the command from step 1 on the first, full case.
+   Done when: the new test passes and those test files are green.
 6. **Clean up.** Remove every debug log: search for the tag, nothing is left. Tell the engineer
    in two or three lines: the cause, the fix, the test that guards it.
 

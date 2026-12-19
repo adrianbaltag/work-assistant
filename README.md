@@ -466,8 +466,8 @@ Good to know:
   and a push refused for a missing line says to ask you. The pasted `work_repos\CLAUDE.md` block says the same.
 - **Test rules (ticket-flow 0.2.34).** Claude can't delete a test file. From 0.3.7 a commit no longer runs
   the tests in `tests\e2e`: run them yourself, only before shipping. From 0.3.8 Claude runs only the
-  milestone's test files after each test and each repair: the whole suite runs once before the review
-  and once before the tick. No test command set
+  milestone's test files after each test and each repair (from 0.3.9 also after a bug fix): the whole
+  suite runs once before the review and once before the tick. No test command set
   yet: Claude finds it and gives you one line to type yourself, for example
   `python <plugin folder>\scripts\set_test_command.py "python -m pytest -q"`. It saves the command in
   the project's `.claude\gates.json`, which only you change.
