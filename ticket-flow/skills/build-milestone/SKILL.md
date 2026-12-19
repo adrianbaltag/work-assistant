@@ -102,9 +102,9 @@ Python logging: follow the laptop's rules, which a hook hands at your first `.py
    must never send, delete or change X). Keep it, and after step 3 break the code on purpose
    once (take out the check that stops X): the test must go red. Then undo the break.
 3. **Write the smallest code** that makes it pass. No options "for later".
-4. **Run this milestone's test files**, not only the new test. The whole suite waits for Step 3:
-   a full run after every test costs minutes and tokens. Report every failure by name, even one
-   you did not cause.
+4. **Run this milestone's test files**, not only the new test. The whole suite and the browser
+   tests run once, at the end, after the last milestone: a full run per milestone costs minutes
+   and tokens. Report every failure by name, even one you did not cause.
 5. **Tidy up** names and repeats while the suite stays green. No new behaviour here.
 6. Next behaviour: back to 1.
 
@@ -134,12 +134,21 @@ Read the milestone's "Done when" and get exactly that proof.
 
 | "Done when" says | The proof | Then |
 |---|---|---|
-| Named tests pass | Run the whole suite now. Read all of the output: those tests exist and pass, nothing fails, no errors. | Quote the result, for example "6 passed". |
-| `user check — ...` | The engineer does the looking, by the rules in "A user check" below: you show where to look, they say what they see. | Wait for their answer, then compare. No answer, or "not yet", is not a pass. |
+| Named tests pass | Run this milestone's test files now. The last milestone: also the whole suite and the browser tests, once. Read all of the output: those tests exist and pass, nothing fails, no errors. | Quote the result, for example "6 passed". |
+| `user check — ...` | By the rules in "A user check" below: a fresh agent holds the output against the real thing, or the engineer looks when only their eye can judge. | Show the report, or wait for their answer, then compare. No answer, or "not yet", is not a pass. |
 | Both | Both. Tests first. | |
 
-**A user check.** The engineer's own eyes are the proof, so the engineer does the looking. In
-every user check, whatever it checks (a count, a value, a file, a screen, a list of changes):
+**A user check.** Two kinds:
+
+- **Output held against the real thing** (a list against a folder, a count against a file): a
+  fresh-context agent does the looking, because it has not seen the build, so it looks without
+  bias. Give it what to run (read only, a dry run only) and where to look, never the answer you
+  expect. Show the engineer its report, with its last line: it
+  matches, or it does not and why.
+- **A look only the engineer can judge** (a page, a mock-up, a picture): the engineer looks, by
+  the steps below.
+
+When the engineer looks, whatever it checks:
 
 1. Show what to look at: what to open or run, and where to look. One step at a time.
 2. Ask an open question: "What do you see there?", "How many rows do you count?"
@@ -159,7 +168,7 @@ These are not proof:
 
 - an earlier run, or "should pass now", "looks right", "probably"
 - a test that passes for another milestone
-- another agent saying it worked: run the tests yourself
+- another agent saying the tests passed: run the tests yourself
 - green tests, when "Done when" asks for a user check
 - the engineer's "yes" to an answer you said first: ask again, with an open question
 - output in the chat, from a `!` command or a paste: it is shown, not checked. Ask what
@@ -292,7 +301,7 @@ and checks the whole milestone: see "Picked up from an earlier session" in `REPA
    - Write a test that shows the problem, and watch it fail. If it passes, it does not show
      the problem yet. If the problem cannot be shown in a test, tell the engineer and ask
      how to go on.
-   - Fix only that. Run this milestone's test files: the whole suite runs once more in Step 6.
+   - Fix only that. Run this milestone's test files.
 
 **Does it need a new review?**
 
@@ -321,7 +330,8 @@ review said `VERDICT: PASS`, or every "must fix" is fixed or is under "Left as i
 In this order:
 
 1. If any code changed since Step 3, or this session never ran Step 3 (a picked-up milestone
-   with nothing open), run the whole suite once more.
+   with nothing open), run this milestone's test files once more (the last milestone: also the
+   whole suite and the browser tests).
 2. Tick it in `requirements.md`: `- [x] M<n> — ...`. This one line only.
 3. In `handoffs/HANDOFF.md`, add ONE line under `## Last update`:
    `YYYY-MM-DD — M<n> ticked, <proof>, <review>`. The last part says how the review ended,
@@ -371,7 +381,7 @@ Part 2 (the reply) and "Close the ticket".
 | Mistake | Do this instead |
 |---|---|
 | Starting the next milestone "because there is time" | One per session. Stop. |
-| Ticking in the same message as a code change, with no run after it | Run the suite, then tick |
+| Ticking in the same message as a code change, with no run after it | Run the milestone's test files, then tick |
 | Telling the reviewer what you did, why it is right, or how risky the job is | The diff and the three paths. In a repair check also the old findings, word for word. Nothing else. |
 | Sending fixes back to the same reviewer | A new one every time |
 | Running the full review again after a repair, or in a new session | Only the first review is full. The next ones are repair checks on the findings in `review-notes.md`. |

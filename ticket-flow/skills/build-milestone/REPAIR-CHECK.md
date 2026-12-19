@@ -49,7 +49,7 @@ earlier session staged or knew about files. In this order:
    If `Repair checks so far` says 2 or more and a repair could follow, the stop rule's
    question goes in the same message.
 2. "Open" says `none`: the review is settled. No new proof and no repair check here: go to
-   Step 6 (its step 1 runs the suite once, so the tick has fresh proof).
+   Step 6 (its step 1 runs the milestone's test files once, so the tick has fresh proof).
 3. A finding is under "Open": for each one, see if its repair is there: a test that shows the
    problem, and it passes. If not, repair it now, test first. Stage nothing in this session:
    skip step 1 of "Repair what the engineer picked".

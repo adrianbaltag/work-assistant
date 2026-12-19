@@ -32,7 +32,8 @@ Not in a ticket folder run by the ticket-flow plugin: `build-milestone` runs tes
 1. Write one test. Run it. It must fail, and for the reason you expect.
 2. Write the least code that makes it pass. No extras for tests that do not exist yet.
 3. Run the test files of the code you are changing. Green: go to the next test. The whole suite runs
-   once, before the commit: a full run every round costs minutes and tokens.
+   once, at the end, before shipping, with the browser tests: a full run every round costs minutes
+   and tokens.
 
 One test point, one test, one small piece of code per round. Never write all the tests first: each
 test should use what the last round taught you. Checks on the wording of skill or docs files: one

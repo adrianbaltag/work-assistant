@@ -905,7 +905,8 @@ def test_a_user_check_asks_an_open_question_and_never_says_the_answer_first():
     assert "Never say the expected answer first" in step_3
     assert "Compare only after their answer" in step_3
     assert step_3.index("Ask an open question") < step_3.index("Compare only after their answer")
-    assert "In every user check" in step_3                       # a general rule, not only for counts
+    assert "When the engineer looks, whatever it checks" in step_3    # a general rule, not only for counts
+    assert "never the answer you expect" in step_3               # the fresh agent is not told the answer either
     assert "an answer you said first" in step_3                  # a "yes" to it is in the "not proof" list
     assert "ask what they see" in table_row(build, "Saying what a user check should show")
 
@@ -1364,7 +1365,7 @@ def test_closing_names_retro_as_the_one_way_to_give_flow_feedback():
     assert "in one line that `/retro` is the way to say what to change in this flow" in told
     assert told.rstrip().endswith("Stop.") and "?" not in told
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.3.9"
+    assert meta["version"] == "0.3.10"
 
 
 def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
@@ -1979,9 +1980,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_3_9():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md)
+def test_the_plugin_version_is_0_3_10():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.3.9"
+    assert meta["version"] == "0.3.10"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

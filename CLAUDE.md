@@ -7,9 +7,10 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 
 ## Run and test
 
-- Tests: `.venv/bin/python -m pytest` (Mac). All must pass before any commit.
+- Tests: `.venv/bin/python -m pytest <the milestone's test files>` (Mac) while building and before its commit.
+  The whole suite (`.venv/bin/python -m pytest`, browser tests left out) and the browser tests (`pytest tests/e2e`)
+  run once, at the end, before shipping: a full run takes minutes.
   The second brain is off in tests unless a test is marked `real_brain` (`tests/conftest.py`).
-  Browser tests (`tests/e2e`) are left out of that run; run them by name (`pytest tests/e2e`) only before shipping.
 - App: `.venv/bin/python app.py` → http://127.0.0.1:5050. Restart it after every code change.
 - Ruff: `ruff check --select T201,LOG,G <files>` (ruff is global, not in `.venv`).
 - Setup check with real logins: `.venv/bin/python check_setup.py` (sends one tiny real Claude message).
