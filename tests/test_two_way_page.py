@@ -1,25 +1,28 @@
 """Two-way, the page's side: Note / Blocker / Unblock sent from a project card.
 
-The user's blocker lives in the card field my_blocker. "Blocked" and the shown status are worked out
-each time, never stored. A card that follows a work folder also leaves each message for Claude
-(dashboard_inbox). Everything is made up: fake folders (tmp_path), fake names, a fake Claude.
+The user's blocker lives in the overview field my_blocker. "Blocked" and the shown status are worked out
+each time, never stored. Since M3b a message is one line under ## Last update of the project's handoff.md in the
+second brain, and Claude reads it in its next session: nothing is left in the work folder.
+Everything is made up: fake folders (tmp_path), fake names, a fake Claude.
 """
 import time
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+import brain_projects
 import claude_chat
-import dashboard_inbox
 import notes
-import project_note as pn
+import second_brain
 from app import create_app
 
 NOW = datetime(2026, 11, 18, 9, 30)
 TODAY = time.strftime("%Y-%m-%d")
-NOTE = "---\ntitle: Demo\nstatus: active\nblocked_by:\n---\nbody text\n\n## History\n- 2026-10-01 · you · first\n"
-LOG = "# TEST-101 — Tracking log\n\n## Now working on\n{now}\n\n## Next up\nM3 — email the report\n\n## Last update\n2026-11-17 — M1 ticked\n"
+HANDOFF = ("# DEMO-1: handoff\n\n## Now working on\nM2 — parse the file\n\n## Next up\nM3 — email the report\n\n"
+           "## Last update\n- 2026-10-01 — first\n")
+REQUIREMENTS = "# DEMO-1 — requirements\n\n## Milestones\n- [ ] M1 — go · Done when: 1 test\n"     # so it is no idea
 PENDING = "PENDING (Dana, 2026-11-17): waiting for the lab key. M2 — parse the file"
 
 
@@ -82,29 +85,26 @@ URL = "/api/projects/DEMO-1"
 LINKED = "/api/projects/TEST-101"
 
 
-def note_of(projects, project_id="DEMO-1"):
-    return (projects / project_id / notes.NOTE_FILE).read_text(encoding="utf-8")
+def page_of(brain, project_id="DEMO-1", name="handoff.md"):
+    return (brain / "projects" / project_id / name).read_text(encoding="utf-8")
 
 
-def fields_of(projects, project_id="DEMO-1"):
-    return notes.parse_note(note_of(projects, project_id))[0]
+def overview_of(brain, project_id="DEMO-1"):
+    return brain_projects.read_overview(brain / "projects" / project_id)
 
 
-def history_of(projects, project_id="DEMO-1"):
-    return notes.read_history(note_of(projects, project_id))
+def history_of(brain, project_id="DEMO-1"):
+    return brain_projects.read_history(page_of(brain, project_id))
 
 
-def synced_of(projects, project_id="TEST-101"):
-    fields = fields_of(projects, project_id)
-    return {k: fields.get(k, "") for k in notes.SYNCED_FIELDS}
+def both_pages(brain, project_id="DEMO-1"):
+    """The bytes of overview.md and handoff.md (None = no such page): what "changes nothing" is held against."""
+    folder = brain / "projects" / project_id
+    return [(folder / name).read_bytes() if (folder / name).is_file() else None for name in ("overview.md", "handoff.md")]
 
 
 def row_of(client, project_id):
     return next(p for p in client.get("/api/projects").json["projects"] if p["id"] == project_id)
-
-
-def inbox_files(folder):
-    return sorted((folder / dashboard_inbox.INBOX_DIR).glob("*.json"))
 
 
 def temp_files(folder):
@@ -112,27 +112,30 @@ def temp_files(folder):
 
 
 @pytest.fixture
-def projects(tmp_path):
-    """The projects folder with DEMO-1: a card with no Claude folder."""
-    folder = tmp_path / "projects"
-    (folder / "DEMO-1").mkdir(parents=True)
-    (folder / "DEMO-1" / notes.NOTE_FILE).write_text(NOTE, encoding="utf-8")
-    return folder
+def brain(tmp_path):
+    """A made-up brain with DEMO-1: a project with no repo, a handoff and a requirements page."""
+    brain = tmp_path / "brain"
+    (brain / "projects").mkdir(parents=True)
+    (brain / "index.md").write_text(second_brain.starter_index(), encoding="utf-8")
+    folder = brain_projects.new_project(brain, "DEMO-1", "Demo", "A goal.")
+    (folder / "handoff.md").write_text(HANDOFF, encoding="utf-8")
+    (folder / "requirements.md").write_text(REQUIREMENTS, encoding="utf-8")
+    return brain
 
 
 @pytest.fixture
-def work(tmp_path, projects):
-    """work_repos/TEST-101 with a tracking log, and its card TEST-101 that follows it (a linked card)."""
+def work(tmp_path, brain):
+    """work_repos with TEST-101: a project whose repo folder is there (a linked project)."""
     folder = tmp_path / "work_repos" / "TEST-101"
     folder.mkdir(parents=True)
-    (folder / pn.TRACKING_LOG).write_text(LOG.format(now="M2 — parse the file"), encoding="utf-8")
-    pn.create(projects, folder, "", "", NOW)
+    (folder / "job.py").write_text("print('hi')\n", encoding="utf-8")
+    brain_projects.new_project(brain, "TEST-101", "Linked", "A goal.")
     return folder
 
 
 @pytest.fixture
-def client(tmp_path, projects):
-    app = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"))
+def client(tmp_path, brain):
+    app = create_app(brain, work_repos_folder=str(tmp_path / "work_repos"))
     app.config.update(TESTING=True)
     return app.test_client()
 
@@ -141,92 +144,94 @@ def send(client, kind, text="", url=URL):
     return client.post(f"{url}/message", json={"kind": kind, "text": text})
 
 
-def test_a_note_becomes_one_history_line_by_you_and_keeps_the_rest_of_the_note(projects, client):
+def test_a_note_becomes_one_dated_line_and_keeps_the_rest_of_the_pages(brain, client):
+    overview = both_pages(brain)[0]
     response = send(client, "note", "Dana wants  the csv\nby Friday")
-    assert response.status_code == 200 and response.json["sent"] is False
-    assert history_of(projects)[0] == {"date": TODAY, "who": "you", "text": "Dana wants the csv by Friday"}
-    assert history_of(projects)[1]["text"] == "first"
-    assert "body text" in note_of(projects) and fields_of(projects)["title"] == "Demo"
-    assert temp_files(projects / "DEMO-1") == []
+    assert response.status_code == 200
+    assert history_of(brain)[0] == {"date": TODAY, "text": "Dashboard note: Dana wants the csv by Friday"}
+    assert history_of(brain)[1] == {"date": "2026-10-01", "text": "first"}
+    assert "M2 — parse the file" in page_of(brain) and both_pages(brain)[0] == overview
+    assert temp_files(brain / "projects" / "DEMO-1") == []
 
 
-def test_a_note_needs_no_stamp_and_never_says_the_note_changed(projects, client):
-    """Someone (Claude Code, an editor) saved note.md after the card was opened: the note still goes in, on top of theirs."""
+def test_a_note_needs_no_stamp_and_never_says_the_page_changed(brain, client):
+    """Someone (Claude Code, an editor) saved handoff.md after the card was opened: the note still goes in, on top of theirs."""
     client.get(URL)                                               # the card is open
-    note = projects / "DEMO-1" / notes.NOTE_FILE
-    note.write_text(NOTE.replace("body text", "body text\nadded by someone else"), encoding="utf-8")
+    handoff = brain / "projects" / "DEMO-1" / "handoff.md"
+    handoff.write_text(HANDOFF.replace("M2 — parse the file", "M2 — parse the file\nadded by someone else"),
+                       encoding="utf-8")
     response = send(client, "note", "mine")
     assert response.status_code == 200
-    assert "added by someone else" in note_of(projects) and history_of(projects)[0]["text"] == "mine"
+    assert "added by someone else" in page_of(brain) and history_of(brain)[0]["text"] == "Dashboard note: mine"
 
 
-def test_the_answer_says_what_the_note_looked_like_before_and_after(projects, client):
-    """The page keeps its own "did the note change?" check honest with these two stamps."""
-    before = notes.note_stamp(projects / "DEMO-1")
+def test_the_answer_says_what_the_pages_looked_like_before_and_after(brain, client):
+    """The page keeps its own "did the page change?" check honest with these two stamps."""
+    before = brain_projects.card_stamp(brain / "projects" / "DEMO-1")
     answer = send(client, "note", "hello").json
-    assert answer["before"] == before and answer["stamp"] == notes.note_stamp(projects / "DEMO-1")
+    assert answer["before"] == before and answer["stamp"] == brain_projects.card_stamp(brain / "projects" / "DEMO-1")
+    assert answer["stamp"] != before
 
 
-def test_a_blocker_sets_my_blocker_and_never_status_or_blocked_by(projects, client):
+def test_a_blocker_sets_my_blocker_and_never_the_handoff_status(brain, client):
     response = send(client, "blocker", "waiting for Dana")
     assert response.status_code == 200
-    fields = fields_of(projects)
-    assert fields["my_blocker"] == "waiting for Dana"
-    assert (fields["status"], fields["blocked_by"]) == ("active", "")
-    assert history_of(projects)[0] == {"date": TODAY, "who": "you", "text": "Blocker: waiting for Dana"}
+    assert overview_of(brain)["my_blocker"] == "waiting for Dana"
+    assert history_of(brain)[0] == {"date": TODAY, "text": "Dashboard blocker: waiting for Dana"}
+    assert "M2 — parse the file" in page_of(brain)              # Now working on is Claude's: untouched
     row = row_of(client, "DEMO-1")
     assert row["blocked"] is True and row["shown_status"] == "pending" and row["status"] == "active"
     assert row["blockers"] == [{"by": "you", "text": "waiting for Dana"}]
     assert client.get(URL).json["project"]["blockers"] == row["blockers"]        # the card shows it too
 
 
-def test_unblock_clears_my_blocker_and_the_project_is_active_again(projects, client):
+def test_unblock_clears_my_blocker_and_the_project_is_active_again(brain, client):
     send(client, "blocker", "waiting for Dana")
     response = send(client, "unblock")                             # no words needed
     assert response.status_code == 200
-    assert fields_of(projects)["my_blocker"] == ""
-    assert history_of(projects)[0]["text"] == "Unblocked"
+    assert overview_of(brain)["my_blocker"] == ""
+    assert history_of(brain)[0]["text"] == "Dashboard unblock"
     row = row_of(client, "DEMO-1")
     assert row["blocked"] is False and row["shown_status"] == "active"
 
 
-def test_unblock_with_words_keeps_them_in_the_history(projects, client):
+def test_unblock_with_words_keeps_them_in_the_history(brain, client):
     send(client, "blocker", "waiting for Dana")
     send(client, "unblock", "Dana sent the key")
-    assert history_of(projects)[0]["text"] == "Unblocked: Dana sent the key"
+    assert history_of(brain)[0]["text"] == "Dashboard unblock: Dana sent the key"
 
 
-def test_a_second_blocker_replaces_the_reason(projects, client):
+def test_a_second_blocker_replaces_the_reason(brain, client):
     send(client, "blocker", "waiting for Dana")
     send(client, "blocker", "now waiting for the lab")
-    assert fields_of(projects)["my_blocker"] == "now waiting for the lab"
+    assert overview_of(brain)["my_blocker"] == "now waiting for the lab"
 
 
-def test_unblock_without_a_blocker_is_refused_and_changes_nothing(projects, client):
-    before = note_of(projects)
+def test_unblock_without_a_blocker_is_refused_and_changes_nothing(brain, client):
+    before = both_pages(brain)
     response = send(client, "unblock")
     assert response.status_code == 400 and "already off" in response.json["error"]
-    assert note_of(projects) == before
+    assert both_pages(brain) == before
 
 
 @pytest.mark.parametrize("kind", ["note", "blocker"])
-def test_a_note_or_blocker_with_no_words_is_refused_and_changes_nothing(projects, client, kind):
-    before = note_of(projects)
+def test_a_note_or_blocker_with_no_words_is_refused_and_changes_nothing(brain, client, kind):
+    before = both_pages(brain)
     response = send(client, kind, "  \n ")
     assert response.status_code == 400 and "Type a few words" in response.json["error"]
-    assert note_of(projects) == before
+    assert both_pages(brain) == before
 
 
 @pytest.mark.parametrize("body", [{"kind": "shout", "text": "x"}, {"kind": "note"}, {"text": "x"},
                                   {"kind": "note", "text": 5}, ["note"], "note"])
-def test_an_odd_message_body_gives_a_plain_json_error_and_changes_nothing(projects, client, body):
-    before = note_of(projects)
+def test_an_odd_message_body_gives_a_plain_json_error_and_changes_nothing(brain, client, body):
+    before = both_pages(brain)
     response = client.post(f"{URL}/message", json=body)
     assert response.status_code == 400 and response.is_json and response.json["error"]
-    assert note_of(projects) == before
+    assert both_pages(brain) == before
 
 
-def test_a_message_body_that_is_not_json_gives_a_plain_json_error(projects, client):
+def test_a_message_body_that_is_not_json_gives_a_plain_json_error(client):
     response = client.post(f"{URL}/message", data="not json", content_type="text/plain")
     assert response.status_code == 400 and response.is_json and response.json["error"]
 
@@ -235,190 +240,81 @@ def test_a_message_for_an_unknown_project_is_404(client):
     assert send(client, "note", "x", url="/api/projects/NOPE").status_code == 404
 
 
-def test_a_message_from_another_website_is_refused(projects, client):
-    before = note_of(projects)
+def test_a_message_from_another_website_is_refused(brain, client):
+    before = both_pages(brain)
     response = client.post(f"{URL}/message", json={"kind": "note", "text": "x"}, headers={"Origin": "https://evil.example"})
-    assert response.status_code == 403 and note_of(projects) == before
+    assert response.status_code == 403 and both_pages(brain) == before
 
 
-def test_a_note_on_a_card_without_a_fields_block_still_goes_in(projects, client):
-    (projects / "loose").mkdir()
-    (projects / "loose" / notes.NOTE_FILE).write_text("just text\n", encoding="utf-8")
-    assert send(client, "note", "first", url="/api/projects/loose").status_code == 200
-    assert history_of(projects, "loose")[0]["text"] == "first" and "just text" in note_of(projects, "loose")
+def test_a_note_on_a_handoff_without_its_last_update_heading_still_goes_in(brain, client):
+    handoff = brain / "projects" / "DEMO-1" / "handoff.md"
+    handoff.write_text("# DEMO-1: handoff\n\n## Now working on\nthe parser\n\n## Next up\nthe email\n",
+                       encoding="utf-8")
+    assert send(client, "note", "first").status_code == 200
+    assert history_of(brain)[0]["text"] == "Dashboard note: first" and "the parser" in page_of(brain)
 
 
-def test_a_broken_character_is_refused_and_keeps_the_note(projects, client):
-    before = (projects / "DEMO-1" / notes.NOTE_FILE).read_bytes()
+def test_a_broken_character_is_refused_and_keeps_the_pages(brain, client):
+    before = both_pages(brain)
     response = send(client, "note", "half an emoji \ud83d")
     assert response.status_code == 400 and "broken character" in response.json["error"]
-    assert (projects / "DEMO-1" / notes.NOTE_FILE).read_bytes() == before
-    assert temp_files(projects / "DEMO-1") == []
+    assert both_pages(brain) == before
+    assert temp_files(brain / "projects" / "DEMO-1") == []
 
 
-def test_a_locked_note_gives_the_plain_message_and_changes_nothing(projects, client, monkeypatch):
-    before = note_of(projects)
+@pytest.mark.parametrize("locked_page", ["handoff.md", "both pages"])
+def test_a_locked_page_gives_the_plain_message_and_changes_nothing(brain, client, monkeypatch, locked_page):
+    """A blocker writes overview.md (my_blocker), then handoff.md (its line). When the second write fails, the first
+    is put back: no blocker without its line."""
+    before = both_pages(brain)
+    real = notes.os.replace
 
-    def locked(*args, **kwargs):
-        raise PermissionError(13, "in use")
+    def locked(src, dst):
+        if locked_page == "both pages" or Path(dst).name == "handoff.md":
+            raise PermissionError(13, "in use")
+        real(src, dst)
     monkeypatch.setattr(notes.os, "replace", locked)
     response = send(client, "blocker", "waiting for Dana")
     assert response.status_code == 400 and "open in another program" in response.json["error"]
-    assert note_of(projects) == before
+    assert both_pages(brain) == before
 
 
-def test_a_note_that_is_not_utf8_gives_the_plain_message(projects, client):
-    (projects / "DEMO-1" / notes.NOTE_FILE).write_bytes("---\ntitle: Café\n---\n".encode("cp1252"))
+def test_a_handoff_that_is_not_utf8_gives_the_plain_message(brain, client):
+    (brain / "projects" / "DEMO-1" / "handoff.md").write_bytes("# Café\n".encode("cp1252"))
     response = send(client, "note", "hello")
     assert response.status_code == 400 and "UTF-8" in response.json["error"]
 
 
-def test_a_save_by_someone_else_at_the_same_moment_is_never_overwritten(projects, client, monkeypatch):
-    """note.md changes between our read and our save: we read again and add the line on top of their text."""
-    real, calls = notes.write_note, []
-
-    def someone_saves_first(folder, text, stamp, now, force=False):
-        if not calls:
-            calls.append("x")
-            note = folder / notes.NOTE_FILE
-            note.write_text(note.read_text(encoding="utf-8").replace("body text", "body text\ntheirs"), encoding="utf-8")
-        return real(folder, text, stamp, now, force)
-    monkeypatch.setattr(notes, "write_note", someone_saves_first)
-    assert send(client, "note", "mine").status_code == 200
-    assert "theirs" in note_of(projects) and history_of(projects)[0]["text"] == "mine"
-    assert len([h for h in history_of(projects) if h["text"] == "mine"]) == 1
+def test_a_secret_in_a_message_is_refused_and_changes_nothing(brain, client):
+    before = both_pages(brain)
+    response = send(client, "note", "the password: Summer2026!")
+    assert response.status_code == 400 and "secret" in response.json["error"].lower()
+    assert both_pages(brain) == before
 
 
-def test_a_note_that_keeps_changing_gives_a_plain_message(projects, client, monkeypatch):
-    def always_changed(*args, **kwargs):
-        raise notes.StaleNote()
-    monkeypatch.setattr(notes, "write_note", always_changed)
-    response = send(client, "note", "mine")
-    assert response.status_code == 400 and "send it again" in response.json["error"]
+# ---------- who blocks a project: you (my_blocker) and the log (PENDING in Now working on) ----------
 
-
-# ---------- a linked card: the message is also left for Claude ----------
-
-def test_a_note_on_a_linked_card_is_left_for_claude_with_the_same_words(projects, work, client):
-    response = send(client, "note", "Dana wants  the csv\nby Friday", url=LINKED)
-    assert response.status_code == 200 and response.json["sent"] is True
-    messages = dashboard_inbox.read_all(work)
-    assert [(m["kind"], m["text"], m["seen"]) for m in messages] == [("note", "Dana wants the csv by Friday", "")]
-    assert history_of(projects, "TEST-101")[0] == {"date": TODAY, "who": "you", "text": "Dana wants the csv by Friday"}
-
-
-def test_blocker_and_unblock_on_a_linked_card_reach_claude_and_leave_the_synced_fields_alone(projects, work, client):
-    before = synced_of(projects)
-    send(client, "blocker", "waiting for Dana", url=LINKED)
-    assert dashboard_inbox.active_blocker(dashboard_inbox.read_all(work))["text"] == "waiting for Dana"
-    assert fields_of(projects, "TEST-101")["my_blocker"] == "waiting for Dana"
-    row = row_of(client, "TEST-101")                               # this read also runs the sync
-    assert row["blockers"] == [{"by": "you", "text": "waiting for Dana"}] and row["shown_status"] == "pending"
-    assert synced_of(projects) == before
-
-    assert send(client, "unblock", url=LINKED).status_code == 200
-    messages = dashboard_inbox.read_all(work)
-    assert [m["kind"] for m in messages] == ["blocker", "unblock"] and messages[1]["text"] == ""
-    assert dashboard_inbox.active_blocker(messages) is None
-    assert row_of(client, "TEST-101")["shown_status"] == "active"
-
-
-def test_both_blockers_on_a_linked_card_and_active_only_when_both_are_gone(projects, work, client):
-    (work / pn.TRACKING_LOG).write_text(LOG.format(now=PENDING), encoding="utf-8")
-    send(client, "blocker", "waiting for Dana", url=LINKED)
-    row = row_of(client, "TEST-101")
+def test_both_blockers_show_and_the_project_is_active_only_when_both_are_gone(brain, client):
+    folder = brain / "projects" / "DEMO-1"
+    brain_projects.set_section(folder, "## Now working on", PENDING)
+    send(client, "blocker", "waiting for Dana")
+    row = row_of(client, "DEMO-1")
     assert row["blockers"] == [{"by": "you", "text": "waiting for Dana"},
                                {"by": "log", "text": "waiting for the lab key."}]
-    send(client, "unblock", url=LINKED)
-    row = row_of(client, "TEST-101")
+    send(client, "unblock")
+    row = row_of(client, "DEMO-1")
     assert [b["by"] for b in row["blockers"]] == ["log"] and row["shown_status"] == "pending"
-    (work / pn.TRACKING_LOG).write_text(LOG.format(now="M2 — parse the file, once more"), encoding="utf-8")
-    row = row_of(client, "TEST-101")
+    brain_projects.set_section(folder, "## Now working on", "M2 — parse the file, once more")
+    row = row_of(client, "DEMO-1")
     assert row["blockers"] == [] and row["shown_status"] == "active"
 
 
-def test_a_card_with_no_claude_folder_leaves_no_message_file(tmp_path, projects, client):
-    info = tmp_path / "info"
-    info.mkdir()
-    note = projects / "DEMO-1" / notes.NOTE_FILE
-    note.write_text(notes.set_fields(NOTE, {"folder": str(info)}), encoding="utf-8")    # folder: alone = information
-    response = send(client, "note", "hello")
-    assert response.status_code == 200 and response.json["sent"] is False
-    assert inbox_files(info) == [] and client.get(URL).json["messages"] is None
-
-
-def test_work_folder_away_nothing_is_sent_and_nothing_changes(projects, work, client, caplog):
-    away = work.with_name("TEST-101-moved")
-    work.rename(away)
-    before = note_of(projects, "TEST-101")
-    response = send(client, "note", "hello", url=LINKED)
-    assert response.status_code == 400
-    error = response.json["error"]
-    assert "Not sent" in error and "work folder" in error and "send it again" in error
-    assert note_of(projects, "TEST-101") == before and inbox_files(away) == []
-    assert "TEST-101" in caplog.text and "is not there" in caplog.text          # what failed and why, for the terminal
-
-
-@pytest.mark.parametrize("problem", [OSError(28, "No space left on device"), notes.Locked("x is locked")])
-def test_message_file_cannot_be_written_so_the_card_is_put_back_and_the_error_says_so(projects, work, client,
-                                                                                    monkeypatch, problem, caplog):
-    before = note_of(projects, "TEST-101")
-
-    def fails(*args, **kwargs):
-        raise problem
-    monkeypatch.setattr(dashboard_inbox, "add", fails)
-    response = send(client, "blocker", "waiting for Dana", url=LINKED)
-    assert response.status_code == 400
-    assert "Not sent" in response.json["error"] and "Nothing was changed" in response.json["error"]
-    assert note_of(projects, "TEST-101") == before                 # no half result: no History line, no blocker
-    assert temp_files(projects / "TEST-101") == []
-    assert "could not be left in" in caplog.text and "waiting for Dana" not in caplog.text    # logged, without your words
-
-
-def test_message_file_fails_and_the_card_cannot_be_put_back_so_the_error_says_exactly_that(projects, work, client,
-                                                                                         monkeypatch, caplog):
-    """The worst case: the card is saved, the message file fails, and note.md changed in between so we must not undo."""
-    note = projects / "TEST-101" / notes.NOTE_FILE
-
-    def fails_after_someone_saved(*args, **kwargs):
-        note.write_text(note.read_text(encoding="utf-8") + "\nsaved by someone else\n", encoding="utf-8")
-        raise OSError(28, "No space left on device")
-    monkeypatch.setattr(dashboard_inbox, "add", fails_after_someone_saved)
-    response = send(client, "note", "hello", url=LINKED)
-    assert response.status_code == 400
-    error = response.json["error"]
-    assert "is on the card" in error and "Claude did NOT get it" in error
-    assert "saved by someone else" in note_of(projects, "TEST-101")      # their save is never thrown away
-    assert history_of(projects, "TEST-101")[0]["text"] == "hello"
-    assert "could not be put back" in caplog.text
-
-
-# ---------- the card: what was sent, and whether Claude has seen it ----------
-
-def test_the_card_lists_the_last_messages_with_waiting_or_seen(projects, work, client):
-    assert client.get(LINKED).json["messages"] == []               # linked, nothing sent yet
-    for text in ["one", "two", "three", "four"]:
-        send(client, "note", text, url=LINKED)
-    first_three = [m["id"] for m in dashboard_inbox.read_all(work)][:3]
-    dashboard_inbox.mark_seen(work, first_three, NOW)
-    shown_messages = client.get(LINKED).json["messages"]
-    assert [(m["kind"], m["text"], m["status"]) for m in shown_messages] == [
-        ("note", "four", "waiting for Claude"), ("note", "three", "seen by Claude 2026-11-18"),
-        ("note", "two", "seen by Claude 2026-11-18")]             # the newest three, newest first
-
-
-def test_the_card_still_opens_when_the_messages_cannot_be_read(projects, work, client, monkeypatch):
-    def fails(*args, **kwargs):
-        raise OSError(5, "Input/output error")
-    monkeypatch.setattr(dashboard_inbox, "read_all", fails)
-    response = client.get(LINKED)
-    assert response.status_code == 200 and response.json["messages"] == []
-
-
-def test_a_broken_message_file_does_not_stop_the_card(projects, work, client):
-    send(client, "note", "good one", url=LINKED)
-    (work / dashboard_inbox.INBOX_DIR / "20261118-000000-000000-bad.json").write_text("{not json", encoding="utf-8")
-    assert [m["text"] for m in client.get(LINKED).json["messages"]] == ["good one"]
+def test_a_message_on_a_project_with_a_repo_goes_to_the_brain_only(brain, work, client):
+    """No message file for Claude is left in the repo any more: it reads the handoff in its next session."""
+    assert send(client, "blocker", "waiting for Dana", url=LINKED).status_code == 200
+    assert overview_of(brain, "TEST-101")["my_blocker"] == "waiting for Dana"
+    assert sorted(path.name for path in work.iterdir()) == ["job.py"]
+    assert row_of(client, "TEST-101")["blockers"] == [{"by": "you", "text": "waiting for Dana"}]
 
 
 # ---------- Save on the card: only the fields the page sends ----------
@@ -428,36 +324,38 @@ def save_fields(client, url, fields):
     return client.post(f"{url}/fields", json={"fields": fields, "stamp": stamp})
 
 
-def test_save_writes_only_the_fields_it_was_sent(projects, client):
+def test_save_writes_only_the_fields_it_was_sent(brain, client):
     send(client, "blocker", "waiting for Dana")
     assert save_fields(client, URL, {"jira": "TEST-7"}).status_code == 200
-    fields = fields_of(projects)
-    assert (fields["jira"], fields["title"], fields["status"]) == ("TEST-7", "Demo", "active")
-    assert fields["my_blocker"] == "waiting for Dana"              # Save never touches the user's blocker
+    overview = overview_of(brain)
+    assert (overview["jira"], overview["title"]) == ("TEST-7", "Demo")
+    assert overview["my_blocker"] == "waiting for Dana"              # Save never touches the user's blocker
 
 
-def test_save_still_checks_what_it_was_sent(projects, client):
-    for bad in [{"title": "  "}, {"status": "done"}, {"priority": "urgent"}]:
+def test_save_still_checks_what_it_was_sent(brain, client):
+    before = both_pages(brain)
+    for bad in [{"title": "  "}, {"priority": "urgent"}]:
         assert save_fields(client, URL, bad).status_code == 400, bad
-    assert save_fields(client, URL, {"my_blocker": "sneaked in", "source": "work_repos"}).status_code == 200
-    assert "my_blocker" not in fields_of(projects) and "source" not in fields_of(projects)
+    assert both_pages(brain) == before
+    assert save_fields(client, URL, {"my_blocker": "sneaked in", "repo": "C:\\x", "status": "done"}).status_code == 200
+    overview = overview_of(brain)
+    assert overview["my_blocker"] == "" and overview["repo"] == ""
 
 
-def test_save_on_a_linked_card_can_never_overwrite_the_synced_values(projects, work, client):
-    before = synced_of(projects)
-    response = save_fields(client, LINKED, {"title": "New name", "status": "idea", "working_on": "x",
-                                            "next": "y", "blocked_by": "z"})
+def test_save_on_a_project_with_a_repo_can_never_overwrite_the_handoff(brain, work, client):
+    response = save_fields(client, LINKED, {"title": "New name", "working_on": "x", "next": "y", "status": "idea",
+                                            "blocked_by": "z"})
     assert response.status_code == 200
-    assert fields_of(projects, "TEST-101")["title"] == "New name"
-    assert synced_of(projects) == before
+    assert overview_of(brain, "TEST-101")["title"] == "New name"
+    assert not (brain / "projects" / "TEST-101" / "handoff.md").exists()      # Working on and Next are Claude's
 
 
-def test_the_card_says_whether_it_is_linked(projects, work, client):
+def test_the_card_says_whether_it_is_linked(brain, work, client):
     assert client.get(LINKED).json["project"]["linked"] is True
     assert client.get(URL).json["project"]["linked"] is False
 
 
-# ---------- Ask Claude on a linked card: never offers the four synced fields ----------
+# ---------- Ask Claude on a project with a repo: never offers Working on and Next ----------
 
 class FakeClaude:
     """Stands in for anthropic.Anthropic(). Remembers the request and gives a canned answer."""
@@ -476,7 +374,7 @@ class FakeClaude:
 
 
 CONTEXT = [{"type": "text", "text": "the project"}]
-EVERY_FIELD = ["title", "status", "working_on", "next", "blocked_by", "tags"]
+EVERY_FIELD = ["title", "tags", "working_on", "next"]
 
 
 def offered(fake):
@@ -487,56 +385,56 @@ def proposal_with(field, value="x"):
     return {"fields": [{"field": field, "value": value}], "history_line": "", "session_note": ""}
 
 
-def test_on_a_linked_card_claude_is_not_offered_the_synced_fields():
+def test_on_a_project_with_a_repo_claude_is_not_offered_working_on_and_next():
     fake = FakeClaude()
     claude_chat.ask(fake, "m", CONTEXT, [], "q", can_propose=True, linked=True)
     assert offered(fake) == ["title", "tags"]
-    assert "filled in from" in fake.request["system"]             # Claude is told why it can't change them
+    assert "has a repo" in fake.request["system"]             # Claude is told why it can't change them
 
 
-def test_on_a_card_with_no_claude_folder_claude_is_offered_todays_fields():
+def test_on_a_project_with_no_repo_claude_is_offered_every_field():
     fake = FakeClaude()
     claude_chat.ask(fake, "m", CONTEXT, [], "q", can_propose=True)
     assert offered(fake) == EVERY_FIELD
-    assert "filled in from" not in fake.request["system"]
+    assert "has a repo" not in fake.request["system"]
     claude_chat.ask(FakeClaude(), "m", CONTEXT, [], "q", can_propose=True, linked=True)
     assert offered(fake) == EVERY_FIELD and claude_chat.PROPOSE_FIELDS == EVERY_FIELD     # the linked list is its own copy
 
 
-@pytest.mark.parametrize("field", notes.SYNCED_FIELDS)
-def test_a_synced_field_proposed_on_a_linked_card_is_dropped_and_claude_says_why(field):
-    value = "pending" if field == "status" else "x"
-    answer, proposal = claude_chat.ask(FakeClaude(proposal_with(field, value)), "m", CONTEXT, [], "q",
+@pytest.mark.parametrize("field", claude_chat.HANDOFF_FIELDS)
+def test_a_handoff_field_proposed_on_a_project_with_a_repo_is_dropped_and_claude_says_why(field):
+    answer, proposal = claude_chat.ask(FakeClaude(proposal_with(field)), "m", CONTEXT, [], "q",
                                        can_propose=True, linked=True)
     assert proposal is None and field in answer
     with pytest.raises(ValueError, match=field):
-        claude_chat.clean_proposal(proposal_with(field, value), linked=True)
-    assert claude_chat.clean_proposal(proposal_with(field, value)) is not None         # fine on an unlinked card
+        claude_chat.clean_proposal(proposal_with(field), linked=True)
+    assert claude_chat.clean_proposal(proposal_with(field)) is not None         # fine on a project with no repo
 
 
-def test_the_app_tells_claude_when_the_card_is_linked(tmp_path, projects, work):
+def test_the_app_tells_claude_when_the_project_has_a_repo(tmp_path, brain, work):
     fake = FakeClaude()
-    client = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"), claude=lambda: fake).test_client()
+    client = create_app(brain, work_repos_folder=str(tmp_path / "work_repos"), claude=lambda: fake).test_client()
     client.post(f"{LINKED}/ask", json={"question": "Update it"})
     assert offered(fake) == ["title", "tags"]
     client.post(f"{URL}/ask", json={"question": "Update it"})
     assert offered(fake) == EVERY_FIELD
 
 
-def test_approve_on_a_linked_card_refuses_a_synced_field_and_changes_nothing(tmp_path, projects, work):
-    client = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"), claude=FakeClaude).test_client()
-    before = note_of(projects, "TEST-101")
-    body = {"proposal": proposal_with("status", "pending"), "stamp": notes.note_stamp(projects / "TEST-101")}
+def test_approve_on_a_project_with_a_repo_refuses_working_on_and_changes_nothing(tmp_path, brain, work):
+    client = create_app(brain, work_repos_folder=str(tmp_path / "work_repos"), claude=FakeClaude).test_client()
+    folder = brain / "projects" / "TEST-101"
+    before = (folder / "overview.md").read_bytes()
+    body = {"proposal": proposal_with("working_on"), "stamp": brain_projects.card_stamp(folder)}
     response = client.post(f"{LINKED}/apply", json=body)
-    assert response.status_code == 400 and "status" in response.json["error"]
-    assert note_of(projects, "TEST-101") == before
+    assert response.status_code == 400 and "working_on" in response.json["error"]
+    assert (folder / "overview.md").read_bytes() == before and not (folder / "handoff.md").exists()
     ok = client.post(f"{LINKED}/apply", json={**body, "proposal": proposal_with("title", "New name")})
-    assert ok.status_code == 200 and fields_of(projects, "TEST-101")["title"] == "New name"
+    assert ok.status_code == 200 and overview_of(brain, "TEST-101")["title"] == "New name"
 
 
-def test_the_global_ask_page_shows_the_status_the_dashboard_shows(projects, client):
+def test_the_global_ask_page_shows_the_status_the_dashboard_shows(tmp_path, brain, client):
     send(client, "blocker", "waiting for Dana")
-    blocks, _ = claude_chat.all_projects_context(projects, NOW)
-    heading = next(b["text"] for b in blocks if "DEMO-1/note.md" in b["text"]).splitlines()[0]
+    blocks, _ = claude_chat.all_projects_context(brain, str(tmp_path / "work_repos"), NOW)
+    heading = next(b["text"] for b in blocks if "DEMO-1/overview.md" in b["text"]).splitlines()[0]
     assert "status: pending" in heading and "blocked by you: waiting for Dana" in heading
     assert "my_blocker" in claude_chat.ALL_SYSTEM and "my_blocker" in claude_chat.SYSTEM

@@ -164,9 +164,9 @@ def test_the_card_cuts_history_lines_and_offers_read_more():
 
 # ---------- the card's long text boxes grow with their text (no click needed to read them) ----------
 
-def test_the_three_long_card_fields_are_boxes_that_grow():
+def test_the_two_long_card_fields_are_boxes_that_grow():
     card = (STATIC / "card.js").read_text(encoding="utf-8")
-    assert 'const GROWS = ["working_on", "next", "blocked_by"];' in card
+    assert 'const GROWS = ["working_on", "next"];' in card
     assert '<textarea class="grow"' in card           # a textarea wraps its text; an <input> shows one line only
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     assert "textarea.grow{" in css

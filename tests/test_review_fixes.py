@@ -6,14 +6,16 @@ All folders are fake (tmp_path), all IDs are made up, nothing touches the networ
 """
 import logging
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
 import app as app_module
+import brain_projects
 import claude_chat
 import notes
 import project_note as pn
+import second_brain
 import work_repos_hooks as hooks
 from app import create_app
 from test_project_note import history_of, projects, work_project
@@ -36,6 +38,14 @@ def client_for(folder, **kwargs):
     return app.test_client()
 
 
+def make_brain(tmp_path):
+    """A made-up second brain: its index and an empty projects/ folder."""
+    brain = tmp_path / "brain"
+    (brain / "projects").mkdir(parents=True)
+    (brain / "index.md").write_text(second_brain.starter_index(), encoding="utf-8")
+    return brain
+
+
 def log_text(last, now="M3 — email the report", after="nothing after it"):
     return f"# DEMO-42 — Tracking log\n\n## Now working on\n{now}\n\n## Next up\n{after}\n\n## Last update\n{last}\n"
 
@@ -47,62 +57,67 @@ def claude_lines(card):
 # ---------- safety review 1: a broken link in a project must not blank the list ----------
 
 def test_a_dangling_link_in_a_project_does_not_blank_the_dashboard(tmp_path):
-    folder = make_project(tmp_path)
+    brain = make_brain(tmp_path)
+    folder = brain_projects.new_project(brain, "DEMO-1", "Demo", "A goal.")
     try:
         (folder / "gone.md").symlink_to(tmp_path / "nowhere.md")
     except OSError:
         pytest.skip("this machine cannot make symlinks")
-    assert [p["id"] for p in notes.list_projects(tmp_path)] == ["DEMO-1"]
-    assert client_for(tmp_path).get("/api/projects").status_code == 200
+    assert [p["id"] for p in brain_projects.list_projects(brain, "", datetime.now())] == ["DEMO-1"]
+    answer = client_for(brain).get("/api/projects")
+    assert answer.status_code == 200 and [p["id"] for p in answer.json["projects"]] == ["DEMO-1"]
 
 
 # ---------- safety review 2: one bad note must not stop the global Ask Claude page ----------
 
-def test_all_context_skips_a_note_that_is_not_utf8_and_names_it(tmp_path):
-    make_project(tmp_path, "DEMO-1")
-    make_project(tmp_path, "DEMO-2", CP1252_NOTE)
-    blocks, skipped = claude_chat.all_projects_context(tmp_path, NOW)
+def test_all_context_skips_a_page_that_is_not_utf8_and_names_it(tmp_path):
+    brain = make_brain(tmp_path)
+    brain_projects.new_project(brain, "DEMO-1", "Demo", "A goal.")
+    bad = brain / "projects" / "DEMO-2"
+    bad.mkdir()
+    (bad / "overview.md").write_bytes(CP1252_NOTE)
+    blocks, skipped = claude_chat.all_projects_context(brain, "", NOW)
     all_text = "\n".join(b["text"] for b in blocks)
-    assert "body text" in all_text                      # the good note is still sent
-    assert len(skipped) == 1 and skipped[0].startswith("DEMO-2/note.md") and "UTF-8" in skipped[0]
+    assert "A goal." in all_text                        # the good project is still sent
+    assert len(skipped) == 1 and skipped[0].startswith("DEMO-2") and "UTF-8" in skipped[0]
 
 
 # ---------- safety review 3: the last net says the real reason and leaves a trace ----------
 
 def test_a_file_error_caught_by_the_last_net_says_why_and_is_logged(tmp_path, monkeypatch, caplog):
-    make_project(tmp_path)
+    brain = make_brain(tmp_path)
 
     def disk_full(*args, **kwargs):
-        raise OSError(28, "No space left on device", str(tmp_path / "DEMO-1" / "note.md"))
-    monkeypatch.setattr(notes, "find_archived", disk_full)
+        raise OSError(28, "No space left on device", str(brain / "completed_projects" / "DEMO-1" / "overview.md"))
+    monkeypatch.setattr(brain_projects, "find_project", disk_full)
     with caplog.at_level(logging.ERROR):
-        response = client_for(tmp_path).post("/api/completed/DEMO-1/restore")
+        response = client_for(brain).post("/api/completed/DEMO-1/restore")
     assert response.status_code == 400
-    assert "No space left on device" in response.json["error"] and "note.md" in response.json["error"]
+    assert "No space left on device" in response.json["error"] and "overview.md" in response.json["error"]
     assert "open in another program" not in response.json["error"]     # that would be a guess, and a wrong one
     assert any(record.exc_info for record in caplog.records)           # the traceback is in the terminal
 
 
 def test_a_locked_file_caught_by_the_last_net_keeps_the_locked_message(tmp_path, monkeypatch, caplog):
-    make_project(tmp_path)
+    brain = make_brain(tmp_path)
 
     def locked(*args, **kwargs):
-        raise notes.Locked(notes.LOCKED.format("note.md"))
-    monkeypatch.setattr(notes, "find_archived", locked)
+        raise notes.Locked(notes.LOCKED.format("overview.md"))
+    monkeypatch.setattr(brain_projects, "find_project", locked)
     with caplog.at_level(logging.ERROR):
-        response = client_for(tmp_path).post("/api/completed/DEMO-1/restore")
-    assert response.status_code == 400 and response.json["error"] == notes.LOCKED.format("note.md")
+        response = client_for(brain).post("/api/completed/DEMO-1/restore")
+    assert response.status_code == 400 and response.json["error"] == notes.LOCKED.format("overview.md")
     assert caplog.records
 
 
 def test_a_bad_encoding_caught_by_the_last_net_is_logged(tmp_path, monkeypatch, caplog):
-    make_project(tmp_path)
+    brain = make_brain(tmp_path)
 
     def not_utf8(*args, **kwargs):
         return b"\xe9".decode("utf-8")
-    monkeypatch.setattr(notes, "find_archived", not_utf8)
+    monkeypatch.setattr(brain_projects, "find_project", not_utf8)
     with caplog.at_level(logging.ERROR):
-        response = client_for(tmp_path).post("/api/completed/DEMO-1/restore")
+        response = client_for(brain).post("/api/completed/DEMO-1/restore")
     assert response.status_code == 400 and "UTF-8" in response.json["error"]
     assert any(record.exc_info for record in caplog.records)
 
@@ -223,46 +238,43 @@ def settings_file(tmp_path, body):
     return path
 
 
-def test_the_settings_check_counts_projects_without_opening_their_notes(tmp_path, monkeypatch):
-    make_project(tmp_path / "p", "DEMO-1")
-    make_project(tmp_path / "p", "DEMO-2", CP1252_NOTE)
+def test_the_settings_check_counts_work_repos_folders_without_opening_any_page(tmp_path, monkeypatch):
+    brain = make_brain(tmp_path)
+    work = tmp_path / "work_repos"
+    for name in ("DEMO-1", "DEMO-2", ".hidden", "_old"):
+        (work / name).mkdir(parents=True)
 
-    def locked(folder):
+    def locked(*args, **kwargs):
         raise PermissionError(13, "in use")
-    monkeypatch.setattr(notes, "read_project", locked)             # every note is open in another program
-    _, _, findings = app_module.validate_settings(settings_file(tmp_path, f"projects_folder={tmp_path / 'p'}\n"))
+    monkeypatch.setattr(brain_projects, "read_overview", locked)       # every page is open in another program
+    monkeypatch.setattr(notes, "read_project", locked)
+    ini = settings_file(tmp_path, f"brain_folder={brain}\nwork_repos_folder={work}\n")
+    _, _, findings = app_module.validate_settings(ini)
     assert [f.text for f in findings if f.level == "bad"] == []
-    assert any("(2 projects)" in f.text for f in findings)
+    assert any("(2 project folders)" in f.text for f in findings)
 
 
-# ---------- settings review 2: one rule for "is this a ticket name" ----------
+# ---------- the user's choice: a work_repos folder that can't be reached does not stop the start ----------
 
-def test_new_project_asks_the_same_ticket_rule_as_import(tmp_path, monkeypatch):
-    (tmp_path / "projects").mkdir()
-    (tmp_path / "work_repos").mkdir()
-    client = client_for(tmp_path / "projects", work_repos_folder=str(tmp_path / "work_repos"))
-    assert client.post("/api/projects", json={"id": "abc-123", "work": True}).json["id"] == "ABC-123"
-    monkeypatch.setattr(pn, "ticket_key", lambda name: "")         # the one rule now says "not a ticket"...
-    assert client.post("/api/projects", json={"id": "abc-124", "work": True}).json["id"] == "abc-124"     # ...so no capitals
-
-
-# ---------- the user's choice: a notes folder that can't be reached does not stop the start ----------
-
-def test_a_notes_folder_that_is_away_is_bad_for_check_setup_but_does_not_stop_the_app(tmp_path):
-    _, _, findings = app_module.validate_settings(settings_file(tmp_path, f"projects_folder={tmp_path / 'nope'}\n"))
+def test_a_work_repos_folder_that_is_away_is_bad_for_check_setup_but_does_not_stop_the_app(tmp_path):
+    brain = make_brain(tmp_path)
+    ini = settings_file(tmp_path, f"brain_folder={brain}\nwork_repos_folder={tmp_path / 'nope'}\n")
+    _, _, findings = app_module.validate_settings(ini)
     bad = [f for f in findings if f.level == "bad"]
     assert len(bad) == 1 and "does not exist" in bad[0].text and not bad[0].stops_app
 
 
-def test_the_app_starts_without_its_notes_folder_and_the_page_says_what_to_do(tmp_path, monkeypatch):
-    ini = settings_file(tmp_path, f"projects_folder={tmp_path / 'nope'}\nslack_mode=backup\n")
-    monkeypatch.setattr(app_module, "load_settings", lambda *a: notes.load_settings(ini))
-    monkeypatch.setattr(app_module.slack_live, "start", lambda settings, inbox: None)
-    app = app_module.create_app()
+def test_a_brain_folder_that_goes_away_after_the_start_says_what_to_do_and_a_reload_fixes_it(tmp_path):
+    """The VPN drops while the app runs: the page says what to check, and works again when the folder is back."""
+    brain = make_brain(tmp_path)
+    brain_projects.new_project(brain, "DEMO-1", "Demo", "A goal.")
+    app = app_module.create_app(brain)
     app.config.update(TESTING=True)
+    away = brain.with_name("brain-away")
+    brain.rename(away)
     response = app.test_client().get("/api/projects")
-    assert response.status_code == 500 and "Can't open the projects folder" in response.json["error"]
-    (tmp_path / "nope").mkdir()                                    # the VPN is back: a reload is enough
+    assert response.status_code == 500 and "Can't open your second brain folder" in response.json["error"]
+    away.rename(brain)                                             # the VPN is back: a reload is enough
     assert app.test_client().get("/api/projects").status_code == 200
 
 

@@ -70,7 +70,7 @@ Plan approved by Dana (2026-12-11)
 
 @pytest.fixture
 def places(tmp_path):
-    """(brain, work_repos, the old cards folder): the cards folder is still a parameter until M3b."""
+    """(brain, work_repos, a stray old cards folder): the app is not given the cards folder any more."""
     brain, work_repos, cards = tmp_path / "brain", tmp_path / "work_repos", tmp_path / "projects"
     for folder in (brain / "projects", work_repos, cards):
         folder.mkdir(parents=True)
@@ -79,8 +79,8 @@ def places(tmp_path):
 
 @pytest.fixture
 def client(places):
-    brain, work_repos, cards = places
-    app = create_app(cards, work_repos_folder=str(work_repos), brain_folder=brain)
+    brain, work_repos, _ = places
+    app = create_app(brain, work_repos_folder=str(work_repos))
     app.config.update(TESTING=True)
     return app.test_client()
 

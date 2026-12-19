@@ -875,11 +875,19 @@ def test_the_rule_block_keeps_its_line_width():
     assert max(len(line) for line in rule_block().splitlines()) <= 76
 
 
-@pytest.mark.parametrize("file", ["README.md", "ticket-flow/README.md"])
+@pytest.mark.parametrize("file", ["ticket-flow/README.md"])
 def test_the_readmes_tell_people_about_dashboard_messages(file):
     text = " ".join((REPO / file).read_text(encoding="utf-8").split())
     assert "Note" in text and "Blocker" in text and "Unblock" in text
     assert "seen by Claude" in text and "Got your dashboard note" in text
+
+
+def test_the_app_readme_says_a_dashboard_message_is_a_line_in_the_brains_handoff():
+    """M3b: the dashboard leaves no message file for Claude: a Note is a Last update line in handoff.md."""
+    text = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
+    assert "Note" in text and "Blocker" in text and "Unblock" in text
+    assert "Dashboard note: <your text>" in text and "handoff.md" in text
+    assert "seen by Claude" not in text and "dashboard-inbox" not in text
 
 
 # ---------- F. git never sees what the hooks write ----------

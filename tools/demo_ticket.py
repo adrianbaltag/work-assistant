@@ -1,9 +1,10 @@
-"""Make a made-up ticket folder (and its dashboard card) for a ticket-flow live try, and remove it after.
+"""Make a made-up ticket folder (and its brain folder, which the dashboard shows) for a live try, and remove it after.
 
     .venv/bin/python tools/demo_ticket.py closed            # makes work_repos/DEMO-9001 (next free number)
     .venv/bin/python tools/demo_ticket.py --remove DEMO-9001
 
-States: the 8 the hooks know (work_repos_hooks.state_of_text). Folders come from settings.ini.
+States: the 8 the hooks know (work_repos_hooks.state_of_text). Folders come from settings.ini (work_repos_folder=,
+brain_folder=). The brain folder is projects/DEMO-9001/ with its overview.md and its index line.
 Only names like DEMO-9001 can be removed, so a real ticket folder is never touched.
 Made-up content only: this repo is public.
 """
@@ -17,8 +18,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # run as a script: find notes.py etc.
 
+import brain_projects           # noqa: E402
 import notes                    # noqa: E402
-import project_note as pn       # noqa: E402
+import project_note as pn       # noqa: E402  (the ticket files' shapes the old hooks read: M5 drops it)
+import second_brain             # noqa: E402
 
 STATES = ("new", "old", "waiting", "plan", "build", "done", "reopened", "closed")
 NAME = re.compile(r"DEMO-\d+")
@@ -173,41 +176,43 @@ def tracking_log(name, state, today):
 
 # ---------- make and remove ----------
 
-def taken(work_repos, projects, name):
-    """True when this name is a work folder, a card, or an archived card already."""
-    archive = Path(projects) / notes.ARCHIVE_FOLDER
-    archived = archive.is_dir() and any(notes.archived_name(p.name) == name for p in archive.iterdir())
-    return (Path(work_repos) / name).exists() or (Path(projects) / name).exists() or archived
+def brain_places(brain, name):
+    """Where a demo ticket can be in the brain: projects/NAME and completed_projects/NAME."""
+    return [Path(brain) / brain_projects.PROJECTS / name, Path(brain) / brain_projects.COMPLETED / name]
 
 
-def next_name(work_repos, projects):
+def taken(work_repos, brain, name):
+    """True when this name is a work folder, or a brain folder (open or completed) already."""
+    return (Path(work_repos) / name).exists() or any(path.exists() for path in brain_places(brain, name))
+
+
+def next_name(work_repos, brain):
     """The first free DEMO-<number>, from DEMO-9001 up."""
     number = FIRST_NUMBER
-    while taken(work_repos, projects, f"DEMO-{number}"):
+    while taken(work_repos, brain, f"DEMO-{number}"):
         number += 1
     return f"DEMO-{number}"
 
 
-def make(work_repos, projects, state, now):
-    """Make a made-up ticket folder in this state and its dashboard card. Returns (folder, card)."""
+def make(work_repos, brain, state, now):
+    """Make a made-up ticket folder in this state and its brain folder. Returns (folder, brain folder)."""
     if state not in STATES:
         raise DemoError(f"Unknown state {state!r}. Pick one of: {', '.join(STATES)}.")
-    name = next_name(work_repos, projects)
+    name = next_name(work_repos, brain)
     folder = Path(work_repos) / name
     if folder.exists():
         raise DemoError(f"{folder} already exists: nothing was changed. Remove it first, or pick another name.")
-    card = Path(projects) / name
-    ours = [] if card.exists() else [card]      # next_name checked it is free: a card there now is this run's
+    ours = []
     try:
         folder.mkdir()
-        ours.insert(0, folder)
+        ours.append(folder)
         for inside, text in demo_files(name, state, now.strftime("%Y-%m-%d")).items():
             file = folder / inside
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text, encoding="utf-8")
-        card, _ = pn.create(projects, folder, f"Demo ticket ({state})", "", now)
-    except OSError as err:              # not half made: take away what this run made (never anything else)
-        why = f"Could not make {name} ({err.strerror or err}: {err.filename or ''})."
+        card = brain_projects.new_project(brain, name, f"Demo ticket ({state})", WHAT)
+    except (OSError, second_brain.BrainError) as err:     # not half made: take away what this run made, nothing else
+        why = f"Could not make {name} ({getattr(err, 'strerror', None) or err})."
         stayed = []
         for path in ours:
             try:
@@ -223,16 +228,13 @@ def make(work_repos, projects, state, now):
     return folder, card
 
 
-def remove(work_repos, projects, name):
-    """Delete a demo ticket: its work folder, its card, and any archived copy of the card. Returns what went."""
+def remove(work_repos, brain, name):
+    """Delete a demo ticket: its work folder, its brain folder (open or completed) and its index line.
+    Returns what went."""
     if not NAME.fullmatch(name or ""):
         raise DemoError(f"Only a demo ticket can be removed: a name like DEMO-9001, not {name!r}. "
                         "Nothing was deleted.")
-    archive = Path(projects) / notes.ARCHIVE_FOLDER
-    found = [Path(work_repos) / name, Path(projects) / name]
-    if archive.is_dir():
-        found += sorted(p for p in archive.iterdir() if notes.archived_name(p.name) == name)
-    found = [p for p in found if p.exists()]
+    found = [p for p in [Path(work_repos) / name, *brain_places(brain, name)] if p.exists()]
     gone, stuck = [], []
     for path in found:
         try:
@@ -243,6 +245,12 @@ def remove(work_repos, projects, name):
             gone.append(path)
         except OSError as err:          # a file open in another program (Windows), or no right to delete
             stuck.append(f"Could not delete {path} ({err.strerror or err}).")
+    index = Path(brain) / second_brain.INDEX
+    if index.is_file():
+        lines = index.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept = [line for line in lines if f"/{name}/{brain_projects.OVERVIEW})" not in line]
+        if kept != lines:
+            notes.safe_write(index, "".join(kept))
     if stuck:
         raise DemoError("\n".join([f"Deleted {p}" for p in gone] + stuck
                                    + ["Close any program or Claude session using it, then run this again."]))
@@ -269,24 +277,24 @@ def main(argv=None, settings=notes.SETTINGS_FILE, now=None):
     parser = argparse.ArgumentParser(description="Made-up ticket folders for ticket-flow live tries.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("state", nargs="?", choices=STATES, help="the state of the new demo ticket")
-    group.add_argument("--remove", metavar="DEMO-NUMBER", help="delete this demo ticket and its card")
+    group.add_argument("--remove", metavar="DEMO-NUMBER", help="delete this demo ticket and its brain folder")
     args = parser.parse_args(argv)
 
     folders = notes.load_settings(settings)
-    projects = folders.get("projects_folder", "").strip()
+    brain = folders.get("brain_folder", "").strip()
     work_repos = folders.get("work_repos_folder", "").strip()
-    if not projects or not work_repos or not Path(projects).is_dir() or not Path(work_repos).is_dir():
-        print(f"Set projects_folder= and work_repos_folder= in {settings} to folders that exist, then run "
+    if not brain or not work_repos or not Path(brain).is_dir() or not Path(work_repos).is_dir():
+        print(f"Set brain_folder= and work_repos_folder= in {settings} to folders that exist, then run "
               "this again.")
         return 1
     try:
         if args.remove is not None:
-            gone = remove(work_repos, projects, args.remove)
+            gone = remove(work_repos, brain, args.remove)
             print("\n".join(f"Deleted {p}" for p in gone) or f"Nothing named {args.remove} to remove.")
         else:
-            folder, card = make(work_repos, projects, args.state, now or datetime.now())
-            print(f"Made {folder.name} ({args.state})\n  ticket folder: {folder}\n  dashboard card: {card}\n"
-                  f"{try_command(folder, work_repos, folders.get('brain_folder', '').strip())}\n"
+            folder, card = make(work_repos, brain, args.state, now or datetime.now())
+            print(f"Made {folder.name} ({args.state})\n  ticket folder: {folder}\n  brain folder: {card}\n"
+                  f"{try_command(folder, work_repos, brain)}\n"
                   f"Remove it after: tools/demo_ticket.py --remove {folder.name}")
     except DemoError as err:
         print(err)

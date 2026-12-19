@@ -42,7 +42,7 @@ it stays blocked until they clear it.
 
 """ + HOW_TO_ANSWER
 
-# The global Ask Claude page: every open project's note.md, answers only.
+# The global Ask Claude page: every open project's overview.md and handoff.md, answers only.
 ALL_SYSTEM = """You help one person keep track of all their open work projects.
 
 The overview.md and handoff.md of every open project are attached at the start of the conversation, \
@@ -58,22 +58,23 @@ can't change anything from here. Name projects by title and ID.
 
 
 # The project panel may suggest changes. Nothing is saved until the person clicks Approve.
-PROPOSE_FIELDS = ["title", "status", "working_on", "next", "blocked_by", "tags"]      # never priority: only the person sets it
+PROPOSE_FIELDS = ["title", "tags", "working_on", "next"]      # never priority: only the person sets it
+HANDOFF_FIELDS = ("working_on", "next")      # these go to handoff.md: a project with a repo has them from Claude's work
 PROPOSE_SYSTEM = """
 
-You may suggest changes to this project with the propose_changes tool: some fields, one History \
-line, and one new session note. The person sees them and clicks Approve or Reject; nothing is \
+You may suggest changes to this project with the propose_changes tool: some fields, one Last update \
+line, and one new meeting note. The person sees them and clicks Approve or Reject; nothing is \
 saved before that. Use it when they ask you to update the project, or when the files clearly \
 show that a field is out of date and they asked for an update. Call it at most once per answer, \
 and say in one or two sentences what you suggest and why. Never change priority: only the \
 person sets it."""
-# A linked card (it follows a Claude work folder): the sync fills these in, so a proposal for them would be overwritten.
-LINKED_SYSTEM = """ This project follows a work folder: status, working_on, next and blocked_by are \
-filled in from its tracking_log.md and requirements.md, so you can't change them here. If one looks \
-wrong, say so: it is fixed in those files."""
+# A project with a repo: its handoff.md is written in the Claude Code sessions there, so Working on and Next are not
+# offered here.
+LINKED_SYSTEM = """ This project has a repo: Working on and Next come from its handoff.md and requirements.md, \
+written in the Claude Code sessions there, so you can't change them here. If one looks wrong, say so."""
 PROPOSE_TOOL = {
     "name": "propose_changes",
-    "description": "Suggest changes to this project's note.md and sessions/ folder. They wait for the "
+    "description": "Suggest changes to this project's overview.md, handoff.md and meetings/ folder. They wait for the "
                    "person's Approve; nothing is saved by calling this.",
     "input_schema": {
         "type": "object",
@@ -84,15 +85,14 @@ PROPOSE_TOOL = {
                 "items": {
                     "type": "object",
                     "properties": {"field": {"type": "string", "enum": PROPOSE_FIELDS},
-                                   "value": {"type": "string", "description": "One line. status: one of "
-                                             + ", ".join(notes.STATUSES) + "."}},
+                                   "value": {"type": "string", "description": "One line."}},
                     "required": ["field", "value"],
                     "additionalProperties": False,
                 },
             },
-            "history_line": {"type": "string", "description": "One short line for the History section, "
+            "history_line": {"type": "string", "description": "One short line for ## Last update of handoff.md, "
                              "without a date (the app adds it). Empty = no line."},
-            "session_note": {"type": "string", "description": "Markdown for a new sessions/<today>.md: "
+            "session_note": {"type": "string", "description": "Markdown for a new meetings/<today>.md: "
                              "what was found or done, in a few lines. Empty = no file."},
         },
         "required": ["fields", "history_line", "session_note"],
@@ -102,8 +102,8 @@ PROPOSE_TOOL = {
 
 
 def propose_fields(linked=False):
-    """The fields Claude may suggest a change for. linked = the card follows a work folder: not the synced four."""
-    return [f for f in PROPOSE_FIELDS if not (linked and f in notes.SYNCED_FIELDS)]
+    """The fields Claude may suggest a change for. linked = the project has a repo: not Working on and Next."""
+    return [f for f in PROPOSE_FIELDS if not (linked and f in HANDOFF_FIELDS)]
 
 
 def propose_tool(linked=False):
@@ -264,7 +264,7 @@ def clean_proposal(raw, linked=False):
 
     Returns {"fields": [{"field", "value"}, ...], "history_line", "session_note"}, or None if it
     changes nothing. Raises ValueError (plain English) if it touches what it must not.
-    linked = the card follows a work folder: the four synced fields are then not Claude's to change either.
+    linked = the project has a repo: Working on and Next are then not Claude's to change either.
     """
     allowed = propose_fields(linked)
     mixed_up = ValueError("The suggested changes got mixed up. Ask Claude again.")
@@ -275,13 +275,12 @@ def clean_proposal(raw, linked=False):
     for item in raw["fields"]:
         if not (isinstance(item, dict) and isinstance(item.get("field"), str) and isinstance(item.get("value"), str)):
             raise mixed_up
-        field, value = item["field"], " ".join(item["value"].split())     # one line: note.md fields are one line each
+        field, value = item["field"], " ".join(item["value"].split())     # one line: overview fields are one line each
         if field not in allowed:
-            if field in PROPOSE_FIELDS:      # a synced field on a linked card
-                raise ValueError(f"Claude may not change {field} here: it is filled in from the work folder's files.")
+            if field in PROPOSE_FIELDS:      # Working on or Next of a project with a repo
+                raise ValueError(f"Claude may not change {field} here: it comes from the handoff written in the repo's "
+                                 "Claude Code sessions.")
             raise ValueError(f"Claude may not change {field}. Ask again.")
-        if field == "status" and value not in notes.STATUSES:
-            raise ValueError(f"status must be one of: {', '.join(notes.STATUSES)}. Ask again.")
         if field == "title" and not value:
             raise ValueError("A project needs a name; Claude suggested an empty one. Ask again.")
         fields.pop(field, None)      # a repeated field: the last value wins, in its place
@@ -299,7 +298,7 @@ def ask(client, model, context, history, question, can_propose=False, system=SYS
     The context rides on the first user message, so it stays the same (and cached) all chat long.
     can_propose = Claude gets the propose_changes tool (project panel only).
     system = Claude's instructions: SYSTEM (one project) or ALL_SYSTEM (the global page).
-    linked = the card follows a work folder: the tool does not offer the four synced fields.
+    linked = the project has a repo: the tool does not offer Working on and Next.
     """
     turns = [*history, {"role": "user", "text": question}]
     messages = [{"role": t["role"], "content": t["text"]} for t in turns]

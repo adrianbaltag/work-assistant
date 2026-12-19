@@ -1,16 +1,17 @@
-// Project card: pops in over the dashboard. Reads one project from Flask and edits its note.md
-// and the files in its sessions\ and raw\ folders.
-// Every save sends back the "stamp" the card got when it opened that file. If the file changed since
-// (e.g. Claude Code saved it), Flask answers 409 and we offer "Save mine anyway" / "Load the new version".
+// Project card: pops in over the dashboard. Reads one project from its folder in the second brain, saves
+// its fields into overview.md (Working on and Next into handoff.md, for a project with no repo), and edits
+// the files in its meetings\, drafts\ and raw\ folders.
+// Every save sends back the "stamp" the card got when it opened. If a page changed since (e.g. Claude Code
+// saved it), Flask answers 409 and we offer "Save mine anyway" / "Load the new version".
 // The Note / Blocker / Unblock box at the top is different: it sends no stamp, because Flask only adds
-// its own line to note.md (see sendMessage).
+// its own line to handoff.md (see sendMessage).
 // Uses $, esc, ago and load from app.js, and changedFields, shortText and oneLineAt from paging.js.
 
-const FIELDS = ["title", "status", "priority", "working_on", "next", "blocked_by", "jira", "folder"];
-const GROWS = ["working_on", "next", "blocked_by"];      // these boxes grow with their text: a long value wraps, nothing is cut
+const FIELDS = ["title", "priority", "tags", "jira", "working_on", "next"];
+const GROWS = ["working_on", "next"];      // these boxes grow with their text: a long value wraps, nothing is cut
 const UPLOAD_LIMIT_MB = 50;     // same as app.py
-let card = null;    // what Flask sent (project, text, stamp, history, files, messages) + id + sel (which view is shown)
-                    // + file (the open sessions\ or raw\ file) + renaming / confirmDel / newOpen (small UI states)
+let card = null;    // what Flask sent (project, text, stamp, history, pages, files) + id + sel (which view is shown)
+                    // + file (the open meetings\, drafts\ or raw\ file) + renaming / confirmDel / newOpen (small UI states)
                     // + drawn (what each field box showed when it was drawn; Save sends only the changed ones)
 
 const kb = b => b >= 1024 ? Math.round(b / 1024) + " KB" : b + " B";
@@ -116,7 +117,7 @@ function startChat() {
   });
 }
 
-// Approve in the chat: save Claude's proposal, then redraw the card from the saved note.
+// Approve in the chat: save Claude's proposal, then redraw the card from the saved pages.
 // Unsaved typing in the card would be lost by the redraw, so ask first (decided).
 async function approveClaude(proposal, stamp) {
   if (!okToLeave()) return false;
@@ -150,7 +151,7 @@ function drawTree() {
     + (card.files[dir].map(f => item(`file:${dir}/${f.name}`, f.name, extOf(f.name))).join("")
        || `<div class="folder" style="padding-top:2px">empty</div>`);
   const newForm = `<div class="newfile">
-      <label>Folder<select id="nf-dir"><option>sessions</option><option>raw</option></select></label>
+      <label>Folder<select id="nf-dir"><option>meetings</option><option>drafts</option><option>raw</option></select></label>
       <label>File name<input id="nf-name" value="${today()}.md"></label><span class="err" id="nf-err" hidden></span>
       <div class="row"><button class="btn primary sm" id="nf-ok">Create</button><button class="btn sm" id="nf-cancel">Cancel</button></div></div>`;
   $("m-tree").innerHTML = `<div class="tree-actions"><button class="btn sm" id="t-new">+ New file</button><label class="btn sm" for="t-upload">Upload</label><input type="file" id="t-upload" multiple hidden></div>
@@ -161,8 +162,7 @@ function drawTree() {
 }
 
 function drawView() {
-  if (card.sel === "note") drawNote();
-  else if (card.sel.startsWith("page:")) drawPage();
+  if (card.sel.startsWith("page:")) drawPage();
   else if (card.sel.startsWith("file:")) drawFile();
   else drawOverview();
   card.clean = typed();
@@ -182,12 +182,6 @@ function drawViewKeepMessage() {
 
 // The newline after <textarea> is on purpose: the browser drops one there, so a file's own first newline survives.
 // .savebar = the warnings and the Save buttons; it sticks to the bottom of the column (app.css), always in view.
-function drawNote() {
-  $("m-view").innerHTML = `<div class="v-head"><h3>note.md</h3><span class="meta">the fields between the --- lines feed the dashboard</span></div>
-    <textarea class="editor" id="v-text" spellcheck="false">\n${esc(card.text)}</textarea>
-    <div class="savebar"><div id="v-alert"></div>
-    <div class="foot"><button class="btn primary" id="v-savenote">Save note.md</button><button class="btn" id="v-undo">Undo changes</button></div></div>`;
-}
 
 // A project page in the second brain (overview.md, handoff.md, ...): shown read only, the dashboard never edits
 // it. Flask sends it from /pages/<name>; until it is there the view says Loading.
@@ -221,29 +215,27 @@ function drawOverview() {
     const all = options.includes(p[key]) ? options : [p[key], ...options];
     return `<label>${label}<select id="f-${key}">${all.map(o => `<option ${p[key] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>${hint}</label>`;
   };
-  // One line of plain text for a linked card: label, then the value (or a grey dash).
+  // One line of plain text for a project with a repo: label, then the value (or a grey dash).
   const fact = (key, label, value = esc(p[key])) =>
     `<span class="k">${label}</span><span class="v" id="s-${key}">${value || '<span class="none">—</span>'}</span>`;
-  // p.linked = this card follows a Claude work folder. Claude's files then fill in these four values,
-  // so they are plain text here and Save never sends them. A card with no Claude folder keeps its boxes.
-  const synced = !p.linked ? "" : `<div class="box facts" id="v-synced"><h4>Filled in by Claude's files</h4>
+  // p.linked = the project's repo is there. Its handoff.md and requirements.md (written in the Claude Code
+  // sessions there) then give these three values, so they are plain text here and Save never sends them.
+  // A project with no repo keeps its Working on and Next boxes: Save writes them into its handoff.md.
+  const synced = !p.linked ? "" : `<div class="box facts" id="v-synced"><h4>From the handoff and the milestones</h4>
       ${fact("status", "Status", `<span class="pill st-${esc(p.status)}">${esc(p.status)}</span>`)}
       ${fact("working_on", "Working on")}
-      ${fact("next", "Next step")}
-      ${fact("blocked_by", "Blocked by")}</div>`;
+      ${fact("next", "Next step")}</div>`;
   const yours = p.linked ? "" : `
       ${grow("working_on", "Working on", "wide")}
-      ${grow("next", "Next step", "wide")}
-      ${grow("blocked_by", "Blocked by")}`;
-  $("m-view").innerHTML = `<div class="v-head"><h3>Overview & fields</h3><span class="meta">stored at the top of note.md</span></div>
+      ${grow("next", "Next step", "wide")}`;
+  $("m-view").innerHTML = `<div class="v-head"><h3>Overview & fields</h3><span class="meta">stored in overview.md</span></div>
     ${messageBox()}
     ${synced}
     <div class="grid">
       ${input("title", "Project name", "wide")}
-      ${p.linked ? "" : select("status", "Status", ["active", "pending"])}
       ${select("priority", "Priority", ["critical", "high", "normal"], '<span class="hint">Only you set this. Claude never changes it.</span>')}${yours}
+      ${input("tags", "Tags")}
       ${input("jira", "Jira")}
-      ${input("folder", "Code folder", "wide", '<span class="hint">Info only, e.g. work_repos\\DEMO-1111</span>')}
     </div>
     <div class="row"><button class="btn sm" id="v-openfolder">Open notes folder</button><button class="btn sm" id="v-jira">Open in Jira</button></div>
     <div class="box"><h4>History</h4><div id="v-log"></div></div>
@@ -257,17 +249,17 @@ function drawOverview() {
 }
 
 // What each field box holds right now, e.g. {title: "Demo", jira: ""}. Only the boxes that are on
-// the card: a linked card has none for the four values Claude's files fill in.
+// the card: a project with a repo has none for Working on and Next.
 const boxValues = () => Object.fromEntries(FIELDS.filter(k => $("f-" + k)).map(k => [k, $("f-" + k).value]));
 
 // ---------- the Note / Blocker / Unblock box ----------
 
 // The box at the top of every card: one text box and three buttons.
-// Note = one History line by you. Blocker = that, and the project is blocked by you until Unblock.
+// Note = one dated line in the handoff. Blocker = that, and the project is blocked by you until Unblock.
 // Unblock needs no words; its button shows only while your blocker is on (drawMessageState).
 function messageBox() {
-  const where = card.project.linked ? "Goes into the History, and Claude gets it the next time you write to it."
-    : "Goes into the History.";
+  const where = card.project.linked ? "Goes into the handoff's Last update: Claude reads it in its next session there."
+    : "Goes into the handoff's Last update.";
   return `<div class="box" id="msg"><h4>Note or blocker</h4>
       <textarea class="grow" id="msg-text" rows="1" aria-label="Note or blocker" placeholder="e.g. Dana said: Northeast markets only"></textarea>
       <div class="row msg-btns"><button class="btn sm primary" id="msg-note">Note</button><button class="btn sm" id="msg-blocker">Blocker</button><button class="btn sm" id="msg-unblock" hidden>Unblock</button><span class="hint">${where}</span></div>
@@ -275,30 +267,24 @@ function messageBox() {
       <div id="msg-state"></div></div>`;
 }
 
-const MESSAGE_KINDS = {note: "Note", blocker: "Blocker", unblock: "Unblock"};
-
-// Under the buttons: who blocks the project now ("you" = your Blocker, "log" = Claude's tracking log),
-// and on a linked card the last messages with "waiting for Claude" or "seen by Claude <date>".
+// Under the buttons: who blocks the project now ("you" = your Blocker, "log" = PENDING in the handoff).
 function drawMessageState() {
   const p = card.project;
   $("msg-unblock").hidden = !p.blockers.some(b => b.by === "you");
   const blocked = p.blockers.map(b =>
     `<div class="blocked">Blocked by <span class="by">${esc(b.by)}</span>${esc(b.text || "pending")}</div>`).join("");
-  const sent = (card.messages || []).map(m => `<li><span class="k">${MESSAGE_KINDS[m.kind]}</span>`
-    + `<span class="clip" title="${esc(m.text)}">${esc(m.text) || "—"}</span><span class="st">${esc(m.status)}</span></li>`).join("");
-  $("msg-state").innerHTML = (blocked ? `<div id="msg-blocked">${blocked}</div>` : "")
-    + (sent ? `<ul class="sent" id="msg-sent" aria-label="Sent to Claude">${sent}</ul>` : "");
+  $("msg-state").innerHTML = blocked ? `<div id="msg-blocked">${blocked}</div>` : "";
 }
 
 // An error from the box, shown right under its buttons. If you moved to another view meanwhile
-// (note.md, a file), the box is not on screen: then it is shown as a toast.
+// (a page, a file), the box is not on screen: then it is shown as a toast.
 function messageError(text) {
   if ($("msg-alert")) $("msg-alert").innerHTML = text ? `<span class="err">${esc(text)}</span>` : "";
   else if (text) toast(text, 8);
 }
 
-// Send what is in the box. No stamp is needed: Flask adds only its own things to note.md (one History
-// line, and your blocker), so it never answers "this note changed since you opened it".
+// Send what is in the box. No stamp is needed: Flask adds only its own things (one Last update line in
+// handoff.md, and your blocker in overview.md), so it never answers "this changed since you opened it".
 // A sent message can't be edited. Only the parts that show it are drawn again (title pills, this box,
 // the History), so anything you typed in the field boxes stays.
 function sendMessage(kind) {
@@ -324,12 +310,9 @@ function sendMessage(kind) {
 }
 
 // After a message: read the card again and show what the message changed.
-// The card's stamp (and its copy of note.md) moves on only when it is safe:
-// - note.md was unchanged before the message (data.before). If someone else had saved it meanwhile,
-//   the stamp stays old, so "Save changes" still warns about that.
-// - you are still on this view. If you switched to note.md while the message was on its way, that
-//   editor shows the text from before the message: with the old stamp, saving it gives the usual
-//   "this note changed" warning and never wipes the new History line.
+// The card's stamp moves on only when it is safe: the pages were unchanged before the message
+// (data.before). If someone else had saved one meanwhile, the stamp stays old, so "Save changes" still
+// warns about that.
 async function afterMessage(data) {
   let fresh;
   try {
@@ -339,7 +322,7 @@ async function afterMessage(data) {
   }
   const onOverview = Boolean($("msg"));
   if (onOverview && card.stamp === data.before) Object.assign(card, {stamp: data.stamp, text: fresh.text});
-  Object.assign(card, {project: fresh.project, history: fresh.history, messages: fresh.messages});
+  Object.assign(card, {project: fresh.project, history: fresh.history, pages: fresh.pages});
   drawHead();
   if (onOverview) {
     drawMessageState();
@@ -358,11 +341,11 @@ function drawJiraButton() {
   b.title = !card.jira_url ? "Set jira_url=https://... in settings.ini first" : link || "Type the ticket in the Jira box first";
 }
 const openJira = () => window.open(jiraLink(), "_blank", "noopener");
-const openFolder = () => act("open-folder", {}, async () => toast("Opened the notes folder."));
+const openFolder = () => act("open-folder", {}, async () => toast("Opened the project's folder in the second brain."));
 
 // Make each growing box (GROWS, and the Note / Blocker box) as tall as its text. fitBox is the To do
 // page's helper (todo.js). A box that is not on screen (the card is closed, another view is shown,
-// or a linked card that has no such box) is skipped.
+// or a project with a repo, which has no such box) is skipped.
 function fitFields() {
   for (const id of [...GROWS.map(key => "f-" + key), "msg-text"]) {
     const box = $(id);
@@ -372,14 +355,14 @@ function fitFields() {
 
 const HISTORY_CHARS = 200;      // a History line longer than this is cut, with a "Read more" button
 
-// One History line. A long one shows its start (shortText, in paging.js) and a "Read more" button.
+// One History line (a Last update entry of handoff.md: {date, text}). A long one shows its start (shortText, in paging.js) and a "Read more" button.
 // data-more = the line's place in card.history, so the click below can find its full text again.
 function logLine(h, i) {
   const short = shortText(h.text, HISTORY_CHARS);
   const more = short === null ? ""
     : ` <button class="linkbtn" type="button" data-more="${i}" aria-expanded="false">Read more</button>`;
-  return `<li><span class="who ${h.who.startsWith("Claude") ? "c" : ""}">${esc(h.who || "note")}</span>`
-    + `<span><span>${esc(short === null ? h.text : short)}</span>${more}<span class="d">${esc(h.date)}</span></span></li>`;
+  return `<li><span class="who">${esc(h.date || "note")}</span>`
+    + `<span><span>${esc(short === null ? h.text : short)}</span>${more}</span></li>`;
 }
 
 function drawLog() {
@@ -453,9 +436,9 @@ async function save(path, body, done, force = false) {
 async function send(path, body, done, force) {
   const {response, data} = await post(path, {...body, force});
   if (response.status === 409) {
-    const name = card.file ? card.file.name : "note.md";
+    const name = card.file ? card.file.name : "overview.md or handoff.md";
     card.retry = () => save(path, body, done, true);
-    showAlert(`<div class="alert warn"><b>${card.file ? "This file" : "This note"} changed since you opened it.</b> Someone (maybe Claude Code) saved ${esc(name)} after you opened it here.
+    showAlert(`<div class="alert warn"><b>${card.file ? "This file" : "This project"} changed since you opened it.</b> Someone (maybe Claude Code) saved ${esc(name)} after you opened it here.
       <div class="row"><button class="btn sm" id="v-reload">Load the new version</button><button class="btn sm" id="v-force">Save mine anyway</button></div>
       <span class="hint">"Save mine anyway" first copies their version to <span class="mono">archive\\</span>, so nothing is lost.</span></div>`);
     return;
@@ -478,24 +461,24 @@ async function act(path, body, done, fail = message => showAlert(`<span class="e
   }
 }
 
-// After a note.md save, re-read the whole card: fields, history and "updated" all come from note.md.
+// After a save, re-read the whole card: fields, history and "updated" all come from the pages.
 // The new stamp is kept first, so if the re-read fails the next save still isn't a false conflict.
 async function reread(data) {
   card.stamp = data.stamp;
   Object.assign(card, await fetchCard(card.id), {stamp: data.stamp});
 }
 
-// After a file change: the new file list and "updated". note.md's text and stamp stay as they were.
+// After a file change: the new file list and "updated". The card's stamp stays as it was.
 async function refreshFiles() {
   const fresh = await fetchCard(card.id);
   card.files = fresh.files;
   card.project.days_ago = fresh.project.days_ago;
 }
 
-// ---------- note.md ----------
+// ---------- Save changes ----------
 
 // Save changes: only the boxes you changed are sent (changedFields, in paging.js). A box you did not
-// touch is never written, and a linked card has no boxes for the values Claude's files fill in.
+// touch is never written, and a project with a repo has no boxes for Working on and Next.
 // What is typed in the Note / Blocker box stays where it is (drawViewKeepMessage).
 const saveFields = () => {
   const fields = changedFields(card.drawn, boxValues());
@@ -503,8 +486,6 @@ const saveFields = () => {
   save("fields", {fields, stamp: card.stamp},
     async data => { await reread(data); drawHead(); drawViewKeepMessage(); toast("Saved"); });
 };
-const saveNote = () => save("note", {text: $("v-text").value, stamp: card.stamp},
-  async data => { await reread(data); drawHead(); drawView(); toast("Saved note.md"); });
 
 async function reloadCard() {
   try {
@@ -515,11 +496,11 @@ async function reloadCard() {
   }
   drawHead();
   drawTree();
-  drawViewKeepMessage();      // the new version of the note; an unsent Note / Blocker text stays
+  drawViewKeepMessage();      // the new version of the pages; an unsent Note / Blocker text stays
   toast("Loaded the new version");
 }
 
-// ---------- sessions\ and raw\ files ----------
+// ---------- meetings\, drafts\ and raw\ files ----------
 
 async function showFile(dir, name) {
   card.file = await fetchFile(dir, name);
@@ -634,9 +615,9 @@ const screenshotName = f => {
 
 const ACTIONS = {
   "m-back": closeCard, "m-close": closeCard,
-  "v-save": saveFields, "v-savenote": saveNote, "v-savefile": saveFile,
+  "v-save": saveFields, "v-savefile": saveFile,
   "msg-note": () => sendMessage("note"), "msg-blocker": () => sendMessage("blocker"), "msg-unblock": () => sendMessage("unblock"),
-  "v-undo": () => { $("v-text").value = card.file ? card.file.text : card.text; },
+  "v-undo": () => { $("v-text").value = card.file.text; },
   "v-reload": reloadCard, "v-force": () => card.retry(),
   "t-new": () => toggleNew(true), "nf-cancel": () => toggleNew(false), "nf-ok": createFile,
   "v-renamebtn": startRename, "v-rename-ok": doRename, "v-rename-no": cancelRename,

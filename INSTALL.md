@@ -111,7 +111,7 @@ type only after the `=`. No spaces around `=`, no quotes.
 
 | Line | What to put | Needed? |
 |---|---|---|
-| `projects_folder=` | The folder for your project notes. Windows: `C:\Users\YOUR-NAME\Desktop\projects`. Mac: `/Users/YOUR-NAME/Desktop/projects`. | Yes |
+| `brain_folder=` | Your second brain: the folder for your project notes, To do and Ideas. Windows: `C:\Users\YOUR-NAME\Desktop\_2nd_brain`. Mac: `/Users/YOUR-NAME/Desktop/_2nd_brain`. | Yes |
 | `jira_url=` | Open any Jira ticket and copy the address **before** `/browse/`. | For the **Open in Jira** button |
 | `work_repos_folder=` | Your `work_repos` folder. Windows: `C:\Users\YOUR-NAME\Desktop\work_repos`. Mac: `/Users/YOUR-NAME/Desktop/work_repos`. Leave it as it is if you don't have one. | For **Work project** folders |
 

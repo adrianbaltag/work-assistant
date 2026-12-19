@@ -213,10 +213,10 @@ def test_the_blocker_hand_over_has_the_blocker_answer_line(tmp_path):
 
 # ---------- wording: the page hint, and the three skills ----------
 
-def test_the_hint_says_claude_gets_it_with_your_next_message():
+def test_the_hint_says_the_message_goes_into_the_handoffs_last_update():
     card_js = (REPO / "static" / "card.js").read_text(encoding="utf-8")
-    assert "Goes into the History, and Claude gets it the next time you write to it." in card_js
-    assert "in its next session" not in card_js
+    assert "Goes into the handoff's Last update." in card_js
+    assert "Goes into the History" not in card_js
 
 
 def test_clear_ticket_asks_real_questions_only_where_a_wrong_guess_costs():

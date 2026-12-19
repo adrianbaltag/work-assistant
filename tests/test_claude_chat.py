@@ -255,7 +255,7 @@ def test_ask_says_when_the_answer_was_cut_short():
 
 # ---------- proposals: Claude suggests, the person approves ----------
 
-PROPOSAL = {"fields": [{"field": "next", "value": "send the  report\n to Mike"}, {"field": "blocked_by", "value": ""}],
+PROPOSAL = {"fields": [{"field": "next", "value": "send the  report\n to Mike"}, {"field": "tags", "value": ""}],
             "history_line": "Vendor  replied:\nonly Northeast", "session_note": "  ## 2026-10-16\nRead the reply.\n  "}
 
 
@@ -277,7 +277,7 @@ def test_ask_returns_claudes_proposal_cleaned_up():
                                        "m", CONTEXT, [], "q", can_propose=True)
     assert answer == "Here is my update."
     assert proposal == {"fields": [{"field": "next", "value": "send the report to Mike"},
-                                   {"field": "blocked_by", "value": ""}],
+                                   {"field": "tags", "value": ""}],
                         "history_line": "Vendor replied: only Northeast",
                         "session_note": "## 2026-10-16\nRead the reply."}
 

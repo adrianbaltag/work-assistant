@@ -7,8 +7,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
+import brain_projects
 import notes
 import handoff
+import second_brain
 import project_note as pn
 import work_repos_hooks as hooks
 from app import create_app
@@ -160,47 +162,18 @@ def test_session_start_goes_on_when_one_folder_has_a_bad_log(tmp_path):
     assert fields_of(card)["working_on"].startswith("M7")
 
 
-@pytest.fixture
-def work_client(tmp_path):
-    (tmp_path / "work_repos").mkdir(exist_ok=True)
-    app = create_app(projects(tmp_path), work_repos_folder=str(tmp_path / "work_repos"))
-    app.config.update(TESTING=True)
-    return app.test_client()
-
-
-def test_the_dashboard_list_syncs_a_card_that_is_behind(tmp_path, work_client):
-    stale_card(tmp_path)
-    rows = work_client.get("/api/projects").json["projects"]
-    assert rows[0]["working_on"].startswith("M7")
-
-
-def test_the_dashboard_list_still_answers_when_one_card_cannot_sync(tmp_path, work_client):
-    work_project(tmp_path, "DEMO-1", log="no headings\n")
-    notes.new_project(projects(tmp_path), "DEMO-1")
-    (tmp_path / "work_repos" / "DEMO-3").mkdir()
-    (tmp_path / "work_repos" / "DEMO-3" / "tracking_log.md").write_bytes(b"## Now working on\n\xe9\n")
-    notes.new_project(projects(tmp_path), "DEMO-3")
-    stale_card(tmp_path, "DEMO-2")
-    response = work_client.get("/api/projects")
-    assert response.status_code == 200
-    assert {r["id"]: r["working_on"][:2] for r in response.json["projects"]}["DEMO-2"] == "M7"
-
-
 def test_the_dashboard_list_answers_without_a_work_repos_folder(tmp_path):
-    notes.new_project(projects(tmp_path), "DEMO-1")
+    """Since M3b the list is read from the second brain and git: no work_repos folder, or one that is away, is no
+    reason to fail. (The copy step this section tested is gone.)"""
+    brain = tmp_path / "brain"
+    (brain / "projects").mkdir(parents=True)
+    (brain / "index.md").write_text(second_brain.starter_index(), encoding="utf-8")
+    brain_projects.new_project(brain, "DEMO-1", "Demo", "A goal.")
     for folder in ("", str(tmp_path / "nowhere")):
-        app = create_app(projects(tmp_path), work_repos_folder=folder)
+        app = create_app(brain, work_repos_folder=folder)
         app.config.update(TESTING=True)
-        assert app.test_client().get("/api/projects").status_code == 200
-
-
-def test_the_dashboard_list_reads_no_work_files_when_nothing_changed(tmp_path, work_client, monkeypatch):
-    work, _ = synced_card(tmp_path)
-    reads = []
-    original = pn.read_tracking_log
-    monkeypatch.setattr(pn, "read_tracking_log", lambda text: reads.append(1) or original(text))
-    assert work_client.get("/api/projects").status_code == 200
-    assert reads == []
+        response = app.test_client().get("/api/projects")
+        assert response.status_code == 200 and [r["id"] for r in response.json["projects"]] == ["DEMO-1"]
 
 
 # ---------- 3. PENDING ----------

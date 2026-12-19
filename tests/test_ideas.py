@@ -71,8 +71,8 @@ def test_read_with_no_file_yet_is_an_empty_list(tmp_path):
     assert ideas.read_ideas(tmp_path) == []
 
 
-def test_read_a_missing_projects_folder_says_what_to_fix(tmp_path):
-    with pytest.raises(ideas.Unreadable, match="projects_folder="):
+def test_read_a_missing_brain_folder_says_what_to_fix(tmp_path):
+    with pytest.raises(ideas.Unreadable, match="brain_folder="):
         ideas.read_ideas(tmp_path / "gone")
 
 

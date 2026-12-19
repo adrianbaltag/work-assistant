@@ -589,55 +589,35 @@ def open_items(folder):
 # ---------- ✓ Complete and Restore move the project's page (setup rethink M29) ----------
 
 OPEN_PAGES, DONE_PAGES = "projects", "completed_projects"
-PLACE = ": where it is: "                 # the page's dated "where it is" line (ticket_start.py writes the first one)
-PAGE_NOT_MOVED = ("Your second brain page {link} did not move to {to}/ ({why}). Close it in other programs, then move "
-                  "it there by hand, with its line in index.md.")
+FOLDER_TAKEN = "{to}/ already has a folder named {name}. Rename or move that folder in the second brain, then try again."
 
 
-def move_project_page(folder, name, done, where="", now=None):
-    """✓ Complete (done=True): projects/<name>.md goes to completed_projects/, with its index.md line. Restore
-    (done=False): back. `where` = the project folder's new place: a dated `where it is` line, the old one marked
-    `(replaced <stamp>)`, never deleted. Returns "" (moved, or nothing to move) or one sentence for the person.
+def move_project_folder(folder, name, done, now=None):
+    """✓ Complete (done=True): the project's folder projects/<name>/ goes to completed_projects/<name>/, and its
+    index.md line goes with it, under ## completed_projects. Restore (done=False): back. Returns the new folder.
 
-    Capitals in the page name are ignored. The other folder already has the page (project-summary wrote the story
-    at the close): the facts join it, below the story, under that page's own index line (SH L45-47: one page).
-    No brain (None, or a folder that is not there) or no page: nothing moves, one log line. A locked file: nothing
-    moves (a half move is put back), the sentence says why.
+    All or nothing: FileExistsError (plain words) when the other place has that name, BrainError when index.md
+    can't be read or lacks the heading, OSError when the folder can't move (a file in it is open): nothing moved.
+    When index.md can't be saved after the move, the folder is put back first.
     """
-    if folder is None or not Path(folder).is_dir():
-        log.info("Project page for %s not moved: no brain folder", name)
-        return ""
     folder = Path(folder)
     old, new = (OPEN_PAGES, DONE_PAGES) if done else (DONE_PAGES, OPEN_PAGES)
-    file = f"{name.lower()}.md"
-    page = find_page(folder / old, file)
-    if page is None:
-        log.info("Project page not moved: no %s/%s in the brain", old, file)
-        return ""
-    there = find_page(folder / new, file)
-    target = there or folder / new / page.name
+    source, target = folder / old / name, folder / new / name
+    if os.path.lexists(target):
+        raise FileExistsError(FOLDER_TAKEN.format(to=new, name=name))
+    index = moved_index(read_text(folder), f"{old}/{name}/{OVERVIEW}", f"{new}/{name}/{OVERVIEW}", new)
+    target.parent.mkdir(exist_ok=True)
+    os.rename(source, target)                 # a locked file in the folder fails here, before anything changed
     try:
-        text = page.read_bytes().decode("utf-8")
-        before = there.read_bytes().decode("utf-8") if there else None
-        index_text = read_text(folder)
-        index = moved_index(index_text, f"{old}/{page.name}", f"{new}/{target.name}", new, drop=there is not None)
-        target.parent.mkdir(exist_ok=True)
-        aside = page.with_name(page.name + ".moving") if there else target
-        os.replace(page, aside)                  # a locked page fails here, before anything changed
+        write_whole(folder / INDEX, index)
+    except OSError:
         try:
-            write_whole(target, with_place(joined(before, text), where, now))
-            write_whole(folder / INDEX, index)
-        except OSError:
-            put_back(aside, page, text, target, before)
-            raise
-        if there:
-            aside.unlink()
-    except (OSError, UnicodeDecodeError, BrainError) as err:
-        why = getattr(err, "strerror", None) or str(err)
-        log.warning("Project page %s/%s not moved to %s/: %s", old, page.name, new, why)
-        return PAGE_NOT_MOVED.format(link=f"{old}/{file}", to=new, why=why)
-    log_use(folder, "moved", f"{new}/{target.name}", now)
-    return ""
+            os.rename(target, source)
+        except OSError as err:
+            log.error("Project folder %s could not be put back to %s: %s", target, source, err)
+        raise
+    log_use(folder, "moved", f"{new}/{name}/", now)
+    return target
 
 
 def find_page(category, file):
@@ -645,14 +625,6 @@ def find_page(category, file):
     if not category.is_dir():
         return None
     return next((p for p in category.iterdir() if p.is_file() and p.name.casefold() == file.casefold()), None)
-
-
-def joined(story, text):
-    """The page text after a move: the moved page alone, or below the story page already there (its title off)."""
-    if story is None:
-        return text
-    lines = [line for line in text.splitlines() if not line.startswith("# ")]
-    return story.rstrip("\n") + "\n" + "\n".join(lines) + "\n"
 
 
 def moved_index(text, old_link, new_link, new_heading, drop=False):
@@ -688,20 +660,6 @@ def with_index_line(text, index, heading, entry):
     return "\n".join(lines) + "\n"
 
 
-def with_place(text, where, now=None):
-    """The page with a dated `where it is` line for the new place, the old live one marked replaced."""
-    if not where:
-        return text
-    when = stamp(now)
-    lines = text.splitlines()
-    for n in range(len(lines) - 1, -1, -1):
-        if lines[n].startswith("- ") and PLACE in lines[n] and not MARKED.search(lines[n]):
-            lines[n] = f"{lines[n].rstrip()} (replaced {when})"
-            break
-    lines.append(f"- {when}{PLACE}{where}")
-    return "\n".join(lines) + "\n"
-
-
 def write_whole(path, text):
     """Write the file whole or not at all: a side file first, then one swap. OSError when it fails."""
     side = path.with_name(path.name + ".saving")
@@ -715,15 +673,3 @@ def write_whole(path, text):
         except OSError as err:
             log.warning("Side file %s not removed: %s", side, err)
         raise
-
-
-def put_back(aside, page, text, target, before):
-    """Undo a half move: the page back where it was with its old text, the story page as it was. Logged on failure."""
-    try:
-        if before is not None:
-            write_whole(target, before)
-        else:
-            write_whole(aside, text)
-        os.replace(aside, page)
-    except OSError as err:
-        log.error("Project page %s could not be put back to %s: %s", aside, page, err)

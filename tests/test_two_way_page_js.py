@@ -78,7 +78,8 @@ def test_the_old_history_control_is_gone_and_the_message_box_is_there():
 def test_save_sends_only_changed_fields_and_never_a_synced_one_on_a_linked_card():
     card = text_of("card.js")
     assert "changedFields(" in card
-    assert "Filled in by Claude's files" in card
+    assert "From the handoff and the milestones" in card          # a project with a repo: its values are plain text
+    assert 'const yours = p.linked ? ""' in card                  # ...and has no Working on / Next boxes to send
 
 
 def test_a_row_is_a_button_with_a_sibling_row_end_never_a_button_inside_a_button():

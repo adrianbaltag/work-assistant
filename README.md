@@ -5,7 +5,7 @@
 A small web page that runs on your own laptop and shows your work projects in one place:
 
 - **Dashboard** of every project, critical ones first, with tabs for Critical, Pending, Gone quiet and Completed.
-- **Project cards** where you edit the notes, fields and files of a project (nothing is ever deleted: it goes to an archive folder).
+- **Project cards** where you edit the fields and files of a project, kept in your second brain (nothing is ever deleted: it goes to an archive folder).
 - **Ask Claude** about one project, or about all of them ("What should I work on this morning?").
   Claude can *suggest* changes; nothing is saved until you click Approve.
 - **Slack button** (optional) that glows when you have unread mentions or direct messages.
@@ -18,64 +18,65 @@ The commands below are for **Windows PowerShell** (the work laptop). A short Mac
 
 ## How it works
 
-### One folder per project
+### One folder per project, in your second brain
 
-The app doesn't have a database. Your projects are ordinary folders and text files on your laptop,
-all inside **one projects folder** (you choose where, in `settings.ini`). For example:
+The app doesn't have a database. Your projects are ordinary folders and text files in your **second brain**
+(the folder `brain_folder=` in `settings.ini` names). Each fact has one home: notes in the brain, code in
+the repo. For example:
 
 ```
-Desktop\projects\                  <- the projects folder (projects_folder= in settings.ini)
-├── NET5G-42\                      <- one project. The folder name is the project's ID.
-│   ├── note.md                    <- the project's note: fields + your notes + history
-│   ├── sessions\                  <- dated work summaries, e.g. 2026-10-21.md
-│   └── raw\                       <- source material: emails, transcripts, screenshots, logs
-├── NET5G-57\
-├── my_idea\                       <- IDs don't have to be Jira tickets
-├── _archive\                      <- archived projects (made by the app)
-└── todos.md                       <- the To do page's list (made by the app on your first todo)
+Desktop\_2nd_brain\                <- your second brain (brain_folder= in settings.ini)
+├── index.md                       <- one line per project, under ## projects or ## completed_projects
+├── todos.md                       <- the To do page's list
+├── ideas.md                       <- the Ideas page's list
+├── projects\
+│   ├── NET5G-42\                  <- one open project. The folder name is the project's ID, same as its repo.
+│   │   ├── overview.md            <- the fields + the goal
+│   │   ├── handoff.md             <- Now working on, Next up, Last update (dated lines, newest first)
+│   │   ├── requirements.md        <- a work ticket: what was agreed, the milestones, the ticket as pasted
+│   │   ├── meetings\              <- meeting and session notes, e.g. 2026-10-21.md
+│   │   ├── drafts\                <- drafts: emails, answers
+│   │   └── raw\                   <- source material: emails, transcripts, screenshots, logs
+│   └── my_idea\                   <- IDs don't have to be Jira tickets
+└── completed_projects\            <- finished projects (✓ Complete moves them here)
+
+Desktop\work_repos\NET5G-42\       <- its code (work_repos_folder= in settings.ini)
 ```
 
-A folder counts as a project when it has a `note.md` inside. You can open and edit all of these
-files with any editor (Notepad, VS Code, Claude Code) as well as in the app. The app re-reads them
-every time you open the page or a card, so it always shows what's on disk.
+A folder counts as a project when it has an `overview.md` inside. You can open and edit all of these
+files with any editor (Notepad, VS Code, Claude Code). The app re-reads them every time you open the
+page or a card, so it always shows what's on disk: nothing is copied, nothing is stored twice.
 
-### What's in note.md
+### What's in overview.md
 
-The top of the file is a block of **fields** between two `---` lines. Below it are your own notes,
-and at the bottom a **History** list, newest first:
+The top of the file is a block of **fields** between two `---` lines. Below it is the goal:
 
 ```
 ---
 title: Fix the RAN alarms
-status: active
 priority: critical
-working_on: test the new alarm filter
-next: ask the vendor for the new firmware
-blocked_by: waiting on lab access
-jira: NET5G-42
-folder: C:\work_repos\NET5G-42
 tags: alarms, ran
+jira: NET5G-42
+my_blocker:
+repo:
 ---
 
 ## Goal
 Stop the false alarms on the north sites.
-
-## History
-- 2026-10-21 · you · vendor says firmware ships Friday
-- 2026-10-18 · you · started
 ```
 
 | Field | What it means |
 |---|---|
 | `title` | The project's name on the dashboard. |
-| `status` | `active` (working on it), `pending` (waiting on something) or `idea` (not started). Finished = **✓ Complete** on its dashboard row. |
 | `priority` | `critical`, `high` or `normal`. **Only you set it**: Claude never changes it. |
-| `working_on` | What you're doing right now. |
-| `next` | Your next step, after that. |
-| `blocked_by` | What you're waiting for, if anything. |
-| `jira` | The Jira ticket ID, like `NET5G-42`. Used by the **Open in Jira** button. |
-| `folder` | Where the project's code or scripts live, for example your `work_repos` folder. Information only: the app never opens or changes it. |
 | `tags` | Any words that help you find it. |
+| `jira` | The Jira ticket ID, like `NET5G-42`. Used by the **Open in Jira** button. |
+| `my_blocker` | Why **you** blocked the project (the card's Blocker button). Empty = not blocked by you. |
+| `repo` | Empty = the code is in `work_repos\<ID>`. Else the full path of the repo. A completed project: where its repo went. |
+
+Status, Working on and Next are worked out on every read: from the milestones in `requirements.md`,
+else from `handoff.md` (`PENDING` at the start of Now working on = pending). An idea = no repo and no
+`requirements.md`.
 
 ### How it fits with Jira
 
@@ -86,26 +87,22 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   An ID like `my_idea` or `phase-2` is fine too; its `jira:` field just starts empty.
 - On each card, **Open in Jira** opens that ticket in your browser, using `jira_url=` from
   `settings.ini` (see Part 1, Step 3).
-- Your code stays where it is (for example in `work_repos`). Write its path in the `folder:` field
-  so you can find it from the card.
-- If you set `work_repos_folder=`, cards can follow your work folders by themselves.
-  See [Sync with work_repos](#sync-with-work_repos-optional).
+- **Work project** ticked: the app also makes `work_repos\<ID>\` with a `CLAUDE.md` that names the
+  brain folder, and puts the pasted ticket in the brain's `requirements.md`.
 
 ### The dashboard
 
 - **Tabs:** All open · Critical · Pending · Gone quiet · Completed. "Gone quiet" = nothing in the project's
-  folder changed for 7 days or more (ideas never go quiet).
+  brain folder or repo changed for 7 days or more (ideas never go quiet).
+- **Each row** shows the repo's last commit and how many files are not committed, and a flag when the
+  handoff is older than the newest commit (the notes are behind).
 - **The end of each row:** a grey **In progress** while the project's ticket is still open, a green
   **✓ Complete** once Claude has closed it (`## Closed` in `requirements.md`; a later `## Reopened`
-  makes it grey again). A card with no ticket
-  folder, a ticket folder with no `requirements.md` yet, or a ticket started before ticket-flow
-  always shows **✓ Complete**: you decide.
-  Every click asks "Move to Completed?" first. The card leaves the dashboard, and a ticket's work
-  folder moves from `work_repos` to your folder for completed projects (both move, or neither does).
-  Its page in your second brain (`projects\<ticket>.md`) moves to `completed_projects\` with its
-  `index.md` line and gets a dated line with the new folder; **Restore** moves it back. No page: nothing moves.
-  A page open in another program: the card still moves, and a note says to move the page by hand.
-  The line under the title counts the closed tickets waiting: "N ready to complete".
+  makes it grey again). A project with no ticket, a repo with no `requirements.md` yet, or a ticket started
+  before ticket-flow always shows **✓ Complete**: you decide.
+  Every click asks "Move to Completed?" first. The repo moves from `work_repos` to your folder for completed
+  projects, and the brain folder moves to `completed_projects\` with its `index.md` line. All of it moves, or
+  nothing does. The line under the title counts the closed tickets waiting: "N ready to complete".
 - **Folder for completed projects:** the first time, the pop-up asks where it is (it starts with
   `Documents\PROD_SCRIPTS\` and makes it if it is missing). It must be inside your user folder (or on work_repos's drive, if
   work_repos is on another drive). The app
@@ -114,48 +111,46 @@ The app doesn't connect to Jira or copy anything from it. The link is only the t
   gets the date added. If a program has a file open in the folder (VS Code, Claude Code, Excel), nothing
   moves: close it and click again.
   A ticket you dropped: tell Claude "this ticket is done" so it closes it, at any stage.
-- **Completed tab:** name, finished date and how it ended (Ticket closed, Completed, Moved to prod).
-  The search box works there. **Restore** puts a card back on the dashboard and its folder back in
-  `work_repos` under its own name. It never overwrites a folder already there. If the folder is gone,
-  only the card comes back (and a note says so). If the ticket is still closed, a note above the
-  list says how to reopen it; it stays until you close it with its X.
+- **Completed tab:** name, finished date and how it ended. The search box works there. **Restore** puts the
+  brain folder back in `projects\` and the repo back in `work_repos` under its own name. It never overwrites
+  a folder already there. If the repo is gone, only the brain folder comes back (and a note says so). If the
+  ticket is still closed, a note above the list says how to reopen it; it stays until you close it with its X.
 - **Order:** critical projects first, then the ones untouched the longest.
-- **Click a project** to open its card. There you can edit the fields, the full note.md,
-  the files in `sessions\` and `raw\` (new, edit, rename, upload, paste),
-  open the notes folder, open the Jira ticket, and **Ask Claude** about this project.
-- **One box at the top of every card,** with three buttons. **Note** adds a History line.
-  **Blocker** marks the project as blocked by you, with your reason. **Unblock** clears it
-  (it shows only while your blocker is on). A sent message can't be edited.
+- **Click a project** to open its card. There you can edit the fields, read its pages (read only),
+  edit the files in `meetings\`, `drafts\` and `raw\` (new, edit, rename, upload, paste),
+  open its brain folder, open the Jira ticket, and **Ask Claude** about this project.
+- **One box at the top of every card,** with three buttons. **Note** adds a dated line under Last update
+  in `handoff.md` (`Dashboard note: ...`; the file is made if there is none). **Blocker** does that too and
+  marks the project as blocked by you, with your reason (`my_blocker:`). **Unblock** clears it (it shows only
+  while your blocker is on). Claude reads these lines in its next session in the repo.
 - **Two blockers.** A project shows as pending while either blocker is on: yours (tag `you`)
-  or the tracking log's PENDING (tag `log`). It is active again only when both are gone.
-  Your blocker is its own line in note.md (`my_blocker:`); the sync never touches it.
-- **A project that follows a Claude project folder:** Claude also gets your message
-  (see "Messages from the dashboard to Claude"). Status, Working on, Next step and Blocked by
-  are shown as text under *Filled in by Claude's files*: change them in `handoffs/HANDOFF.md` or
-  `requirements.md`. **Save changes** only writes the boxes you changed.
-- **Nothing is ever deleted.** A deleted file moves to the card's own `archive\` folder (put it
-  back by hand there). A completed project moves to `projects\_archive\`; **Restore** on the
-  Completed tab puts it back.
-- If a file changed on disk while you were editing it in the app (for example Claude Code saved it),
+  or the handoff's PENDING (tag `log`). It is active again only when both are gone.
+- **A project with a repo:** Status, Working on and Next step are shown as text under *From the handoff
+  and the milestones*: Claude writes them in its sessions there. A project with no repo has boxes for
+  Working on and Next; **Save changes** writes them into its `handoff.md`. Save only writes the boxes you changed.
+- **No secrets in the brain.** A text that looks like a token, a password or a private key is refused,
+  and nothing is saved. Keep it in your password manager.
+- **Nothing is ever deleted.** A deleted file moves to the project's own `archive\` folder (put it
+  back by hand there). A completed project moves to `completed_projects\`; **Restore** puts it back.
+- If a page changed on disk while you were editing in the app (for example Claude Code saved it),
   the app warns you instead of overwriting it.
 
 ### To do
 
 A short list for things that aren't a project: add, tick off, flag as high, edit, delete,
 **Clear done**. High ones sit on top; the sidebar shows how many are open (red when one is high).
-The list lives in `todos.md` in your projects folder, one line per todo (`- [ ] words`, `- [x]` = done,
+The list lives in `todos.md` at the top of your second brain, one line per todo (`- [ ] words`, `- [x]` = done,
 `(high)` after the box = high). You can edit it by hand, but the page rewrites the whole file on each
 change: lines that aren't todos are dropped (near misses like `* [ ] words` still count). If the list changed in another browser tab, a change from
 the old tab saves nothing: the page says so and shows the fresh list.
 
 ### Ask Claude
 
-Claude reads the project's files (note.md, sessions, raw) and answers your question. For a work project
-it also reads `requirements.md` and `handoffs/HANDOFF.md` from its work_repos folder (an older folder: `ticket.md`
-and `tracking_log.md`). In a project card
-it can also **suggest** changes (fields, a History line, a session note). You see them first;
-nothing is saved until you click **Approve**. The **Ask Claude** page asks about all your open
-projects at once (answers only, no changes).
+Claude reads the project's pages in the second brain (overview.md, requirements.md, handoff.md, then the
+others) and its files in meetings, drafts and raw, and answers your question. In a project card
+it can also **suggest** changes (title, tags, Working on and Next for a project with no repo, a Last update
+line, a meeting note). You see them first; nothing is saved until you click **Approve**. The **Ask Claude**
+page asks about all your open projects at once (answers only, no changes).
 
 ---
 
@@ -206,9 +201,9 @@ notepad settings.ini
 
 Notepad opens. Each line explains itself. The two you must change:
 
-- `projects_folder=`: the folder that holds your projects, one sub-folder per project.
-  For example `C:\Users\YOUR-NAME\Desktop\projects`. Make the folder if it doesn't exist yet;
-  the app's **+ New project** button fills it.
+- `brain_folder=`: your second brain, the folder that holds your projects (`projects\<ID>\`), the To do
+  and Ideas lists. For example `C:\Users\YOUR-NAME\Desktop\_2nd_brain`. Make the folder if it doesn't
+  exist yet; the app does not start without it.
 - `jira_url=`: the start of your Jira address, the part before `/browse/`.
   To find it, open any ticket in Jira and look at the browser's address bar, for example
   `https://jira.yourcompany.com/browse/ABC-123`. Copy only the part before `/browse/`:
@@ -585,53 +580,11 @@ Good to know:
 
 ### Messages from the dashboard to Claude
 
-On a card that follows a project folder you can send Claude three kinds of message:
-a **Note**, a **Blocker** and an **Unblock**.
-
-| Step | What happens |
-|---|---|
-| You send it | The app saves it as a small file in the project folder, in `.claude\dashboard-inbox`. The card shows **waiting for Claude**. |
-| Claude gets it | A hook hands it to Claude when a session starts in that folder, or with your next message in a running session. The card then shows **seen by Claude** and the date. |
-| Claude writes it down | Claude adds one line to `handoffs/HANDOFF.md`, for example `2026-11-18 — Dashboard note: <your text>`. That line stays in the log: the card's History already has your own line for the message, so you see it once. |
-
-What Claude does with each kind:
-
-- **Note.** Claude writes it down and answers with one line:
-  `Got your dashboard note: <your text>. Written to the log.`
-  If the note needs a new milestone, Claude proposes the milestone line and where it goes, and
-  waits for your OK. The milestone in work goes on. If the note goes against the current
-  milestone, Claude stops and asks. On a closed ticket Claude still writes the note down, and
-  tells you that a fault can be reopened (`reopen: <what broke>`) and a new wish is a new ticket.
-- **Blocker.** Claude writes it down, tells you, and asks once: stop, or work on what the blocker
-  does not touch? Claude writes your answer in `handoffs/HANDOFF.md` (`Blocker answer: ...`), so a
-  later session follows it and does not ask again. Nothing is locked. Only your **Unblock** lifts
-  the blocker: Claude cannot. While it is on, Claude is told about it again at every session start.
-- **Unblock.** The blocker is lifted. Claude writes it down and says so.
-
-Three checks make sure a message is not lost:
-
-1. You see the `Got your dashboard note` line in Claude's reply. No such line: ask Claude.
-2. If your words are not in `handoffs/HANDOFF.md` after Claude got the message, a hook reminds Claude once,
-   after its reply.
-3. If they are still not there, the message is handed over again at the next session start.
-
-Good to know:
-
-- **The checks look at the words.** A message counts as written when its line is in the handoff:
-  `Dashboard note:` (or `blocker:`) and then the start of your words. Another change to the file does
-  not count. An Unblock with no words counts once a `Dashboard unblock` line dated that day or later is there.
-- **The card decides if your blocker is on.** That is the `my_blocker:` line in note.md, the one
-  the dashboard shows. If you empty that line by hand, Claude is no longer told about the blocker.
-  A blocker you set before the project followed a Claude folder is told to Claude too.
-- **Many messages at once come a few at a time.** Claude gets at most 8 in one go; the rest comes
-  with your next messages.
-- **"seen by Claude" means handed over.** A hook gave the message to Claude. It does not yet mean
-  that Claude wrote it down.
-- **Claude gets it in that project's folder only.** A session started in the whole `work_repos`
-  folder, or in another project, does not get the message: it waits.
-- **Git never sees these files.** The `dashboard-inbox` folder hides itself from git, also in an
-  older project folder that does not ignore `.claude\`.
-- **A problem never blocks you.** A message file that can't be read is skipped, and Claude carries on.
+The card's **Note**, **Blocker** and **Unblock** write a dated line under `## Last update` in the
+project's `handoff.md` in the second brain (`Dashboard note: <your text>`). Nothing is sent anywhere
+else: Claude reads the handoff in its next session in the repo. A Blocker also sets `my_blocker:` in
+`overview.md`, and only your Unblock empties it. A running session does not get the line by itself:
+tell Claude there.
 
 ### Set it up (once)
 
@@ -953,9 +906,10 @@ Run `.venv\Scripts\python check_setup.py` first. The most common answers:
 | `No Claude login found` | You're in a new window: set the Claude variables again (Part 2, step 2). |
 | Ask Claude says "Claude is busy (rate limit)" | Either your gateway budget is used up (ask your team lead), or the app runs in a window with an old gateway address. Stop the app, close every PowerShell window, open a new one, check `echo $env:ANTHROPIC_BASE_URL` shows the right address, then start the app again. |
 | `Work Assistant did not start.` in the terminal | A line in `settings.ini` is wrong. The lines under the message say which one and how to fix it. Fix it and start the app again. |
-| The page says `Can't open the projects folder` | The folder in `projects_folder=` is not there right now. Network drive: connect the VPN, then reload the page (no restart needed). Wrong path: fix `settings.ini` and restart the app. |
-| A dashboard row says a note `isn't saved as UTF-8` | Open that `note.md` in Notepad, choose File > Save As, set Encoding to UTF-8, save, then reload the page. The other projects keep working. |
-| `Could not change note.md. Is it open in another program` | Close the note in the other program (Excel, Word) and save again. Nothing was lost: a save that fails leaves the note as it was. |
+| The page says `Can't open your second brain folder` | The folder in `brain_folder=` is not there right now. Network drive: connect the VPN, then reload the page. Wrong path: fix `settings.ini` and restart the app. |
+| A dashboard row says a page `isn't saved as UTF-8` | Open that page (for example `overview.md`) in Notepad, choose File > Save As, set Encoding to UTF-8, save, then reload the page. The other projects keep working. |
+| `Could not change overview.md. Is it open in another program` | Close the page in the other program and save again. Nothing was lost: a save that fails leaves the pages as they were. |
+| `Not saved: ... looks like it holds a token` (or a password) | The text has the shape of a secret, and secrets never go into the second brain. Take it out and save again. |
 | `Packages: ...` | Run `.venv\Scripts\python -m pip install -r requirements.txt` |
 | `missing permissions` | Your Slack app was made by hand and missed some. Easiest fix: make a new app from the manifest (Step 5). |
 | `the instant connection did not open` | The work network may block it. Put `slack_mode=backup` in `settings.ini`: the app then checks Slack every 30 seconds instead. |
@@ -1047,7 +1001,7 @@ Same steps as Windows, with these differences:
     (for example `.venv/bin/python3 check_setup.py` and `.venv/bin/python3 app.py`)
 - Use `cp` instead of `copy`, and `open -e settings.ini` instead of `notepad settings.ini`.
 - In `settings.ini`, paths are Mac paths: they start with `/Users/` and use forward slashes, no `C:`.
-  For example `projects_folder=/Users/YOUR-NAME/Desktop/projects`. Run `whoami` to see YOUR-NAME.
+  For example `brain_folder=/Users/YOUR-NAME/Desktop/_2nd_brain`. Run `whoami` to see YOUR-NAME.
 - Sync with work_repos: in [Set it up](#set-it-up-once), use the Mac allow line. The plugin's hooks
   start with the plain command `python`. Check with `python --version`. If the Mac answers
   "command not found", the hooks cannot start there yet (not tried on a work Mac so far).

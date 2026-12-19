@@ -9,8 +9,10 @@ from pathlib import Path
 
 import pytest
 
+import brain_projects
+import second_brain
 import work_repos_hooks as hooks
-from test_completed import card, client, folders, ticket as work_folder, rows   # noqa: F401 (fixtures)
+from app import create_app
 from test_ticket_flow import PLUGIN, front_matter, section, side_file, skill_text, table_row
 from test_ticket_gate import ALL_TICKED, CLOSED, CONFIRMED, OLD, PLANNED, WAITING, ticket, write
 from test_work_repos_hooks import begin
@@ -93,24 +95,43 @@ def test_a_dashboard_note_on_a_closed_ticket_mentions_the_reopen():
 
 # ---------- the dashboard: a reopened ticket is in progress again ----------
 
-def test_a_reopened_ticket_is_grey_again_and_green_once_closed_again(folders, client):    # noqa: F811
-    projects, work = folders
-    card(projects, "ABC-1", linked_to=work_folder(work, "ABC-1", REOPENED))
-    card(projects, "ABC-2", linked_to=work_folder(work, "ABC-2", CLOSED_AGAIN))
+@pytest.fixture
+def client(tmp_path):
+    """A made-up brain and work_repos; the client reads and writes them."""
+    brain, work = tmp_path / "brain", tmp_path / "work_repos"
+    for folder in (brain / "projects", work):
+        folder.mkdir(parents=True)
+    (brain / "index.md").write_text(second_brain.starter_index(), encoding="utf-8")
+    app = create_app(brain, work_repos_folder=str(work), home=tmp_path / "home")
+    app.config.update(TESTING=True)
+    client = app.test_client()
+    client.brain = brain
+    return client
 
-    got = {name: r["ready"] for name, r in rows(client).items()}
+
+def project(client, name, requirements):
+    """projects/NAME in the brain, its requirements.md as given."""
+    folder = brain_projects.new_project(client.brain, name, "", "A goal.")
+    (folder / "requirements.md").write_text(requirements, encoding="utf-8")
+
+
+def test_a_reopened_ticket_is_grey_again_and_green_once_closed_again(client):
+    project(client, "ABC-1", REOPENED)
+    project(client, "ABC-2", CLOSED_AGAIN)
+
+    got = {row["id"]: row["ready"] for row in client.get("/api/projects").json["projects"]}
 
     assert got == {"ABC-1": "", "ABC-2": "closed"}
 
 
-def test_complete_on_a_reopened_ticket_is_refused_with_plain_words(folders, client):     # noqa: F811
-    projects, work = folders
-    card(projects, "ABC-1", linked_to=work_folder(work, "ABC-1", REOPENED))
+def test_complete_on_a_reopened_ticket_is_refused_with_plain_words(client):
+    project(client, "ABC-1", REOPENED)
 
     answer = client.post("/api/projects/ABC-1/complete", json={})
 
     assert answer.status_code == 400
     assert "not closed" in answer.json["error"] and "no ## Closed" not in answer.json["error"]
+    assert (client.brain / "projects" / "ABC-1").is_dir()               # nothing moved
 
 
 # ---------- the skills ----------

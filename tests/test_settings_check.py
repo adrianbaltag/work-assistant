@@ -55,7 +55,7 @@ def test_a_key_written_twice_stops_with_its_line_number(tmp_path):
 
 def test_a_settings_file_that_is_not_text_stops_with_a_plain_message(tmp_path):
     ini = tmp_path / "settings.ini"
-    ini.write_bytes(b"projects_folder=\xff\xfe\x00\x80\n")
+    ini.write_bytes(b"brain_folder=\xff\xfe\x00\x80\n")
     with pytest.raises(SystemExit, match="UTF-8"):
         notes.load_settings(ini)
 
@@ -64,17 +64,17 @@ def test_a_settings_file_that_is_not_text_stops_with_a_plain_message(tmp_path):
 
 def test_validate_good_settings_has_no_bad_finding(tmp_path):
     (tmp_path / "p").mkdir()
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'p'}\n")
+    ini = write_ini(tmp_path, f"brain_folder={tmp_path / 'p'}\n")
     settings, slack, findings = app_module.validate_settings(ini)
-    assert bad_texts(findings) == [] and settings["projects_folder"] == str(tmp_path / "p")
+    assert bad_texts(findings) == [] and settings["brain_folder"] == str(tmp_path / "p")
     assert slack["mode"] == "instant"
 
 
 def test_validate_reports_every_mistake_not_just_the_first(tmp_path):
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'nope'}\ntext_limit=lots\nslack_mode=fast\n")
+    ini = write_ini(tmp_path, f"brain_folder={tmp_path / 'nope'}\ntext_limit=lots\nslack_mode=fast\n")
     _, _, findings = app_module.validate_settings(ini)
     text = "\n".join(bad_texts(findings))
-    assert "does not exist" in text and "whole number of characters" in text and "instant or backup" in text
+    assert "is not there yet" in text and "whole number of characters" in text and "instant or backup" in text
 
 
 def test_validate_with_no_file_returns_one_bad_finding(tmp_path):
@@ -90,25 +90,16 @@ def test_validate_with_an_unreadable_line_returns_one_bad_finding(tmp_path):
 
 def test_a_missing_work_repos_folder_is_bad_for_check_setup_but_does_not_stop_the_app(tmp_path):
     (tmp_path / "p").mkdir()
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'p'}\nwork_repos_folder={tmp_path / 'nope'}\n")
+    ini = write_ini(tmp_path, f"brain_folder={tmp_path / 'p'}\nwork_repos_folder={tmp_path / 'nope'}\n")
     _, _, findings = app_module.validate_settings(ini)
     assert bad_texts(findings) and bad_texts(findings, only_stops=True) == []
 
 
 # ---------- the app start-up: a short plain message, never a traceback ----------
 
-def test_start_with_projects_folder_missing(tmp_path, monkeypatch):
+def test_start_with_no_brain_folder_line(tmp_path, monkeypatch):
     message = start_message(tmp_path, monkeypatch, "jira_url=https://jira.example.com\n")
-    assert "projects_folder=" in message and "settings.ini" in message and "Traceback" not in message
-
-
-def test_start_with_projects_folder_that_does_not_exist_still_starts(tmp_path, monkeypatch):
-    """Decided 2026-11-18: a folder that is away (no VPN) does not stop the start; the page shows the message."""
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'nope'}\nslack_mode=backup\n")
-    monkeypatch.setattr(app_module, "load_settings", lambda *a: notes.load_settings(ini))
-    monkeypatch.setattr(app_module.slack_live, "start", lambda settings, inbox: None)
-    page = app_module.create_app().test_client().get("/api/projects")
-    assert page.status_code == 500 and str(tmp_path / "nope") in page.json["error"]
+    assert "brain_folder=" in message and "settings.ini" in message and "Traceback" not in message
 
 
 def test_start_with_a_line_that_is_not_key_value(tmp_path, monkeypatch):
@@ -118,15 +109,17 @@ def test_start_with_a_line_that_is_not_key_value(tmp_path, monkeypatch):
 
 def test_start_with_a_bad_number(tmp_path, monkeypatch):
     (tmp_path / "p").mkdir()
-    message = start_message(tmp_path, monkeypatch, f"projects_folder={tmp_path / 'p'}\ntext_limit=200,000\n")
+    message = start_message(tmp_path, monkeypatch, f"brain_folder={tmp_path / 'p'}\ntext_limit=200,000\n")
     assert "text_limit=" in message and "whole number" in message
 
 
 def test_start_names_every_mistake_at_once(tmp_path, monkeypatch):
+    (tmp_path / "p").mkdir()
     message = start_message(tmp_path, monkeypatch,
-                            f"projects_folder={tmp_path / 'nope'}\ntext_limit=lots\nslack_poll_seconds=1\n")
+                            f"brain_folder={tmp_path / 'p'}\nwork_repos_folder={tmp_path / 'nope'}\n"
+                            "text_limit=lots\nslack_poll_seconds=1\n")
     assert "text_limit=" in message and "slack_poll_seconds=" in message
-    assert "does not exist" not in message      # the folder that is away is not what stops the start
+    assert "work_repos_folder" not in message   # the folder that is away is not what stops the start
 
 
 def test_start_with_no_settings_file(tmp_path, monkeypatch):
@@ -137,7 +130,7 @@ def test_start_with_no_settings_file(tmp_path, monkeypatch):
 
 def test_start_with_a_missing_work_repos_folder_still_starts(tmp_path, monkeypatch):
     (tmp_path / "p").mkdir()
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'p'}\nwork_repos_folder={tmp_path / 'nope'}\n"
+    ini = write_ini(tmp_path, f"brain_folder={tmp_path / 'p'}\nwork_repos_folder={tmp_path / 'nope'}\n"
                               "slack_mode=backup\n")
     monkeypatch.setattr(app_module, "load_settings", lambda *a: notes.load_settings(ini))
     monkeypatch.setattr(app_module.slack_live, "start", lambda settings, inbox: None)
@@ -156,7 +149,7 @@ def test_a_real_start_ends_with_the_message_and_no_traceback(tmp_path):
 # ---------- check_setup.py says the same, in its own style ----------
 
 def test_check_setup_shows_the_same_findings_as_validate_settings(tmp_path):
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'nope'}\ntext_limit=lots\n")
+    ini = write_ini(tmp_path, f"brain_folder={tmp_path / 'nope'}\ntext_limit=lots\n")
     _, _, findings = app_module.validate_settings(ini)
     lines, _, _ = check_setup.check_settings(ini)
     shown = [text for mark, text in lines if mark == check_setup.BAD]
@@ -165,7 +158,7 @@ def test_check_setup_shows_the_same_findings_as_validate_settings(tmp_path):
 
 def test_check_setup_keeps_the_ok_skip_and_warn_lines(tmp_path):
     (tmp_path / "p").mkdir()
-    ini = write_ini(tmp_path, f"projects_folder={tmp_path / 'p'}\njira_url=jira.example.com\n")
+    ini = write_ini(tmp_path, f"brain_folder={tmp_path / 'p'}\njira_url=jira.example.com\n")
     lines, _, _ = check_setup.check_settings(ini)
     assert [mark for mark, _ in lines] == [check_setup.OK, check_setup.OK, check_setup.SKIP, check_setup.WARN]
 

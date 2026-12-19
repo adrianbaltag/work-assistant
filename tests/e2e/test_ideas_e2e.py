@@ -72,7 +72,7 @@ def test_delete_asks_for_good_and_cancel_keeps_it(idea_page, folders):
     assert [i["name"] for i in ideas.read_ideas(folders[0])] == ["A quick one"]
 
 
-def test_start_as_project_fills_the_form_makes_the_card_and_removes_the_idea(idea_page, folders):
+def test_start_as_project_fills_the_form_makes_the_project_and_removes_the_idea(idea_page, folders):
     idea_page.locator('#idea-list .irow').first.locator('[data-act="start"]').click()
     expect(idea_page.locator("#np")).to_be_visible()
     expect(idea_page.locator("#np-title")).to_have_value("Rename old scripts")
@@ -82,8 +82,11 @@ def test_start_as_project_fills_the_form_makes_the_card_and_removes_the_idea(ide
     idea_page.locator("#np-create").click()
     expect(idea_page.locator("#ov")).to_be_visible()                        # the new card opens
     expect(idea_page.locator("#f-title")).to_have_value("Rename old scripts")
-    note = (folders[0] / "ABC-777" / "note.md").read_text(encoding="utf-8")
-    assert "## Goal\nThey all start with tmp_.\nPick one style.\n" in note
+    folder = folders[0] / "projects" / "ABC-777"                            # its brain folder
+    overview = (folder / "overview.md").read_text(encoding="utf-8")
+    assert "## Goal\nThey all start with tmp_.\nPick one style.\n" in overview
+    assert "(projects/ABC-777/overview.md)" in (folders[0] / "index.md").read_text(encoding="utf-8")
+    assert "They all start with tmp_." in (folder / "requirements.md").read_text(encoding="utf-8")   # the pasted ticket
     idea_page.keyboard.press("Escape")
     expect(names(idea_page)).to_have_text(["A quick one"])
 
@@ -99,6 +102,7 @@ def test_plus_new_project_after_start_as_project_is_empty_again(idea_page, folde
     idea_page.locator("#np-create").click()
     expect(idea_page.locator("#ov")).to_be_visible()
     assert len(ideas.read_ideas(folders[0])) == 2           # a plain + New project never touches the ideas
+    assert (folders[0] / "projects" / "plain_one" / "overview.md").is_file()
 
 
 def test_no_ideas_shows_a_friendly_empty_box(dash):

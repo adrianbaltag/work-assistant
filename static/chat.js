@@ -77,7 +77,7 @@ function makeChat(box, {sub, intro, chips, placeholder, url, current, approve,
       <ul>${proposal.fields.map(f => `<li><span class="k">${esc(f.field)}</span>
             <s>${esc(current(f.field) || "(empty)")}</s> → <span>${esc(f.value || "(empty)")}</span></li>`).join("")}
         ${proposal.history_line ? `<li><span class="k">History</span> ${esc(proposal.history_line)}</li>` : ""}
-        ${proposal.session_note ? `<li><details><summary><span class="k">New session note</span> in sessions\\, named by today's date</summary>
+        ${proposal.session_note ? `<li><details><summary><span class="k">New meeting note</span> in meetings\\, named by today's date</summary>
             <pre>${esc(proposal.session_note)}</pre></details></li>` : ""}</ul>
       <div class="row"><button type="button" class="btn sm primary">Approve</button><button type="button" class="btn sm">Reject</button></div>
       <div class="p-said"></div>`;

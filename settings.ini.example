@@ -5,15 +5,9 @@
 # Paths: type your own after the =. On Windows they start with C:\Users\, on a Mac with /Users/
 # (forward slashes, no C:). YOUR-NAME = your user name on the laptop (Mac: run whoami in Terminal).
 
-# Folder that holds one sub-folder per project (each with a note.md). Needed: the app won't start
-# without it. It looks like:
-#   Windows: C:\Users\YOUR-NAME\Desktop\projects
-#   Mac:     /Users/YOUR-NAME/Desktop/projects
-projects_folder=
-
 # Folder that holds your work_repos project folders (one per ticket or work project).
-# Used by "+ New project" (box "Work project") and by the work_repos hooks (README: Sync with work_repos).
-# Empty = the box is greyed and the hooks do nothing. It looks like:
+# The dashboard reads each project's code (git) here, and "+ New project" (box "Work project") makes one.
+# Empty = the box is greyed and the dashboard shows no git line. It looks like:
 #   Windows: C:\Users\YOUR-NAME\Desktop\work_repos
 #   Mac:     /Users/YOUR-NAME/Desktop/work_repos
 # The old name work_jira_folder= still works (read when work_repos_folder= is missing).
@@ -24,7 +18,8 @@ work_repos_folder=
 # Empty = every session start says so, and the brain is not used. It looks like:
 #   Windows: C:\Users\YOUR-NAME\Desktop\_2nd_brain
 #   Mac:     /Users/YOUR-NAME/Desktop/_2nd_brain
-# The app does not start without it (M3a): the dashboard, the card, To do, Ideas and Ask Claude read it.
+# The app does not start without it: every project is read from it (projects/NAME/), and every
+# dashboard button writes into it.
 brain_folder=
 
 # Which laptop this is, for the ticket-flow hooks: work or personal. Missing or anything else = work.

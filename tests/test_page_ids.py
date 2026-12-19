@@ -36,4 +36,5 @@ def test_scripts_never_build_an_id_the_page_already_has():
 
 
 def test_the_card_fields_are_found():
-    assert {"f-status", "f-priority", "f-title"} <= card_field_ids()
+    assert {"f-priority", "f-title", "f-working_on", "f-next"} <= card_field_ids()
+    assert not {"f-status", "f-blocked_by", "f-folder"} & card_field_ids()     # gone with the cards (M3b)

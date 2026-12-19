@@ -710,13 +710,36 @@ def list_completed(brain):
 
 TITLE_MARKS = "[]()|"                # these would break the shape of an index line
 STARTER_HANDOFF = "# {}: handoff\n\n## Now working on\n## Next up\n## Last update\n"
+SECRET_REFUSED = ("Not saved: {what} looks like it holds {kind}. A secret never goes into the second brain: take it "
+                  "out (keep it in your password manager), then try again.")
 
 
-def new_project(brain, name, title="", goal="", repo=""):
+def refuse_secret(text, what="the text"):
+    """ValueError in plain words when the text has the shape of a secret (second_brain.find_secret): the dashboard
+    never writes one into the brain (M1 review, note 2). Nothing is written by the caller then."""
+    kind = second_brain.find_secret(str(text))
+    if kind:
+        raise ValueError(SECRET_REFUSED.format(what=what, kind=kind))
+
+
+def card_stamp(folder):
+    """The version of the two pages the card saves into, overview.md and handoff.md, as one text. If it differs
+    later, someone else saved one of them since the card read them. A page that is not there counts as "-"."""
+    parts = []
+    for name in (OVERVIEW, HANDOFF):
+        try:
+            parts.append(notes.file_stamp(Path(folder) / name))
+        except FileNotFoundError:
+            parts.append("-")
+    return "|".join(parts)
+
+
+def new_project(brain, name, title="", goal="", repo="", jira=""):
     """Make projects/NAME/ with its overview.md, and its one line in index.md. Returns the folder.
 
     FileExistsError when something with that name is there: nothing is touched.
-    ValueError for a name the index can't hold (empty, a path, a space, a bracket).
+    ValueError for a name the index can't hold (empty, a path, a space, a bracket), or a title or goal that holds a
+    secret (refuse_secret): nothing is made.
     second_brain.BrainError when index.md can't be read or has no `## projects` heading: nothing is made.
     A page that can't be saved (notes.Locked, OSError) takes back the folder made here.
     """
@@ -724,7 +747,11 @@ def new_project(brain, name, title="", goal="", repo=""):
     if not notes.plain_name(name) or any(mark.isspace() or mark in TITLE_MARKS for mark in name):
         raise ValueError(f'"{name}" can\'t be a project name: use letters, digits, - and _ (no spaces, no brackets).')
     title = " ".join("".join(" " if mark in TITLE_MARKS else mark for mark in title).split()) or name
-    goal = goal.strip()
+    # A line starting with "#" gets a "\" in front, so it can't become a heading that ends the Goal (goal_of).
+    goal = "\n".join(("\\" + line.lstrip()) if line.lstrip().startswith("#") else line.rstrip()
+                     for line in goal.strip().splitlines())
+    refuse_secret(title, "the name")
+    refuse_secret(goal, "the goal")
     index_text, index = second_brain.read_text(brain), second_brain.read_index(brain)
     heading = next((found for found in index["categories"] if found.casefold() == PROJECTS), None)
     if heading is None:
@@ -732,7 +759,7 @@ def new_project(brain, name, title="", goal="", repo=""):
                                       "`Holds:` line under it, then try again.")
     folder = brain / PROJECTS / name
     folder.mkdir(parents=True)              # fails if taken: we never write into a folder we did not make
-    values = {**FIELDS, "title": title, "repo": " ".join(repo.split())}
+    values = {**FIELDS, "title": title, "jira": " ".join(jira.split()), "repo": " ".join(repo.split())}
     fields = "".join(f"{key}: {value}\n" if value else f"{key}:\n" for key, value in values.items())
     summary = next((line.strip() for line in goal.splitlines() if line.strip()), f"the project {name}.")
     entry = f"- [{title if title == name else f'{title} | {name}'}]({PROJECTS}/{name}/{OVERVIEW}): {summary}"
@@ -748,9 +775,11 @@ def new_project(brain, name, title="", goal="", repo=""):
 
 def set_overview(folder, changes):
     """Write only these fields ({"priority": "high"}) into overview.md. Every other line stays as it is.
-    ValueError for a priority that is not one of PRIORITIES: nothing is written.
+    ValueError for a priority that is not one of PRIORITIES, or a value that holds a secret: nothing is written.
     notes.Locked when another program has the page open: it is left as it was."""
     changes = dict(changes)
+    for key, value in changes.items():
+        refuse_secret(value, f"the {key.replace('_', ' ')}")
     if "priority" in changes:
         changes["priority"] = str(changes["priority"]).strip().casefold()
         if changes["priority"] not in PRIORITIES:
@@ -784,8 +813,10 @@ def add_update(folder, text, day):
     """Add "- YYYY-MM-DD — text" as the first line under ## Last update of handoff.md. day = a date.
 
     The text goes on one line. handoff.md is made, with the three headings, when the project has none yet.
-    notes.Locked when another program has the page open: it is left as it was.
+    notes.Locked when another program has the page open: it is left as it was. ValueError for a text that holds a
+    secret: nothing is written.
     """
+    refuse_secret(text)
     lines = handoff_lines(folder)
     lines.insert(heading_line(lines, "last") + 1, f"- {day:%Y-%m-%d} — {' '.join(text.split())}")
     notes.safe_write(Path(folder) / HANDOFF, "\n".join(lines) + "\n")
@@ -795,11 +826,13 @@ def set_section(folder, heading, text):
     """Replace the text under ## Now working on or ## Next up of handoff.md (heading: with or without "## ").
 
     Every other line stays, and so do the empty lines the section ended with. handoff.md is made when the project
-    has none yet. ValueError for any other heading: ## Last update only grows, through add_update.
+    has none yet. ValueError for any other heading (## Last update only grows, through add_update), or for a text
+    that holds a secret: nothing is written.
     """
     key = SECTIONS.get(heading.lstrip("#").strip().lower())
     if key not in ("now", "next"):
         raise ValueError(f"set_section changes {HEADINGS['now']} or {HEADINGS['next']}, not {heading}.")
+    refuse_secret(text)
     lines = handoff_lines(folder)
     start = heading_line(lines, key) + 1
     end = next((number for number in range(start, len(lines)) if section_key(lines[number]) is not None), len(lines))

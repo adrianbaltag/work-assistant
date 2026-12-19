@@ -14,7 +14,7 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 - App: `.venv/bin/python app.py` → http://127.0.0.1:5050. Restart it after every code change.
 - Ruff: `ruff check --select T201,LOG,G <files>` (ruff is global, not in `.venv`).
 - Setup check with real logins: `.venv/bin/python check_setup.py` (sends one tiny real Claude message).
-- Plugin live try: `.venv/bin/python tools/demo_ticket.py <state>` makes a made-up ticket + card; `--remove DEMO-<n>` after.
+- Plugin live try: `.venv/bin/python tools/demo_ticket.py <state>` makes a made-up ticket + its brain folder; `--remove DEMO-<n>` after.
 - Skill live try with a yes step (run in the work folder): `claude -p "<ask>" --add-dir <extra folder>
   --permission-mode acceptEdits`, check nothing was written, then `claude -p --continue "yes"` with the same flags.
   A skill that runs a script: add `--allowedTools "Bash(python3:*)"`, or `claude -p` refuses the command.
@@ -29,17 +29,19 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 ## Files
 
 - `app.py`: Flask routes, `load_settings`, `create_app` (fakes injected in tests).
-- `notes.py`: note.md parsing and file ops, pure Python, no Flask.
+- `notes.py`: the `---` fields block (`parse_note`, `set_fields`), settings and file ops, pure Python, no Flask.
+  Its old card parts stay until M5: `project_note.py` still uses them.
 - `brain_projects.py`: a project's pages in the second brain, `projects/NAME/` (`overview.md`, `handoff.md`,
   `requirements.md`): reads them into a dashboard row (status, working on, next, the git line and `notes_behind`
   are worked out on every read, never stored), writes them, and `python brain_projects.py check` prints what
-  does not fit between work_repos and the brain. Pure Python, no Flask. Since M3a the dashboard list, the card,
-  the Completed tab and Ask Claude read it (git of all repos at once, 5 s per repo in all); the save routes still
-  write the old cards until M3b (the plan is in the brain, `projects/work-assistant/plan.md`).
+  does not fit between work_repos and the brain. Pure Python, no Flask. The dashboard reads it (git of all repos
+  at once, 5 s per repo in all) and every button writes through it (`refuse_secret`: no secret-shaped text goes
+  in; `card_stamp` = the version of overview.md + handoff.md for the 409 check).
 - `handoff.py`: the handoff file (`handoffs/HANDOFF.md`): its agreed shape, tick boxes, time stamp, `.gitignore` lines.
   Pure Python, no Flask. The plugin's `scripts/swap_handoff.py` moves it, after a yes `scripts/his_yes.py` checked.
-- `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a ticket folder there,
-  Restore (`app.py`) moves it back: only a folder Complete moved; an old "Marked done" card comes back card-only.
+- `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a repo there (the
+  overview's `repo:` line then names it) and the brain folder to `completed_projects/`; Restore (`app.py`) moves both
+  back, the repo only from a tagged folder.
 - `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy), or joins it with
   the ticket folder he picks from `--list` (`--into N`: notes folder -> backup next to work_repos, repo in under the
   ticket's name, notes copied in; all or nothing); the plugin's `scripts/run_bring_in.py` starts it for the
@@ -59,14 +61,14 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 - `claude_chat.py`: Ask Claude; `plain_error` = the one place for Claude error wording.
 - `slack_inbox.py`: Slack rules (what glows, rows, catch-up, read check), no threads; `plain_error` for Slack.
 - `slack_live.py`: Slack background part (Socket Mode / backup polling, rate gate).
-- `project_note.py`: keeps a dashboard card in step with its `work_repos` folder (`card_file`: handoffs/HANDOFF.md,
-  else the newest in COMPLETED_HANDOFFS/, else tracking_log.md; milestones).
+- `project_note.py`: the old copy step (cards). The app no longer uses it; the old hooks and the skills' scripts
+  still import it until M5 deletes it.
 - `second_brain.py`: the second brain (`brain_folder=` in settings.ini, its own place): starter folder, index check,
   secret shapes, `usage.log` + New York stamp; a project folder (it holds `overview.md`) has one index line and
-  no heading (`project_folder_map`); `move_project_page` (✓ Complete / Restore move
-  `projects/<ticket>.md`). Pure Python.
-- `dashboard_inbox.py`: Note / Blocker / Unblock message files for Claude (`<work folder>/.claude/dashboard-inbox/`).
-  The app only adds them, the hooks only mark them. Pure Python, no Flask.
+  no heading (`project_folder_map`); `move_project_folder` (✓ Complete / Restore move
+  `projects/NAME/` and its index line, all or nothing). Pure Python.
+- `dashboard_inbox.py`: the old Note / Blocker message files for Claude. The app no longer writes them (a Note is a
+  Last update line in the brain's handoff.md); only the old hooks read it, until M4 deletes it.
 - `work_repos_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
   dashboard messages handed to Claude, the plan guards, the `reopen:` hand-off, the start-up note first at session
   start from `ticket-flow/startup-note.md`, his `quick fix` opening the gate). No Flask.

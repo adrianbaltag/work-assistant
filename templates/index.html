@@ -113,7 +113,7 @@
         <div>
           <div class="date">Reads the note of every open project</div>
           <h2>Ask Claude</h2>
-          <p class="summary">For sessions and raw files, ask in the project's card.</p>
+          <p class="summary">For meetings, drafts and raw files, ask in the project's card.</p>
         </div>
       </div>
       <div class="ask-box" id="ask-chat"></div>
@@ -141,15 +141,13 @@
           <input id="np-id" required autocomplete="off" placeholder="ABC-123"></label>
         <label>Project name <span class="hint">Optional. Empty = same as the ID. You can change it later.</span>
           <input id="np-title" autocomplete="off"></label>
-        <label>Status
-          <select id="np-status"><option>active</option><option>pending</option></select></label>
         <label class="np-check"><input type="checkbox" id="np-work" {{ "checked" if work_repos else "disabled" }}>
           <span>Work project
-          <span class="hint">{% if work_repos %}Also makes work_repos\&lt;ID&gt;\ so Claude sets it up and keeps this card in sync. Untick for personal projects.{% else %}Greyed: {{ work_repos_problem }}{% endif %}</span></span></label>
+          <span class="hint">{% if work_repos %}Also makes work_repos\&lt;ID&gt;\ for the code, and the ticket's requirements.md in the brain. Untick for personal projects.{% else %}Greyed: {{ work_repos_problem }}{% endif %}</span></span></label>
         <div class="np-work-fields" id="np-work-fields"{% if not work_repos %} hidden{% endif %}>
           <label>Created by <span class="hint">Optional. Who opened the ticket.</span>
             <input id="np-by" autocomplete="off"></label>
-          <label>Ticket description <span class="hint">Optional. Paste it from Jira: Claude reads it from ticket.md.</span>
+          <label>Ticket description <span class="hint">Optional. Paste it from Jira: it goes into requirements.md, where Claude reads it.</span>
             <textarea id="np-desc" rows="5"></textarea></label>
         </div>
       </div>

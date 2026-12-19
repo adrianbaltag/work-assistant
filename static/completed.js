@@ -52,11 +52,12 @@ async function askComplete(id) {
     : `${name} has no ticket folder. You decide when it is done.`;
   $("cp-where").hidden = true;
   $("cp-alert").innerHTML = "";
-  if (p.ready === "no_ticket") {
-    $("cp-text").innerHTML = `${lead} The card leaves the dashboard and shows on the Completed tab. `
+  if (!p.linked) {
+    // No repo (p.linked = its repo folder is there): nothing moves but the brain folder, so no folder is asked for.
+    $("cp-text").innerHTML = `${lead} The project leaves the dashboard and shows on the Completed tab. `
       + "Restore there brings it back.";
   } else {
-    // A ticket card: its work folder moves too. Ask Flask where to (the folder with the hidden tag file).
+    // A project with a repo: the repo moves too. Ask Flask where to (the folder with the hidden tag file).
     let where;
     try {
       const response = await fetch("/api/prod-folder");
@@ -98,9 +99,9 @@ async function doComplete() {
   if (button.disabled || !completing) return;     // a double click would send a second "complete"
   button.disabled = true;
   const p = completing;
-  // A ticket card sends where its folder goes (the found folder, or what is in the box). A plain card sends nothing.
+  // A project with a repo sends where the repo goes (the found folder, or what is in the box). One with no repo sends nothing.
   const options = {method: "POST"};
-  if (p.ready !== "no_ticket") {
+  if (p.linked) {
     options.headers = {"Content-Type": "application/json"};
     options.body = JSON.stringify({prod_folder: prodFolder || $("cp-folder").value});
   }

@@ -397,175 +397,50 @@ def test_a_tick_in_a_ticket_that_also_sits_in_the_brain_still_gets_its_checklist
     assert "M2 ticked in requirements.md" in said
 
 
-# ---------- move_project_page: ✓ Complete moves the project's page, Restore moves it back (setup rethink M29) ----------
+# ---------- move_project_folder: ✓ Complete moves the project's folder, Restore moves it back (redesign M3b) ----------
 
-def project_brain(tmp_path, page_text=None):
-    """A starter brain with projects/demo-12.md and its index line (page_text None = no page, no line)."""
+def project_brain(tmp_path):
+    """A starter brain with projects/demo-12/overview.md and its one index line."""
     folder = tmp_path / "_2nd_brain"
     sb.make_starter(folder)
-    if page_text is not None:
-        (folder / "projects" / "demo-12.md").write_text(page_text, encoding="utf-8")
-        index = (folder / sb.INDEX).read_text(encoding="utf-8").replace(
-            "(done = it moves to completed_projects).\n",
-            "(done = it moves to completed_projects).\n- [DEMO-12](projects/demo-12.md): a daily report of old files.\n")
-        (folder / sb.INDEX).write_text(index, encoding="utf-8")
+    (folder / "projects" / "demo-12").mkdir()
+    (folder / "projects" / "demo-12" / sb.OVERVIEW).write_text("---\ntitle: Demo\n---\n", encoding="utf-8")
+    index = (folder / sb.INDEX).read_text(encoding="utf-8").replace(
+        "(done = it moves to completed_projects).\n",
+        "(done = it moves to completed_projects).\n- [Demo | demo-12](projects/demo-12/overview.md): old files.\n")
+    (folder / sb.INDEX).write_text(index, encoding="utf-8")
     return folder
 
 
-PAGE = "# DEMO-12\n- 12/01/2026 09:00 EST: where it is: C:\\work_repos\\DEMO-12\n"
-
-
-def snapshot(folder):
-    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
-
-
-def test_complete_moves_the_page_and_its_index_line_and_adds_the_new_place(tmp_path):
-    folder = project_brain(tmp_path, PAGE)
-
-    said = sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\Documents\\PROD_SCRIPTS\\DEMO-12",
-                                now=utc("12/14/2026 14:12"))
-
-    assert said == ""
-    assert not (folder / "projects" / "demo-12.md").exists()
-    assert (folder / "completed_projects" / "demo-12.md").read_text(encoding="utf-8").splitlines() == [
-        "# DEMO-12",
-        "- 12/01/2026 09:00 EST: where it is: C:\\work_repos\\DEMO-12 (replaced 12/14/2026 09:12 EST)",
-        "- 12/14/2026 09:12 EST: where it is: C:\\Documents\\PROD_SCRIPTS\\DEMO-12"]
-    index = sb.read_index(folder)["categories"]
-    assert index["projects"]["pages"] == []
-    assert [p["link"] for p in index["completed_projects"]["pages"]] == ["completed_projects/demo-12.md"]
-    assert sb.check_index(folder) == []
-    assert "moved  completed_projects/demo-12.md" in (folder / sb.USAGE_LOG).read_text(encoding="utf-8")
-
-
-def test_restore_moves_the_page_back_with_its_index_line(tmp_path):
-    folder = project_brain(tmp_path, PAGE)
-    sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\Documents\\PROD_SCRIPTS\\DEMO-12",
-                         now=utc("12/14/2026 14:12"))
-
-    said = sb.move_project_page(folder, "DEMO-12", done=False, where="C:\\work_repos\\DEMO-12",
-                                now=utc("12/15/2026 14:00"))
-
-    assert said == ""
-    assert not (folder / "completed_projects" / "demo-12.md").exists()
-    lines = (folder / "projects" / "demo-12.md").read_text(encoding="utf-8").splitlines()
-    assert lines[-1] == "- 12/15/2026 09:00 EST: where it is: C:\\work_repos\\DEMO-12"
-    assert lines[-2].endswith("(replaced 12/15/2026 09:00 EST)")
-    assert [p["link"] for p in sb.read_index(folder)["categories"]["projects"]["pages"]] == ["projects/demo-12.md"]
-    assert sb.check_index(folder) == []
-
-
-def test_no_new_place_moves_the_page_and_adds_no_line(tmp_path):
-    folder = project_brain(tmp_path, PAGE)
-    assert sb.move_project_page(folder, "DEMO-12", done=True, now=utc("12/14/2026 14:12")) == ""
-    assert (folder / "completed_projects" / "demo-12.md").read_text(encoding="utf-8") == PAGE
-
-
-def test_no_brain_or_no_page_moves_nothing_and_logs_one_line(tmp_path, caplog):
+def test_move_project_folder_moves_the_folder_and_its_index_line_and_back(tmp_path):
     folder = project_brain(tmp_path)
-    before = snapshot(folder)
-    with caplog.at_level("INFO", logger="second_brain"):
-        assert sb.move_project_page(None, "DEMO-12", done=True) == ""
-        assert sb.move_project_page(folder, "DEMO-12", done=True) == ""
-    assert snapshot(folder) == before
-    assert "no brain" in caplog.text and "projects/demo-12.md" in caplog.text
+    moved = sb.move_project_folder(folder, "demo-12", done=True)
+    assert moved == folder / "completed_projects" / "demo-12" and (moved / sb.OVERVIEW).is_file()
+    index = (folder / sb.INDEX).read_text(encoding="utf-8")
+    assert "(completed_projects/demo-12/overview.md)" in index and "(projects/demo-12/overview.md)" not in index
+    assert index.index("(completed_projects/demo-12/") > index.index("## completed_projects")
+    sb.move_project_folder(folder, "demo-12", done=False)
+    assert (folder / "projects" / "demo-12" / sb.OVERVIEW).is_file()
+    assert "(projects/demo-12/overview.md)" in (folder / sb.INDEX).read_text(encoding="utf-8")
 
 
-def test_a_missing_brain_folder_moves_nothing_and_says_nothing(tmp_path):
-    assert sb.move_project_page(tmp_path / "gone", "DEMO-12", done=True) == ""
-    assert not (tmp_path / "gone").exists()
+def test_move_project_folder_puts_the_folder_back_when_the_index_cannot_be_saved(tmp_path, monkeypatch):
+    folder = project_brain(tmp_path)
+    before = (folder / sb.INDEX).read_text(encoding="utf-8")
+
+    def locked(path, text):
+        raise PermissionError(13, "in use", str(path))
+    monkeypatch.setattr(sb, "write_whole", locked)
+    with pytest.raises(PermissionError):
+        sb.move_project_folder(folder, "demo-12", done=True)
+    assert (folder / "projects" / "demo-12" / sb.OVERVIEW).is_file()
+    assert not (folder / "completed_projects" / "demo-12").exists()
+    assert (folder / sb.INDEX).read_text(encoding="utf-8") == before
 
 
-STORY = "# DEMO-12 report\nThe whole story, A to Z.\n"
-
-
-def with_story(folder):
-    """project-summary's page at the close: completed_projects/DEMO-12.md (its own capitals) + its index line."""
-    (folder / "completed_projects" / "DEMO-12.md").write_text(STORY, encoding="utf-8")
-    index = (folder / sb.INDEX).read_text(encoding="utf-8").replace(
-        "## completed_projects\nHolds: a summary of each finished project.\n",
-        "## completed_projects\nHolds: a summary of each finished project.\n"
-        "- [DEMO-12 report](completed_projects/DEMO-12.md): a daily report of old files, the story.\n")
-    (folder / sb.INDEX).write_text(index, encoding="utf-8")
-
-
-def test_complete_joins_the_facts_into_the_story_page_the_summary_wrote(tmp_path):
-    """SH L45-47: one page per project; at Complete it goes to completed_projects and gets the new path + the story."""
-    folder = project_brain(tmp_path, PAGE)
-    with_story(folder)
-
-    said = sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\Documents\\PROD_SCRIPTS\\DEMO-12",
-                                now=utc("12/14/2026 14:12"))
-
-    assert said == ""
-    assert sorted(p.name for p in (folder / "completed_projects").iterdir()) == ["DEMO-12.md"]
-    assert not (folder / "projects" / "demo-12.md").exists()
-    assert (folder / "completed_projects" / "DEMO-12.md").read_text(encoding="utf-8").splitlines() == [
-        "# DEMO-12 report",
-        "The whole story, A to Z.",
-        "- 12/01/2026 09:00 EST: where it is: C:\\work_repos\\DEMO-12 (replaced 12/14/2026 09:12 EST)",
-        "- 12/14/2026 09:12 EST: where it is: C:\\Documents\\PROD_SCRIPTS\\DEMO-12"]
-    index = sb.read_index(folder)["categories"]
-    assert index["projects"]["pages"] == []
-    assert [p["link"] for p in index["completed_projects"]["pages"]] == ["completed_projects/DEMO-12.md"]
-    assert sb.check_index(folder) == []
-
-
-def test_restore_of_a_joined_page_brings_it_back_whole(tmp_path):
-    folder = project_brain(tmp_path, PAGE)
-    with_story(folder)
-    sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\x", now=utc("12/14/2026 14:12"))
-
-    assert sb.move_project_page(folder, "DEMO-12", done=False, where="C:\\work_repos\\DEMO-12",
-                                now=utc("12/15/2026 14:00")) == ""
-
-    page = (folder / "projects" / "DEMO-12.md").read_text(encoding="utf-8")
-    assert page.startswith(STORY) and page.splitlines()[-1].endswith("where it is: C:\\work_repos\\DEMO-12")
-    assert [p["link"] for p in sb.read_index(folder)["categories"]["projects"]["pages"]] == ["projects/DEMO-12.md"]
-    assert sb.check_index(folder) == []
-
-
-def test_a_join_whose_index_cannot_be_written_changes_nothing(tmp_path, monkeypatch):
-    folder = project_brain(tmp_path, PAGE)
-    with_story(folder)
-    before = snapshot(folder)
-    real_replace = sb.os.replace
-
-    def index_locked(src, dst):
-        if sb.Path(dst).name == sb.INDEX:
-            raise PermissionError(13, "The process cannot access the file")
-        real_replace(src, dst)
-    monkeypatch.setattr(sb.os, "replace", index_locked)
-    said = sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\x", now=utc("12/14/2026 14:12"))
-    assert said.startswith("Your second brain page projects/demo-12.md did not move")
-    assert snapshot(folder) == before
-
-
-def test_a_locked_page_moves_nothing_and_says_what_to_do(tmp_path, monkeypatch, caplog):
-    folder = project_brain(tmp_path, PAGE)
-    before = snapshot(folder)
-
-    def locked(*_args, **_kwargs):
-        raise PermissionError(13, "The process cannot access the file")
-    monkeypatch.setattr(sb.os, "replace", locked)
-    with caplog.at_level("WARNING", logger="second_brain"):
-        said = sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\x", now=utc("12/14/2026 14:12"))
-    assert snapshot(folder) == before
-    assert said.startswith("Your second brain page projects/demo-12.md did not move")
-    assert "close it in other programs" in said.lower()
-    assert "demo-12.md" in caplog.text
-
-
-def test_an_index_that_cannot_be_written_puts_the_page_back(tmp_path, monkeypatch):
-    folder = project_brain(tmp_path, PAGE)
-    before = snapshot(folder)
-    real_replace = sb.os.replace
-
-    def index_locked(src, dst):
-        if sb.Path(dst).name == sb.INDEX:
-            raise PermissionError(13, "The process cannot access the file")
-        real_replace(src, dst)
-    monkeypatch.setattr(sb.os, "replace", index_locked)
-    said = sb.move_project_page(folder, "DEMO-12", done=True, where="C:\\x", now=utc("12/14/2026 14:12"))
-    assert said.startswith("Your second brain page projects/demo-12.md did not move")
-    assert snapshot(folder) == before
+def test_move_project_folder_never_overwrites_a_folder_of_that_name(tmp_path):
+    folder = project_brain(tmp_path)
+    (folder / "completed_projects" / "demo-12").mkdir()
+    with pytest.raises(FileExistsError, match="already has a folder named demo-12"):
+        sb.move_project_folder(folder, "demo-12", done=True)
+    assert (folder / "projects" / "demo-12" / sb.OVERVIEW).is_file()

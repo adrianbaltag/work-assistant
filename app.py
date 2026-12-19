@@ -17,22 +17,19 @@ from werkzeug.utils import secure_filename
 
 import brain_projects
 import claude_chat
-import dashboard_inbox
 import ideas
 import notes
 import prod_folder
-import project_note
 import second_brain
 import slack_inbox
 import slack_live
 import todos
-import work_repos_hooks
 
 SETTINGS_FILE = notes.SETTINGS_FILE
 load_settings = notes.load_settings     # lives in notes.py so helper scripts can read settings without Flask
 PORT = 5050         # not 5000: macOS AirPlay Receiver uses that port
-CHOICES = {"status": list(notes.STATUSES), "priority": ["critical", "high", "normal"]}
-FORM_FIELDS = ["title", "status", "priority", "working_on", "next", "blocked_by", "jira", "folder"]
+OVERVIEW_FIELDS = ["title", "priority", "tags", "jira"]        # Save changes writes these into overview.md
+HANDOFF_FIELDS = {"working_on": "## Now working on", "next": "## Next up"}  # and these into handoff.md (no repo only)
 UPLOAD_LIMIT_MB = 50
 LOCKED = notes.LOCKED
 UNREADABLE = "Could not read {}. Is it open in another program (e.g. Excel)? Close it and reload this page (F5)."
@@ -44,27 +41,20 @@ IDEA_ROW = {"row": int, "name": str}     # which idea: its place in ideas.md + i
 CRASHED = ("Something went wrong inside the app. Reload the page (F5) and try again. "
            "If it happens again, look at the terminal where the app runs.")
 
-# The card's Note / Blocker / Unblock box (api_message)
-MESSAGE_TRIES = 3       # note.md saved by someone else in the same moment: read it again, this many times at most
-MESSAGES_SHOWN = 3      # the card lists this many sent messages, newest first
+# The card's Note / Blocker / Unblock box (api_message): its line under ## Last update of handoff.md
+MESSAGE_WORDS = {"note": "Dashboard note", "blocker": "Dashboard blocker", "unblock": "Dashboard unblock"}
 NO_WORDS = "The message is empty. Type a few words first."
 NO_BLOCKER = "Your blocker is already off. Reload the page (F5) to see the card as it is now."
-BUSY_NOTE = "note.md is being saved by another program right now. Wait a moment, then send it again."
-WORK_AWAY = ("Not sent: can't find this project's work folder {} (moved, or the VPN is off). "
-             "Nothing was changed. Connect it, then send it again.")
-NOT_SENT = ("Not sent: the message could not be left in the work folder ({}). Nothing was changed. "
-            "Check that the folder is there and that you may write to it, then send it again.")
-HALF_SENT = ("Your message is on the card (see History), but Claude did NOT get it: it could not be left in the "
-             "work folder ({}). Tell Claude yourself in its next session.")
+CHANGED = "A page of this project changed since you opened it."
 
 # ✓ Complete (api_complete): why a card can't move to Completed yet.
 NOT_CLOSED = ("{} is still in progress: its ticket is not closed yet (or it was reopened). Finish it with Claude "
               "(or tell Claude \"this ticket is done\"), then Complete it.")
-FOLDER_AWAY = ("Can't see the work folder of {} right now (moved, or the VPN is off). Connect it, "
+FOLDER_AWAY = ("Can't see the repo folder of {} right now (moved, or the VPN is off). Connect it, "
                "then try Complete again.")
-TICKET_UNREADABLE = ("Can't read requirements.md of {}. Is it open in another program? Close it, "
-                     "then try Complete again.")
-# G3: ✓ Complete moves a ticket folder from work_repos to PROD_SCRIPTS, Restore moves it back. Nothing half done.
+# ✓ Complete moves the repo from work_repos to PROD_SCRIPTS and the brain folder to completed_projects/; Restore
+# moves both back. Nothing half done.
+COMPLETED_LINE = {"closed": "Completed: ticket closed"}     # its line under ## Last update; any other = "Completed"
 NEED_FOLDER = "Choose the folder for completed projects first."
 FOLDER_LOCKED = ("Could not move the folder {}: a program has a file open in it (VS Code, Claude Code, Excel ...). "
                  "Close that program, then try again. Nothing moved.")
@@ -76,9 +66,9 @@ CANT_MAKE = ("Could not make the folder {} or its small hidden file ({}). Type a
 NOT_IN_WORK_REPOS = ("The folder of {} is at {}, not in your work_repos folder ({}), so nothing moved. Move the folder "
                     "into work_repos (or fix work_repos_folder= in settings.ini and restart the app), then click "
                     "✓ Complete again.")
-ODD_PROD_FOLDER = ("The card says its folder is at {}, which is not a place the app moves folders from (your user "
-                   "folder, or work_repos's drive). Nothing moved. Fix or empty the prod_folder: line in the card's "
-                   "note.md (in projects\\_archive), then click Restore again.")
+ODD_PROD_FOLDER = ("The project says its repo is at {}, which is not a place the app moves folders from (your user "
+                   "folder, or work_repos's drive). Nothing moved. Fix or empty the repo: line of its overview.md "
+                   "(in completed_projects), then click Restore again.")
 STUCK = ("Could not finish the move of {}: its folder is now at {} and could not be put back. Close any program "
          "using it and move it back yourself, then try again.")
 RESTORE_CLASH = ("{1} already has a folder named {0}. Restore never overwrites it: rename or move that folder, "
@@ -86,27 +76,9 @@ RESTORE_CLASH = ("{1} already has a folder named {0}. Restore never overwrites i
 NO_WORK_REPOS = ("Can't put the folder back from {}: the app can't find your work_repos folder (work_repos_folder= "
                 "in settings.ini, or the drive is away). Fix that, restart the app, then click Restore again. "
                 "Nothing moved.")
-FOLDER_MISSING = "The card is back, but its folder was not at {} (moved or deleted?), so only the card came back."
-
-
-class Refused(Exception):
-    """A message from the card that must not be saved. str(err) = the plain words for the page."""
-
-
-def history_text(kind, text):
-    """The History line of a card message. Its words are the ones Claude gets in the message."""
-    if kind == "note":
-        return text
-    if kind == "blocker":
-        return f"Blocker: {text}"
-    return f"Unblocked: {text}" if text else "Unblocked"
-
-
-def folder_is_there(path):
-    try:
-        return Path(path).is_dir()
-    except OSError:         # e.g. a share that refuses us
-        return False
+FOLDER_MISSING = ("The project is back, but its repo was not at {} (moved or deleted?), so only its brain folder "
+                  "came back.")
+BRAIN_PROBLEM = "Nothing moved: {} Fix that, then try again."
 
 
 class PageSentOdd(Exception):
@@ -118,7 +90,7 @@ class Finding(NamedTuple):
     level: str
     text: str
     stops_app: bool = True      # for a "bad" one: the app refuses to start. Not for a folder that is away
-                                # (projects_folder: the page says so; work_repos_folder: its box just greys)
+                                # (work_repos_folder: its box just greys)
 
 
 def validate_settings(path=None):
@@ -134,24 +106,6 @@ def validate_settings(path=None):
     except SystemExit as err:
         return None, slack, [Finding("bad", str(err))]
     found = [Finding("ok", f"settings.ini found ({path or SETTINGS_FILE})"), check_brain_folder(settings)]
-    folder = settings.get("projects_folder", "").strip()
-    if not folder:
-        found.append(Finding("bad", "projects_folder= is empty or missing in settings.ini. Type the path to your "
-                                    "notes folder after the =, like C:\\Users\\YOUR-NAME\\Desktop\\projects "
-                                    "(Mac: /Users/YOUR-NAME/Desktop/projects)."))
-    elif not Path(folder).is_dir():
-        found.append(Finding("bad", f"projects_folder= {folder} does not exist. Fix the path in settings.ini "
-                                    "(for a network drive: connect the VPN first)." + notes.path_hint(folder),
-                             stops_app=False))      # the page opens and says so: a drive that comes back needs no restart
-    else:
-        try:
-            count = len(notes.project_folders(folder))      # counts folders, opens no note: one bad note is not a settings mistake
-        except OSError as err:
-            found.append(Finding("bad", f"projects_folder= {folder} can't be read ({err.strerror or err}). "
-                                        "Check the path, the VPN (for a network drive) and that you may open it.",
-                                 stops_app=False))
-        else:
-            found.append(Finding("ok", f"projects_folder: {folder} ({count} projects)"))
     found.append(check_work_repos_folder(settings.get("work_repos_folder", "").strip()))
     try:
         read_text_limit(settings.get("text_limit", ""))
@@ -187,7 +141,7 @@ def check_work_repos_folder(folder):
                               "or leave it blank to turn sync with work_repos off." + notes.path_hint(folder),
                        stops_app=False)
     try:
-        count = sum(1 for f in Path(folder).iterdir() if project_note.is_project_folder(f))
+        count = sum(1 for f in Path(folder).iterdir() if f.is_dir() and not f.name.startswith((".", "_")))
     except OSError as err:
         return Finding("bad", f"work_repos_folder= {folder} can't be read ({err.strerror or err}). "
                               "Check the path and that you may open it.", stops_app=False)
@@ -205,16 +159,6 @@ def read_text_limit(value):
                      f'(no commas). It is "{value}".')
 
 
-def read_projects_folder(value):
-    """projects_folder= without spaces around it. Empty stops the app (it would quietly list its own folder)."""
-    value = value.strip()
-    if not value:
-        raise SystemExit("projects_folder= is empty in settings.ini. Type the path to your notes folder after the =, "
-                         "like C:\\Users\\YOUR-NAME\\Desktop\\projects (Mac: /Users/YOUR-NAME/Desktop/projects), "
-                         "then start the app again.")
-    return value
-
-
 def read_jira_url(value):
     """jira_url= without a trailing /, or "" (Open in Jira off) when it isn't a web address."""
     value = value.strip().rstrip("/")
@@ -223,40 +167,58 @@ def read_jira_url(value):
     return value
 
 
-def ready_to_complete(project):
-    """Can this dashboard row move to Completed, and why. The page shows "✓ Complete" for any of the first three.
-
-    "no_ticket"        a card with no work folder: you decide when it is done
-    "closed"           its ticket is closed: the newest ## Closed / ## Reopened heading in requirements.md is
-                       ## Closed (in any ticket, old ones too)
-    "no_requirements"  its work folder has no requirements.md (yet): you decide, the page asks first
-    "old_ticket"       a ticket from before ticket-flow (no Status line): it never gets one, so you decide
-    ""                 the ticket is still open: the grey "In progress" label
-    "away"             the work folder can't be seen right now (moved, VPN off): also grey
-    "unreadable"       its requirements.md can't be read (open in another program?): also grey, logged
-    Runs for every row on every refresh, so one bad folder never raises: it greys only its own row.
-    """
-    work = notes.linked_folder(project)
-    if not work:
-        return "no_ticket"
-    if not Path(work).is_dir():
-        return "away"
-    try:
-        text = project_note.requirements_text(work)
-    except OSError as err:
-        notes.log_once(f"Complete check of {work}", f"can't read requirements.md ({err.strerror or err})")
-        return "unreadable"
-    notes.log_once(f"Complete check of {work}", None)
-    if work_repos_hooks.is_closed(text):
-        return "closed"
-    return {"new": "no_requirements", "old": "old_ticket"}.get(work_repos_hooks.state_of_text(text), "")
+CLAUDE_LINE = "Notes for this project (requirements, plan, handoff): second brain, projects/{}/."   # as the move script
 
 
-def move_problem(err):
-    """Plain words for a project folder that could not be moved (✓ Complete, Restore)."""
-    if isinstance(err, PermissionError):
-        return LOCKED.format("the project folder")
-    return FILE_PROBLEM.format("the project folder", err.strerror or err)
+def ticket_key(name):
+    """The Jira key a project name stands for, in capitals ("abc-123" -> "ABC-123"), or "" when it isn't one."""
+    return name.upper() if notes.TICKET_ID.fullmatch(name.upper()) else ""
+
+
+def requirements_text(name, description, created_by):
+    """A work project's requirements.md: only the pasted ticket under its heading (Claude writes the rest above it).
+    "" = nothing was pasted and no Created by: no page then."""
+    description = "\n".join(description.strip().splitlines())      # pasted text may have Windows line ends
+    if not (description or created_by):
+        return ""
+    return f"# {name}\n\n{brain_projects.TICKET_HEADING}\nCreated by: {created_by}\n\n{description}\n"
+
+
+def same_folder(a, b):
+    return os.path.normcase(str(a)) == os.path.normcase(str(b))     # Windows: case does not matter
+
+
+class PagesPutBack:
+    """with PagesPutBack(folder, log): ...  When the block fails, overview.md and handoff.md of that brain folder are
+    put back as they were before it (a page that was not there is taken away again), and the error goes on."""
+
+    PAGES = (brain_projects.OVERVIEW, brain_projects.HANDOFF)
+
+    def __init__(self, folder, log):
+        self.folder, self.log = Path(folder), log
+        self.before = {}
+
+    def __enter__(self):
+        for name in self.PAGES:
+            path = self.folder / name
+            self.before[name] = path.read_bytes() if path.is_file() else None
+        return self
+
+    def __exit__(self, kind, err, trace):
+        if kind is None:
+            return False
+        for name, data in self.before.items():
+            path = self.folder / name
+            try:
+                if data is None:
+                    path.unlink(missing_ok=True)
+                elif not path.is_file() or path.read_bytes() != data:
+                    side = path.with_name(f".{name}.putback")
+                    side.write_bytes(data)
+                    os.replace(side, path)
+            except OSError as problem:
+                self.log.error("%s could not be put back after a failed save (%s)", path, problem)
+        return False            # the error goes on to the route
 
 
 def folder_problem(err, name, work_repos):
@@ -276,35 +238,33 @@ def open_in_file_manager(path):
         subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", str(path)], check=True)
 
 
-def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client, model="", text_limit="",
-               slack=None, work_repos_folder="", home=None, brain_folder=None):
-    """Build the Flask app. No folder given = a real run: read it (and jira_url, model, text_limit,
-    the slack_ lines) from settings.ini, and start the Slack part.
+def create_app(brain_folder=None, jira_url="", claude=claude_chat.make_client, model="", text_limit="",
+               slack=None, work_repos_folder="", home=None):
+    """Build the Flask app. No brain folder given = a real run: read it (and jira_url, model, text_limit,
+    work_repos_folder, the slack_ lines) from settings.ini, and start the Slack part.
 
+    brain_folder = the second brain: every project is read from it and every button writes into it.
     claude = a function that returns the Claude client; tests pass one that returns a fake.
     slack = the running Slack part (slack_live.Live); tests pass a fake, or none = "not connected".
-    work_repos_folder = where + New project also makes a folder when "Work project" is ticked ("" = box greyed).
+    work_repos_folder = where the repos are, and where + New project also makes one when "Work project" is ticked
+    ("" = box greyed).
     home = the user folder, where PROD_SCRIPTS is searched for and must be (tests pass a fake one).
-    brain_folder = the second brain: the dashboard, the card, To do, Ideas and Ask Claude read it (a real run reads
-    brain_folder= from settings.ini; the app does not start without it).
-    projects_folder = the old cards: the save routes still write there until the next milestone (M3b).
     """
     slack_settings = None
-    if projects_folder is None:
+    if brain_folder is None:
         settings, slack_settings, findings = validate_settings()
         stops = [f.text for f in findings if f.level == "bad" and f.stops_app]
         if stops:       # one short message with every mistake: SystemExit prints it, no traceback
             raise SystemExit("Work Assistant did not start. Fix this in settings.ini, then start it again "
                              "(python check_setup.py checks everything):\n- " + "\n- ".join(stops))
-        projects_folder = read_projects_folder(settings.get("projects_folder", ""))
         jira_url = settings.get("jira_url", "")
         model = settings.get("model", "")
         text_limit = settings.get("text_limit", "")
         work_repos_folder = settings.get("work_repos_folder", "")
         brain_folder = second_brain.brain_folder(settings)[0]
-    if brain_folder is None:
-        raise SystemExit("Work Assistant did not start: it needs brain_folder= in settings.ini, the folder of your "
-                         "second brain. Add it, then start the app again.")
+        if brain_folder is None:
+            raise SystemExit("Work Assistant did not start: it needs brain_folder= in settings.ini, the folder of "
+                             "your second brain. Add it, then start the app again.")
     brain_folder = Path(brain_folder)
     model = model.strip() or claude_chat.DEFAULT_MODEL
     work_repos_folder = work_repos_folder.strip()
@@ -345,8 +305,8 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         if isinstance(err, (UnicodeDecodeError, OSError)):
             app.logger.error("A file could not be read or changed", exc_info=err)     # what failed, for the terminal
         if isinstance(err, UnicodeDecodeError):
-            return jsonify(error=notes.NOT_UTF8.format("A note or file in this project")), 400
-        if isinstance(err, notes.Locked):
+            return jsonify(error=notes.NOT_UTF8.format("A page or file in this project")), 400
+        if isinstance(err, (notes.Locked, brain_projects.PageProblem)):
             return jsonify(error=str(err)), 400         # it already names the file
         if isinstance(err, OSError):
             name = Path(err.filename).name if err.filename else "a file"
@@ -397,28 +357,29 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/projects")
     def api_new_project():
-        """+ New project. JSON {id, title, status, work, description, created_by}.
+        """+ New project. JSON {id, title, work, description, created_by, idea?}.
 
-        The ID is cleaned ("my idea" -> "my_idea"; work "abc-123" -> "ABC-123") and becomes the folder.
-        work = true: also make work_repos\\<ID>\\ with a requirements.md (the pasted ticket), and mark the card as following it.
+        The ID is cleaned ("my idea" -> "my_idea"; work "abc-123" -> "ABC-123") and becomes the brain folder
+        projects/<ID>/ with its overview.md and its index line. work = true: the pasted ticket (description, Created
+        by) becomes its requirements.md, and work_repos/<ID>/ is made with a CLAUDE.md that names the brain folder.
+        idea = {row, name} ("Start as project" on the Ideas page): its details become the Goal, then it leaves the list.
         """
         data = request.get_json(silent=True)
         data = data if isinstance(data, dict) else {}
         project_id = secure_filename(str(data.get("id") or ""))     # "or": a JSON null must not become "None"
-        status = str(data.get("status") or "active")
         if not project_id:
             return jsonify(error="Type a ticket ID or a short name (letters, digits, - or _)."), 400
-        if status not in notes.NEW_STATUSES:
-            return jsonify(error=f"Unknown status: {status}."), 400
         work = data.get("work") is True
-        key = project_note.ticket_key(project_id)      # the same rule as the import of a work_repos folder
+        key = ticket_key(project_id)
         if work and key:
-            project_id = key                    # work "abc-123" = Jira key ABC-123 (card, folders, jira:)
+            project_id = key                    # work "abc-123" = Jira key ABC-123 (folders and jira:)
         problem = work_repos_problem() if work else ""
         if problem:
             return jsonify(error=f"Work project is off. {problem} For a personal idea, untick Work project."), 400
-        idea = None
-        if "idea" in data:          # "Start as project" on the Ideas page: {row, name} of that idea
+        description = str(data.get("description") or "")
+        created_by = str(data.get("created_by") or "").strip()
+        idea = which = None
+        if "idea" in data and data["idea"] is not None:     # "Start as project" on the Ideas page
             which = data["idea"]
             if not (isinstance(which, dict) and all(type(which.get(k)) is kind for k, kind in IDEA_ROW.items())):
                 return jsonify(error=TODO_ODD), 400
@@ -429,56 +390,43 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
             except ideas.Unreadable as err:
                 app.logger.warning("%s can't be read for Start as project (%s)", ideas.IDEA_FILE, err)
                 return jsonify(error=str(err)), 400
+        # Work project: the Ticket description as you left it in the form (you may have edited the idea's details
+        # there). Personal project: that box is hidden, so the idea's details as saved.
+        goal = (description if work else idea["details"]) if idea else ""
+        ticket = requirements_text(project_id, description, created_by) if work else ""
         try:
-            folder = notes.new_project(projects_folder, project_id, str(data.get("title") or ""), status)
+            brain_projects.refuse_secret(ticket, "the ticket")
+            folder = brain_projects.new_project(brain_folder, project_id, str(data.get("title") or ""), goal,
+                                                jira=key if work or key == project_id else "")
         except FileExistsError:
-            return jsonify(error=f'A folder named "{project_id}" already exists. Pick another name.'), 400
-        except ValueError:
-            return jsonify(error=f'"{project_id}" can\'t be used as a folder name. Pick another name.'), 400
-        except OSError as err:
-            return jsonify(error=f"Could not create the folder: {err}. Is the projects folder reachable?"), 400
+            return jsonify(error=f'A project named "{project_id}" already exists. Pick another name.'), 400
+        except (ValueError, second_brain.BrainError) as err:
+            return jsonify(error=str(err)), 400
         said = []           # extra lines for the page to show after the card opens
-        if idea:
-            # Work project: the Ticket description as you left it in the form (you may have edited the
-            # idea's details there). Personal project: that box is hidden, so the idea's details as saved.
-            # Filled now, before the work folder is linked: the sync then leaves a filled Goal alone.
-            goal = str(data.get("description") or "") if work else idea["details"]
-            said += idea_goal(folder, goal)
         if work:
             try:
-                folder, made = project_note.start_work_folder(work_repos_folder, project_id,
-                                                           str(data.get("description") or ""),
-                                                           str(data.get("created_by") or ""))
-                project_note.link_card(Path(projects_folder) / project_id, folder)
+                if ticket:
+                    notes.safe_write(folder / brain_projects.REQUIREMENTS, ticket)
+                made = start_repo_folder(project_id)
             except OSError as err:
-                return jsonify(error=f"The card {project_id} was made, but not its work_repos folder "
-                                     f"({err.strerror or err}). Is {work_repos_folder} reachable? "
+                return jsonify(error=f"The project {project_id} was made, but not its ticket page or its work_repos "
+                                     f"folder ({err.strerror or err}). Is {work_repos_folder} reachable? "
                                      "Make the folder there by hand."), 400
             if not made:
-                said.append(f"work_repos\\{project_id}\\ already existed: kept as it was, "
-                            "so Created by and the description were not saved.")
+                said.append(f"work_repos\\{project_id}\\ already existed: kept as it was.")
         if idea:
             said += idea_remove(which)      # only now: a failure above (e.g. the work folder) keeps the idea
         return jsonify(id=project_id, note=" ".join(said)) if said else jsonify(id=project_id)
 
-    def idea_goal(folder, goal):
-        """Put goal under the new card's empty ## Goal. Returns lines for the page, [] when it worked.
-
-        A line starting with "#" gets a "\\" in front, so it can't become a heading of the note
-        (a "## History" line would break the card's History). The card is already made, so a failure is told.
-        """
-        lines = [("\\" + line.lstrip()) if line.lstrip().startswith("#") else line.rstrip()
-                 for line in goal.strip().splitlines()]
-        if not lines:
-            return []
-        note = folder / notes.NOTE_FILE
-        try:
-            text = note.read_text(encoding="utf-8")
-            notes.safe_write(note, project_note.fill_goal(text, "\n".join(lines)))
-        except (OSError, ValueError) as err:
-            app.logger.warning("The idea's details could not be put in %s (%s)", note, err)
-            return ["The idea's details could not be put in the card's Goal: copy them in by hand."]
-        return []
+    def start_repo_folder(name):
+        """work_repos/<name>/ with a CLAUDE.md that names the project's brain folder. False = it was there already:
+        it is never touched then."""
+        repo = Path(work_repos_folder) / name
+        if os.path.lexists(repo):
+            return False
+        repo.mkdir()
+        notes.safe_write(repo / "CLAUDE.md", f"{CLAUDE_LINE.format(name)}\n")
+        return True
 
     def idea_remove(which):
         """Take the idea off the list once its project is made. Returns lines for the page, [] when it worked."""
@@ -490,12 +438,6 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
                     "Delete it on the Ideas page."]
         return []
 
-    def folder_or_404(project_id):
-        folder = notes.find_project(projects_folder, project_id)
-        if folder is None:
-            abort(404)
-        return folder
-
     def brain_or_404(project_id):
         """The project's folder in the second brain, or a 404 for an unknown or unsafe name."""
         folder = brain_projects.find_project(brain_folder, project_id)
@@ -503,21 +445,25 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
             abort(404)
         return folder
 
+    def has_repo(folder):
+        """True when the project's repo folder is there: its handoff is then Claude's to write (Working on, Next)."""
+        return brain_projects.repo_there(brain_projects.repo_of(folder, work_repos_folder))
+
     @app.get("/api/projects/<project_id>")
     def api_project(project_id):
-        """Everything the project card needs, from its brain folder and its repo. stamp = overview.md's version.
-        pages = the names of its .md pages (they open read only); files = meetings, drafts, raw."""
+        """Everything the project card needs, from its brain folder and its repo. stamp = the version of
+        overview.md and handoff.md (brain_projects.card_stamp). pages = the names of its .md pages (they open read
+        only); files = meetings, drafts, raw."""
         folder = brain_or_404(project_id)
         try:
-            stamp = notes.file_stamp(folder / brain_projects.OVERVIEW)
+            stamp = brain_projects.card_stamp(folder)
             project = brain_projects.read_project(folder, work_repos_folder, datetime.now())
             text = brain_projects.page_text(folder, brain_projects.OVERVIEW)
         except brain_projects.PageProblem as err:
             return jsonify(error=str(err)), 400
-        repo = brain_projects.repo_of(folder, work_repos_folder) if project["linked"] else None
         return jsonify(project=project, text=text, stamp=stamp, jira_url=jira_url, history=project["history"],
                        pages=brain_projects.page_names(folder), files=brain_projects.list_files(folder),
-                       git=project["git"], notes_behind=project["notes_behind"], messages=sent_messages(repo))
+                       git=project["git"], notes_behind=project["notes_behind"])
 
     @app.get("/api/projects/<project_id>/pages/<name>")
     def api_open_page(project_id, name):
@@ -531,28 +477,6 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         except brain_projects.PageProblem as err:
             return jsonify(error=str(err)), 400
         return jsonify(name=name, text=text, read_only=True)
-
-    def sent_messages(work):
-        """The card's newest messages to Claude, newest first: kind, text, sent, and status =
-        "waiting for Claude" or "seen by Claude <day>" (the hooks mark a message seen).
-
-        work = the project's repo when it is there, else None: then nothing is ever sent.
-        [] = nothing sent yet, or the repo can't be read right now.
-        """
-        if not work:
-            return None
-        try:
-            found = dashboard_inbox.read_all(work)
-        except OSError as err:
-            app.logger.warning("The dashboard messages in %s can't be read (%s): the card shows none", work, err)
-            return []
-        return [{"kind": m["kind"], "text": m["text"], "sent": m["sent"], "status": dashboard_inbox.status_text(m)}
-                for m in reversed(found[-MESSAGES_SHOWN:])]
-
-    def is_linked(folder):
-        """True when this card follows a Claude work folder: Ask Claude then leaves the four synced fields alone."""
-        text = (folder / notes.NOTE_FILE).read_text(encoding="utf-8-sig")
-        return bool(notes.linked_folder(notes.parse_note(text)[0]))
 
     def chat_input():
         """Read {question, history: [{role, text}, ...]} sent by the page. Returns (question, history, error).
@@ -586,18 +510,17 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/projects/<project_id>/ask")
     def api_ask(project_id):
-        """Ask Claude about one project: it reads the project's brain pages. stamp = the old card's note.md version
-        when Claude read it (Approve still saves to the card until M3b; no card = None, and Approve finds none)."""
+        """Ask Claude about one project: it reads the project's brain pages. stamp = card_stamp when Claude read
+        them: Approve saves nothing when a page changed since."""
         folder = brain_or_404(project_id)
         question, history, error = chat_input()
         if error:
             return jsonify(error=error), 400
-        card = notes.find_project(projects_folder, project_id)
-        stamp = notes.note_stamp(card) if card else None
+        stamp = brain_projects.card_stamp(folder)
         context, skipped = claude_chat.project_context(folder, datetime.now(), text_limit)
         try:
             reply, proposal = claude_chat.ask(claude(), model, context, history, question, can_propose=True,
-                                              linked=bool(card) and is_linked(card))
+                                              linked=has_repo(folder))
         except claude_chat.ClaudeError as err:
             return jsonify(error=str(err)), 502
         return jsonify(reply=reply, proposal=proposal, skipped=skipped, stamp=stamp)
@@ -606,204 +529,137 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
     def api_apply(project_id):
         """Approve: save what Claude proposed. JSON {proposal, stamp} (stamp = from the /ask answer).
 
-        If note.md changed since Claude read it, nothing is saved (409): the proposal may be out of date.
+        The fields go to overview.md (Working on and Next to handoff.md), the history line under ## Last update,
+        the note to meetings/<today>.md. If a page changed since Claude read it, nothing is saved (409).
+        All or nothing: a save that fails puts back what was already written.
         """
-        folder = folder_or_404(project_id)
+        folder = brain_or_404(project_id)
         data = request.get_json(silent=True)
         data = data if isinstance(data, dict) else {}
         try:
-            proposal = claude_chat.clean_proposal(data.get("proposal"), is_linked(folder))     # never trust the page blindly
+            proposal = claude_chat.clean_proposal(data.get("proposal"), has_repo(folder))   # never trust the page blindly
         except ValueError as err:
             return jsonify(error=str(err)), 400
         if not proposal:
             return jsonify(error="Nothing to apply."), 400
-        stale = jsonify(error="This note changed since Claude read it. Ask Claude again."), 409
-        if notes.note_stamp(folder) != data.get("stamp"):
+        stale = jsonify(error="This project changed since Claude read it. Ask Claude again."), 409
+        if brain_projects.card_stamp(folder) != data.get("stamp"):
             return stale
-
         now = datetime.now()
-        text = (folder / notes.NOTE_FILE).read_text(encoding="utf-8-sig")
-        text = notes.set_fields(text, {f["field"]: f["value"] for f in proposal["fields"]})
-        if proposal["history_line"]:
-            text = notes.add_history(text, proposal["history_line"], f"{now:%Y-%m-%d}", who="Claude (you approved)")
+        changes = {f["field"]: f["value"] for f in proposal["fields"]}
         session = None
         try:
-            if proposal["session_note"]:      # written first; removed again if note.md can't be saved
-                (folder / "sessions").mkdir(exist_ok=True)
-                session = notes.free_name(folder / "sessions", f"{now:%Y-%m-%d}.md", now)
-                notes.safe_write(session, proposal["session_note"] + "\n")
-            stamp = notes.write_note(folder, text, data["stamp"], now)
-        except (notes.StaleNote, OSError, ValueError) as err:
+            with all_or_nothing(folder):
+                write_fields(folder, changes)
+                if proposal["history_line"]:
+                    brain_projects.add_update(folder, f"Claude (you approved): {proposal['history_line']}", now)
+                if proposal["session_note"]:
+                    brain_projects.refuse_secret(proposal["session_note"], "the note")
+                    (folder / "meetings").mkdir(exist_ok=True)
+                    session = notes.free_name(folder / "meetings", f"{now:%Y-%m-%d}.md", now)
+                    notes.safe_write(session, proposal["session_note"] + "\n")
+        except ValueError as err:
+            return jsonify(error=str(err)), 400
+        except OSError as err:
             if session:
                 session.unlink(missing_ok=True)
-            if isinstance(err, notes.StaleNote):
-                return stale
-            if isinstance(err, ValueError):
-                return jsonify(error=str(err)), 400
-            return jsonify(error=LOCKED.format("note.md")), 400
-        return jsonify(stamp=stamp, session=session.name if session else None)
+            return jsonify(error=str(err) if isinstance(err, notes.Locked) else LOCKED.format("a page")), 400
+        return jsonify(stamp=brain_projects.card_stamp(folder), session=session.name if session else None)
 
     @app.post("/api/projects/<project_id>/open-folder")
     def api_open_folder(project_id):
-        """The page can't open folders on your disk, so Python asks the computer to do it."""
-        folder = folder_or_404(project_id)
+        """The page can't open folders on your disk, so Python asks the computer to do it: the brain folder."""
+        folder = brain_or_404(project_id)
         try:
             open_in_file_manager(folder)
         except (OSError, subprocess.SubprocessError):
             return jsonify(error=f"Could not open {folder}. Open it yourself in File Explorer."), 400
         return jsonify(ok=True)
 
-    def save(folder, make_text):
-        """Shared by every save button. make_text(current note text) -> new note text.
+    def all_or_nothing(folder):
+        """A with-block that writes overview.md and handoff.md: if anything in it fails, both pages are put back as
+        they were (a handoff.md that was not there is taken away again), and the error goes on."""
+        return PagesPutBack(folder, app.logger)
 
-        409 = note.md changed since the card opened; the page then offers
-        "Save mine anyway" (sends force=true) or "Load the new version".
-        """
-        data = page_json(stamp=str)
-        try:
-            current = (folder / notes.NOTE_FILE).read_text(encoding="utf-8-sig")
-            stamp = notes.write_note(folder, make_text(current), data["stamp"],
-                                     datetime.now(), force=data.get("force", False))
-        except notes.StaleNote:
-            return jsonify(error="This note changed since you opened it."), 409
-        except UnicodeDecodeError:
-            return jsonify(error=notes.NOT_UTF8.format(notes.NOTE_FILE)), 400
-        except ValueError as err:
-            return jsonify(error=str(err)), 400
-        except OSError:
-            return jsonify(error=LOCKED.format(notes.NOTE_FILE)), 400
-        return jsonify(stamp=stamp)
+    def write_fields(folder, changes):
+        """Write {field: value}: OVERVIEW_FIELDS into overview.md, HANDOFF_FIELDS into handoff.md (set_section).
+        A project with a repo keeps its handoff as Claude wrote it: Working on and Next are left out then."""
+        overview = {k: v for k, v in changes.items() if k in OVERVIEW_FIELDS}
+        handoff = {} if has_repo(folder) else {k: v for k, v in changes.items() if k in HANDOFF_FIELDS}
+        for value in [*overview.values(), *handoff.values()]:     # every value checked before anything is written
+            brain_projects.refuse_secret(value)
+        if overview:
+            brain_projects.set_overview(folder, overview)
+        for key, value in handoff.items():
+            brain_projects.set_section(folder, HANDOFF_FIELDS[key], value)
 
     @app.post("/api/projects/<project_id>/fields")
     def api_save_fields(project_id):
-        """Save changes. JSON {fields: {name: value}, stamp}: only the fields that are sent are written
-        (the page sends the boxes you changed), every other line of note.md stays as it is.
+        """Save changes. JSON {fields: {name: value}, stamp, force?}: only the fields that are sent are written
+        (the page sends the boxes you changed), every other line of the pages stays as it is.
 
-        On a linked card the sync fills in status / blocked_by / working_on / next from Claude's files:
-        those four are never written from here, whatever the page sends.
+        title, priority, tags, jira go to overview.md. Working on and Next go to handoff.md, only for a project with
+        no repo (with one, its handoff is Claude's). 409 = a page changed since the card opened; the page then offers
+        "Save mine anyway" (force=true) or "Load the new version".
         """
-        folder = folder_or_404(project_id)
-        sent = page_json(fields=dict)["fields"]
-        fields = {k: str(sent[k]).strip() for k in FORM_FIELDS if k in sent}
+        folder = brain_or_404(project_id)
+        data = page_json(fields=dict, stamp=str)
+        sent = data["fields"]
+        fields = {k: " ".join(str(sent[k]).split()) for k in [*OVERVIEW_FIELDS, *HANDOFF_FIELDS] if k in sent}
         if "title" in fields and not fields["title"]:
             return jsonify(error="Give the project a name first."), 400
-        for key, allowed in CHOICES.items():
-            if key in fields and fields[key] not in allowed:
-                return jsonify(error=f"{key} must be one of: {', '.join(allowed)}"), 400
-
-        def with_fields(text):
-            linked = notes.linked_folder(notes.parse_note(text)[0])
-            return notes.set_fields(text, {k: v for k, v in fields.items()
-                                           if not (linked and k in notes.SYNCED_FIELDS)})
-        return save(folder, with_fields)
-
-    @app.post("/api/projects/<project_id>/note")
-    def api_save_note(project_id):
-        folder = folder_or_404(project_id)
-        new_text = page_json(text=str)["text"]
-        return save(folder, lambda text: new_text)
+        if brain_projects.card_stamp(folder) != data["stamp"] and data.get("force") is not True:
+            return jsonify(error=CHANGED), 409
+        try:
+            with all_or_nothing(folder):
+                write_fields(folder, fields)
+        except ValueError as err:
+            return jsonify(error=str(err)), 400
+        return jsonify(stamp=brain_projects.card_stamp(folder))
 
     # ---------- the card's Note / Blocker / Unblock box ----------
-
-    def write_message(folder, kind, text, now):
-        """Put a card message into note.md: one History line by "you"; Blocker / Unblock also set / empty my_blocker.
-
-        Returns (note text before, stamp before, stamp after, the work folder or ""). Raises Refused.
-        It takes no stamp from the page: it reads note.md, adds only its own things and saves. If someone
-        else saves note.md in that very moment (StaleNote), it reads their version and adds to that one.
-        """
-        change = {"blocker": {notes.MY_BLOCKER: text}, "unblock": {notes.MY_BLOCKER: ""}}.get(kind, {})
-        for _ in range(MESSAGE_TRIES):
-            before = notes.note_stamp(folder)
-            old = (folder / notes.NOTE_FILE).read_text(encoding="utf-8-sig")
-            fields = notes.parse_note(old)[0]
-            if kind == "unblock" and not fields.get(notes.MY_BLOCKER):
-                raise Refused(NO_BLOCKER)
-            work = notes.linked_folder(fields)
-            if work and not folder_is_there(work):      # checked before anything is saved
-                app.logger.warning("Card message for %s not saved: its work folder %s is not there", folder.name, work)
-                raise Refused(WORK_AWAY.format(work))
-            # set_fields also adds an empty --- block to a note that has none, so the save is accepted
-            new = notes.set_fields(notes.add_history(old, history_text(kind, text), f"{now:%Y-%m-%d}"), change)
-            try:
-                return old, before, notes.write_note(folder, new, before, now), work
-            except notes.StaleNote:
-                continue
-        app.logger.warning("Card message for %s not saved: note.md changed %s times while saving", folder.name, MESSAGE_TRIES)
-        raise Refused(BUSY_NOTE)
-
-    def put_back(folder, old, stamp, now):
-        """Undo our own save of note.md, when the message could not be left for Claude. False = not undone.
-
-        Only while note.md is still exactly what we saved (stamp): someone else's newer save is never thrown away.
-        """
-        try:
-            notes.write_file(folder / notes.NOTE_FILE, folder, old, stamp, now)
-        except (notes.StaleNote, OSError, ValueError) as err:
-            app.logger.error("note.md of %s could not be put back after a failed message (%s: %s): the card "
-                             "has a line Claude did not get", folder.name, type(err).__name__, err)
-            return False
-        return True
 
     @app.post("/api/projects/<project_id>/message")
     def api_message(project_id):
         """The card's Note / Blocker / Unblock box. JSON {kind: "note" | "blocker" | "unblock", text}.
 
-        Note = one History line by "you". Blocker = that + my_blocker gets the reason. Unblock = that +
-        my_blocker is emptied (no words needed). status: and blocked_by: are never touched.
-        A linked card (it follows a Claude work folder): the message is also left there for Claude.
-        The card is saved first, then the message file. If the file can't be written, the card is put back
-        as it was: all or nothing. If even that fails, the error says exactly what is where.
-        Answers {stamp, before, sent}: note.md's stamp after and before, and whether Claude gets it.
+        Note = one dated line under ## Last update of handoff.md ("Dashboard note: text"; handoff.md is made when
+        there is none). Blocker = that, and my_blocker in overview.md gets the reason. Unblock = that, and my_blocker
+        is emptied (no words needed). Nothing is left anywhere else: Claude reads the handoff in its next session.
+        All or nothing. Answers {stamp, before}: the card stamp after and before.
         """
-        folder = folder_or_404(project_id)
+        folder = brain_or_404(project_id)
         data = page_json(kind=str, text=str)
-        kind, text = data["kind"], " ".join(data["text"].split())      # one line, as dashboard_inbox.add makes it
-        if kind not in dashboard_inbox.KINDS:
+        kind, text = data["kind"], " ".join(data["text"].split())      # one line
+        if kind not in MESSAGE_WORDS:
             raise PageSentOdd()
-        if kind in dashboard_inbox.NEEDS_TEXT and not text:
+        if kind != "unblock" and not text:
             return jsonify(error=NO_WORDS), 400
-        now = datetime.now()
+        if kind == "unblock" and not brain_projects.read_overview(folder)["my_blocker"]:
+            return jsonify(error=NO_BLOCKER), 400
+        before = brain_projects.card_stamp(folder)
+        line = f"{MESSAGE_WORDS[kind]}: {text}" if text else MESSAGE_WORDS[kind]
         try:
-            old, before, stamp, work = write_message(folder, kind, text, now)
-        except Refused as err:
-            return jsonify(error=str(err)), 400
-        except UnicodeDecodeError:
-            app.logger.warning("Card message for %s not saved: note.md is not UTF-8", project_id)
-            return jsonify(error=notes.NOT_UTF8.format(notes.NOTE_FILE)), 400
-        except ValueError as err:           # a broken character (half an emoji)
+            brain_projects.refuse_secret(text)
+            with all_or_nothing(folder):
+                if kind != "note":
+                    brain_projects.set_overview(folder, {"my_blocker": text if kind == "blocker" else ""})
+                brain_projects.add_update(folder, line, datetime.now())
+        except ValueError as err:
             app.logger.warning("Card message for %s not saved: %s", project_id, err)
             return jsonify(error=str(err)), 400
-        except OSError as err:
-            app.logger.warning("Card message for %s not saved: note.md could not be read or changed (%s)", project_id, err)
-            return jsonify(error=LOCKED.format(notes.NOTE_FILE)), 400
-        if work:
-            try:
-                dashboard_inbox.add(work, kind, text, now)
-            except (OSError, ValueError) as err:
-                why = getattr(err, "strerror", None) or str(err)
-                app.logger.error("Card message for %s could not be left in %s (%s)", project_id, work, why)
-                undone = put_back(folder, old, stamp, now)
-                return jsonify(error=(NOT_SENT if undone else HALF_SENT).format(why)), 400
-        return jsonify(stamp=stamp, before=before, sent=bool(work))
+        return jsonify(stamp=brain_projects.card_stamp(folder), before=before)
 
-    # ---------- sessions\ and raw\ files ----------
+    # ---------- the files in meetings/, drafts/ and raw/ ----------
 
     def file_or_404(project_id, dir, name):
-        """(card folder, file path) of a card's file, for the save routes (the cards until M3b), or a 404."""
-        folder = folder_or_404(project_id)
-        path = notes.file_path(folder, dir, name)
+        """(brain folder, file path) of a file in the project's meetings/, drafts/ or raw/, or a 404 (missing,
+        another folder, an unsafe name)."""
+        folder = brain_or_404(project_id)
+        path = brain_projects.file_path(folder, dir, name)
         if path is None or not path.is_file():
             abort(404)
         return folder, path
-
-    def brain_file_or_404(project_id, dir, name):
-        """A file in the project's meetings/, drafts/ or raw/ in the brain, or a 404 (missing, other folder,
-        unsafe name)."""
-        path = brain_projects.file_path(brain_or_404(project_id), dir, name)
-        if path is None or not path.is_file():
-            abort(404)
-        return path
 
     def typed_name():
         """The name the user typed, made safe: "my notes?.md" -> "my_notes.md". None if nothing is left."""
@@ -811,22 +667,22 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.get("/api/projects/<project_id>/files/<dir>/<name>")
     def api_open_file(project_id, dir, name):
-        path = brain_file_or_404(project_id, dir, name)
+        _, path = file_or_404(project_id, dir, name)
         stamp = notes.file_stamp(path)
         return jsonify(stamp=stamp, size=path.stat().st_size, **notes.read_file(path))
 
     @app.get("/api/projects/<project_id>/files/<dir>/<name>/bytes")
     def api_file_bytes(project_id, dir, name):
         """The file itself, for the image preview. Images only: an .html file shown here could run scripts."""
-        path = brain_file_or_404(project_id, dir, name)
+        _, path = file_or_404(project_id, dir, name)
         if path.suffix.lower() not in notes.IMAGE_TYPES:
             abort(404)
         return send_file(path, max_age=0)
 
     @app.post("/api/projects/<project_id>/files/<dir>")
     def api_new_file(project_id, dir):
-        folder = folder_or_404(project_id)
-        if dir not in notes.FILE_DIRS:
+        folder = brain_or_404(project_id)
+        if dir not in brain_projects.FILE_FOLDERS:
             abort(404)
         name = typed_name()
         if not name:
@@ -841,12 +697,13 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/projects/<project_id>/files/<dir>/<name>")
     def api_save_file(project_id, dir, name):
-        """Same 409 conflict answer as note.md saves."""
+        """409 = the file changed since it was opened, as for Save changes."""
         folder, path = file_or_404(project_id, dir, name)
         if notes.read_file(path)["kind"] != "text":
             return jsonify(error="This file is not text, so it can't be edited here."), 400
         data = page_json(text=str, stamp=str)
         try:
+            brain_projects.refuse_secret(data["text"], name)
             stamp = notes.write_file(path, folder, data["text"], data["stamp"],
                                      datetime.now(), force=data.get("force", False))
         except notes.StaleNote:
@@ -882,8 +739,8 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/projects/<project_id>/upload")
     def api_upload(project_id):
-        """Upload button, drag-and-drop and pasted screenshots. Always into raw\\, never overwrites."""
-        folder = folder_or_404(project_id)
+        """Upload button, drag-and-drop and pasted screenshots. Always into raw/, never overwrites."""
+        folder = brain_or_404(project_id)
         now = datetime.now()
         try:
             names = [notes.save_upload(folder, secure_filename(f.filename or "") or "upload", f.read(), now)
@@ -896,56 +753,65 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     def not_here():
         """Folders PROD_SCRIPTS must never be in."""
-        return [f for f in (work_repos_folder, str(projects_folder)) if f]
+        return [f for f in (work_repos_folder, str(brain_folder)) if f]
 
     @app.get("/api/prod-folder")
     def api_prod_folder():
-        """Where ✓ Complete would move a ticket folder: the tagged folder, or None (the page then asks once)."""
+        """Where ✓ Complete would move a repo: the tagged folder, or None (the page then asks once)."""
         found = prod_folder.find(user_home, not_here(), work_near, prod_roots)
         return jsonify(folder=str(found) if found else None, suggest=prod_folder.suggestion(user_home, work_near))
 
     @app.post("/api/projects/<project_id>/complete")
     def api_complete(project_id):
-        """✓ Complete: move the card to _archive (the Completed tab). A ticket card also moves its work folder
-        from work_repos to PROD_SCRIPTS first; both move or neither does. JSON {"prod_folder": path} = the
-        one-time box's answer; without it the tagged folder is used.
+        """✓ Complete: the repo (when there is one) moves from work_repos to PROD_SCRIPTS, and the brain folder
+        from projects/ to completed_projects/ with its index line. The overview's repo: line then names where the
+        repo went, and a "Completed" line goes under ## Last update. All of it or nothing.
+        JSON {"prod_folder": path} = the one-time box's answer; without it the tagged folder is used.
         """
-        folder = folder_or_404(project_id)
-        project = notes.read_or_problem(folder)
-        ready = ready_to_complete(project)
-        if ready == "away":
-            return jsonify(error=FOLDER_AWAY.format(project_id)), 400
-        if ready == "unreadable":
-            return jsonify(error=TICKET_UNREADABLE.format(project_id)), 400
+        folder = brain_or_404(project_id)
+        named = brain_projects.read_overview(folder)["repo"]
+        repo = brain_projects.repo_of(folder, work_repos_folder)
+        linked = brain_projects.repo_there(repo)
+        if not linked and (named or (work_repos_folder and not Path(work_repos_folder).is_dir())):
+            return jsonify(error=FOLDER_AWAY.format(project_id)), 400      # it has a repo, but it is away now
+        ready = brain_projects.ready_to_complete(folder, linked)
         if not ready:
             return jsonify(error=NOT_CLOSED.format(project_id)), 400
-        said = project_note.COMPLETED_CLOSED if ready == "closed" else notes.COMPLETED
         now = datetime.now()
-        work = notes.linked_folder(project)
         moved = None
-        if work:
-            moved = move_ticket_out(project_id, Path(work), now)
+        if linked:
+            moved = move_repo_out(project_id, repo, now)
             if not isinstance(moved, Path):
                 return moved                                    # an error answer: nothing moved
         try:
-            notes.archive_project(projects_folder, folder, now, said=said,
-                                  fields={"prod_folder": str(moved)} if moved else None)
-        except OSError as err:
-            app.logger.error("Complete of %s failed: could not move its card", project_id, exc_info=err)
+            with all_or_nothing(folder):
+                if moved:
+                    brain_projects.set_overview(folder, {"repo": str(moved)})
+                brain_projects.add_update(folder, COMPLETED_LINE.get(ready, "Completed"), now)
+                second_brain.move_project_folder(brain_folder, folder.name, done=True, now=now)
+        except (OSError, ValueError, second_brain.BrainError, brain_projects.PageProblem) as err:
+            app.logger.error("Complete of %s failed: its brain folder did not move", project_id, exc_info=err)
             if moved:
-                stuck = move_back(project_id, moved, Path(work))
+                stuck = move_back(project_id, moved, repo)
                 if stuck:
                     return stuck
-            return jsonify(error=move_problem(err)), 400
-        warning = second_brain.move_project_page(brain_folder, Path(work).name if work else project_id, done=True,
-                                                 where=str(moved) if moved else "", now=now)
-        return jsonify(ok=True, warning=warning) if warning else jsonify(ok=True)
+            return jsonify(error=BRAIN_PROBLEM.format(brain_words(err))), 400
+        return jsonify(ok=True)
 
-    def move_ticket_out(project_id, work, now):
-        """Move a ticket folder into PROD_SCRIPTS. Returns where it went, or an error answer (nothing moved)."""
-        if not work_repos_folder or not project_note.same_folder(work.parent, Path(work_repos_folder)):
-            app.logger.warning("Complete of %s refused: its folder %s is not in work_repos", project_id, work)
-            return jsonify(error=NOT_IN_WORK_REPOS.format(project_id, work, work_repos_folder or "not set")), 400
+    def brain_words(err):
+        """Plain words for a brain folder that could not move."""
+        if isinstance(err, (FileExistsError, ValueError, second_brain.BrainError, brain_projects.PageProblem)) \
+                and err.args and isinstance(err.args[0], str):
+            return str(err)             # already plain words: a page that can't be read, a name taken ...
+        if isinstance(err, PermissionError):
+            return LOCKED.format("the project's brain folder")
+        return FILE_PROBLEM.format("the project's brain folder", err.strerror or err)
+
+    def move_repo_out(project_id, repo, now):
+        """Move a repo into PROD_SCRIPTS. Returns where it went, or an error answer (nothing moved)."""
+        if not work_repos_folder or not same_folder(repo.parent, Path(work_repos_folder)):
+            app.logger.warning("Complete of %s refused: its repo %s is not in work_repos", project_id, repo)
+            return jsonify(error=NOT_IN_WORK_REPOS.format(project_id, repo, work_repos_folder or "not set")), 400
         data = request.get_json(silent=True)
         typed = data.get("prod_folder") if isinstance(data, dict) else None
         if typed is None:
@@ -968,13 +834,13 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
             app.logger.error("Complete of %s failed: could not make %s or its tag file", project_id, prod, exc_info=err)
             return jsonify(error=CANT_MAKE.format(prod, err.strerror or err)), 400
         try:
-            return prod_folder.move_out(work, prod, now)
+            return prod_folder.move_out(repo, prod, now)
         except OSError as err:
-            app.logger.error("Complete of %s failed: could not move %s to %s", project_id, work, prod, exc_info=err)
-            return jsonify(error=folder_problem(err, work.name, work_repos_folder)), 400
+            app.logger.error("Complete of %s failed: could not move %s to %s", project_id, repo, prod, exc_info=err)
+            return jsonify(error=folder_problem(err, repo.name, work_repos_folder)), 400
 
     def move_back(project_id, moved, to):
-        """Undo a ticket folder move after its card could not move. Returns an error answer if that fails too."""
+        """Undo a repo move after the brain folder could not move. Returns an error answer if that fails too."""
         try:
             os.rename(moved, to)
             return None
@@ -984,70 +850,63 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/completed/<project_id>/restore")
     def api_restore_project(project_id):
-        """Restore: the ticket folder (if Complete moved one) goes back to work_repos under its own name, then the
-        card comes back. Answers {id, warning?, still_closed?}: still_closed = its ticket has ## Closed.
+        """Restore: the repo (if Complete moved one to PROD_SCRIPTS) goes back to work_repos under the project's
+        name, then the brain folder goes back to projects/ with its index line. Answers {id, warning?,
+        still_closed?}: still_closed = its ticket has ## Closed.
         """
-        archived = notes.find_archived(projects_folder, project_id)
-        if archived is None:
+        folder = brain_projects.find_project(brain_folder, project_id, brain_projects.COMPLETED)
+        if folder is None:
             abort(404)
-        try:
-            card_fields = notes.parse_note((archived / notes.NOTE_FILE).read_text(encoding="utf-8-sig"))[0]
-        except (OSError, UnicodeDecodeError) as err:
-            app.logger.error("Restore of %s failed: could not read its card", project_id, exc_info=err)
-            return jsonify(error=UNREADABLE.format(f"the card of {project_id}")), 400
+        if os.path.lexists(brain_folder / brain_projects.PROJECTS / folder.name):
+            return jsonify(error=RESTORE_CLASH.format(folder.name, brain_folder / brain_projects.PROJECTS)), 400
+        named = brain_projects.read_overview(folder)["repo"]
         # The real path, once: a hand-edited line like "...\PROD_SCRIPTS\.." must not pass the checks below as
         # PROD_SCRIPTS and then move Documents (Windows tidies ".." away when it renames).
-        stored = card_fields.get("prod_folder", "").strip()
-        moved = Path(stored).resolve() if stored else None
-        back, extra, warning = None, None, ""
-        if moved:
-            name = Path(notes.linked_folder(card_fields) or notes.archived_name(archived.name)).name
-            extra = {"prod_folder": ""}
-            if not moved.is_dir():          # you moved PROD_SCRIPTS since? Look in the one the tag file marks now
-                now_at = prod_folder.find(user_home, not_here(), work_near, prod_roots)
-                if now_at and (now_at / moved.name).is_dir():
-                    app.logger.info("Restore of %s: %s not there, found it in %s", project_id, moved, now_at)
-                    moved = now_at / moved.name
-            if not moved.is_dir():          # nothing to move: only the card comes back, whatever else is true
-                app.logger.warning("Restore of %s: its folder %s is gone, only the card comes back", project_id, moved)
-                warning = FOLDER_MISSING.format(moved)
-            elif (prod_folder.check_choice(moved, user_home, not_here(), prod_roots)[0] is None
-                  or not prod_folder.has_tag(moved.parent)):           # only from a tagged folder, as Complete does
-                app.logger.warning("Restore of %s refused: its prod_folder %s is outside the allowed places",
-                                   project_id, moved)
+        moved = Path(named).expanduser().resolve() if named else None
+        if moved and not moved.is_dir():      # you moved PROD_SCRIPTS since? Look in the one the tag file marks now
+            now_at = prod_folder.find(user_home, not_here(), work_near, prod_roots)
+            if now_at and (now_at / moved.name).is_dir():
+                app.logger.info("Restore of %s: %s not there, found it in %s", project_id, moved, now_at)
+                moved = now_at / moved.name
+        back, warning, changes = None, "", {}
+        if moved and not moved.is_dir():          # nothing to move: only the brain folder comes back
+            app.logger.warning("Restore of %s: its repo %s is gone, only the brain folder comes back", project_id, moved)
+            warning, changes = FOLDER_MISSING.format(moved), {"repo": ""}
+        elif moved and prod_folder.has_tag(moved.parent):          # Complete moved it there: it goes back
+            if prod_folder.check_choice(moved, user_home, not_here(), prod_roots)[0] is None:
+                app.logger.warning("Restore of %s refused: its repo %s is outside the allowed places", project_id, moved)
                 return jsonify(error=ODD_PROD_FOLDER.format(moved)), 400
-            elif not work_repos_folder or not Path(work_repos_folder).is_dir():
+            if not work_repos_folder or not Path(work_repos_folder).is_dir():
                 app.logger.warning("Restore of %s refused: work_repos folder not found", project_id)
                 return jsonify(error=NO_WORK_REPOS.format(moved)), 400
-            elif os.path.lexists(Path(work_repos_folder) / name):
-                app.logger.warning("Restore of %s refused: %s already in work_repos", project_id, name)
-                return jsonify(error=RESTORE_CLASH.format(name, work_repos_folder)), 400
-            else:
-                back = Path(work_repos_folder) / name
-                try:
-                    os.rename(moved, back)
-                except OSError as err:
-                    app.logger.error("Restore of %s failed: could not move %s back", project_id, moved, exc_info=err)
-                    return jsonify(error=folder_problem(err, name, work_repos_folder)), 400
-                if str(back) != notes.linked_folder(card_fields):     # work_repos moved since: point the card there
-                    extra["folder"] = str(back)                        # (not always: note lines keep single spaces)
+            back = Path(work_repos_folder) / folder.name
+            if os.path.lexists(back):
+                app.logger.warning("Restore of %s refused: %s already in work_repos", project_id, folder.name)
+                return jsonify(error=RESTORE_CLASH.format(folder.name, work_repos_folder)), 400
+            try:
+                os.rename(moved, back)
+            except OSError as err:
+                app.logger.error("Restore of %s failed: could not move %s back", project_id, moved, exc_info=err)
+                return jsonify(error=folder_problem(err, folder.name, work_repos_folder)), 400
+            changes = {"repo": ""}                 # empty = work_repos/NAME again
+        now = datetime.now()
         try:
-            new_id = notes.restore_project(projects_folder, archived, datetime.now(),
-                                           name=notes.archived_name(archived.name), fields=extra)
-        except OSError as err:
-            app.logger.error("Restore of %s failed: could not move its card", project_id, exc_info=err)
+            with all_or_nothing(folder):
+                if changes:
+                    brain_projects.set_overview(folder, changes)
+                brain_projects.add_update(folder, "Restored from Completed", now)
+                folder = second_brain.move_project_folder(brain_folder, folder.name, done=False, now=now)
+        except (OSError, ValueError, second_brain.BrainError, brain_projects.PageProblem) as err:
+            app.logger.error("Restore of %s failed: its brain folder did not move", project_id, exc_info=err)
             if back:
                 stuck = move_back(project_id, back, moved)
                 if stuck:
                     return stuck
-            return jsonify(error=move_problem(err)), 400
-        page = second_brain.move_project_page(brain_folder, name if moved else new_id, done=False,
-                                              where=str(back) if back else "")
-        warning = " ".join(part for part in (warning, page) if part)
-        answer = {"id": new_id}
+            return jsonify(error=BRAIN_PROBLEM.format(brain_words(err))), 400
+        answer = {"id": folder.name}
         if warning:
             answer["warning"] = warning
-        if ready_to_complete(notes.read_or_problem(Path(projects_folder) / new_id)) == "closed":
+        if brain_projects.ready_to_complete(folder, has_repo(folder)) == "closed":
             answer["still_closed"] = True
         return jsonify(answer)
 

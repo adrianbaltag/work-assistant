@@ -4,11 +4,14 @@ a locked note gives a plain message, and the page only answers to its own addres
 All folders are fake (tmp_path) and all text is made up.
 """
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
+import brain_projects
 import notes
 import project_note as pn
+import second_brain
 from app import create_app
 
 NOW = datetime(2026, 10, 23, 9, 30)
@@ -25,10 +28,34 @@ def make_project(root, folder="DEMO-1", data=NOTE):
     return path
 
 
+def make_brain(tmp_path):
+    """A made-up second brain: its index and an empty projects/ folder."""
+    brain = tmp_path / "brain"
+    (brain / "projects").mkdir(parents=True)
+    (brain / "index.md").write_text(second_brain.starter_index(), encoding="utf-8")
+    return brain
+
+
+def brain_project(brain, name="DEMO-1", overview=None, where="projects"):
+    """brain/<where>/NAME/ with an overview.md: made by new_project, or these bytes (a page saved by Notepad)."""
+    if overview is None:
+        return brain_projects.new_project(brain, name, "Demo", "A goal.")
+    folder = brain / where / name
+    folder.mkdir(parents=True)
+    (folder / "overview.md").write_bytes(overview)
+    return folder
+
+
 @pytest.fixture
-def client(tmp_path):
-    make_project(tmp_path)
-    app = create_app(tmp_path)
+def brain(tmp_path):
+    brain = make_brain(tmp_path)
+    brain_project(brain)
+    return brain
+
+
+@pytest.fixture
+def client(brain):
+    app = create_app(brain)
     app.config.update(TESTING=True)
     return app.test_client()
 
@@ -70,13 +97,15 @@ def test_safe_write_when_the_file_is_open_elsewhere_says_so_and_cleans_up(tmp_pa
     assert temp_files(tmp_path) == []
 
 
-def test_a_lone_surrogate_in_history_gives_400_and_keeps_the_note(tmp_path, client):
-    before = (tmp_path / "DEMO-1" / "note.md").read_bytes()
-    # The card's Note box (it took the place of "Add a line to the history"): the same promise.
+def test_a_lone_surrogate_in_a_note_gives_400_and_keeps_the_pages(brain, client):
+    folder = brain / "projects" / "DEMO-1"
+    before = (folder / "overview.md").read_bytes()
+    # The card's Note box: the same promise as the old "Add a line to the history".
     response = client.post(f"{URL}/message", json={"kind": "note", "text": "\ud83d"})
     assert response.status_code == 400
     assert "broken character" in response.json["error"]
-    assert (tmp_path / "DEMO-1" / "note.md").read_bytes() == before
+    assert (folder / "overview.md").read_bytes() == before
+    assert not (folder / "handoff.md").exists()
 
 
 def test_write_file_uses_the_safe_save(tmp_path, monkeypatch):
@@ -131,27 +160,33 @@ def test_fill_jira_uses_the_safe_save(tmp_path, monkeypatch):
     assert (card / "note.md").read_text(encoding="utf-8") == NOTE
 
 
-def test_apply_uses_the_safe_save_for_the_session_file_and_the_note(tmp_path, monkeypatch):
-    folder = make_project(tmp_path)
-    app = create_app(tmp_path)
-    app.config.update(TESTING=True)
-    proposal = {"fields": [{"field": "next", "value": "x"}], "history_line": "", "session_note": "## Today\nText"}
-    stamp = notes.note_stamp(folder)
-    monkeypatch.setattr(notes.os, "replace", locked)
-    response = app.test_client().post(f"{URL}/apply", json={"proposal": proposal, "stamp": stamp})
+@pytest.mark.parametrize("fails_for", ["every page", "the meeting note only"])
+def test_apply_uses_the_safe_save_and_puts_the_pages_back(brain, client, monkeypatch, fails_for):
+    """Approve writes overview.md, then the meeting note. A page open elsewhere = a plain 400, and nothing stays
+    changed: the overview is as it was and no meeting file is left."""
+    folder = brain / "projects" / "DEMO-1"
+    before = (folder / "overview.md").read_bytes()
+    proposal = {"fields": [{"field": "title", "value": "New name"}], "history_line": "",
+                "session_note": "## Today\nText"}
+    stamp = brain_projects.card_stamp(folder)
+    real = notes.os.replace
+
+    def replace(src, dst):
+        if fails_for == "every page" or "meetings" in Path(dst).parts:
+            raise PermissionError(13, "in use")
+        real(src, dst)
+    monkeypatch.setattr(notes.os, "replace", replace)
+    response = client.post(f"{URL}/apply", json={"proposal": proposal, "stamp": stamp})
     assert response.status_code == 400 and "open in another program" in response.json["error"]
-    assert (folder / "note.md").read_text(encoding="utf-8") == NOTE
-    assert not (folder / "sessions").exists() or list((folder / "sessions").iterdir()) == []
+    assert (folder / "overview.md").read_bytes() == before
+    assert not (folder / "meetings").exists() or list((folder / "meetings").iterdir()) == []
 
 
 # ---------- 2. one bad note does not blank the dashboard ----------
 
-def test_dashboard_lists_a_note_saved_as_cp1252_with_a_plain_problem(tmp_path):
-    make_project(tmp_path, "BAD-1", CP1252_NOTE)
-    make_project(tmp_path, "DEMO-1")
-    app = create_app(tmp_path)
-    app.config.update(TESTING=True)
-    response = app.test_client().get("/api/projects")
+def test_dashboard_lists_an_overview_saved_as_cp1252_with_a_plain_problem(brain, client):
+    brain_project(brain, "BAD-1", CP1252_NOTE)
+    response = client.get("/api/projects")
     assert response.status_code == 200
     rows = {r["id"]: r for r in response.json["projects"]}
     assert set(rows) == {"BAD-1", "DEMO-1"}
@@ -160,22 +195,19 @@ def test_dashboard_lists_a_note_saved_as_cp1252_with_a_plain_problem(tmp_path):
     assert "problem" not in rows["DEMO-1"]
 
 
-def test_completed_tab_lists_a_bad_note_with_a_problem(tmp_path):
-    make_project(tmp_path / "_archive", "OLD-1", CP1252_NOTE)
-    make_project(tmp_path, "BAD-1", CP1252_NOTE)
-    app = create_app(tmp_path)
-    app.config.update(TESTING=True)
-    response = app.test_client().get("/api/projects")
+def test_completed_tab_leaves_out_a_bad_page_and_still_lists_the_rest(brain, client):
+    brain_project(brain, "OLD-1", CP1252_NOTE, where="completed_projects")
+    good = brain_projects.new_project(brain, "OLD-2", "Fine", "Done.")
+    second_brain.move_project_folder(brain, good.name, done=True)
+    response = client.get("/api/projects")
     assert response.status_code == 200
-    [done] = response.json["completed"]
-    assert "UTF-8" in done["problem"] and done["ended"] == "Completed"
+    assert [row["id"] for row in response.json["completed"]] == ["OLD-2"]
+    assert [row["id"] for row in response.json["projects"]] == ["DEMO-1"]
 
 
-def test_opening_a_bad_note_gives_a_plain_error_not_a_crash(tmp_path):
-    make_project(tmp_path, "BAD-1", CP1252_NOTE)
-    app = create_app(tmp_path)
-    app.config.update(TESTING=True)
-    response = app.test_client().get("/api/projects/BAD-1")
+def test_opening_a_bad_overview_gives_a_plain_error_not_a_crash(brain, client):
+    brain_project(brain, "BAD-1", CP1252_NOTE)
+    response = client.get("/api/projects/BAD-1")
     assert response.status_code == 400
     assert "UTF-8" in response.json["error"]
 
@@ -196,45 +228,46 @@ def test_import_missing_skips_a_folder_whose_archived_card_is_not_utf8(tmp_path)
     assert pn.import_missing(projects, work, NOW) == []
 
 
-# ---------- 3. a locked note, bad bodies, one catch-all ----------
+# ---------- 3. a locked page, bad bodies, one catch-all ----------
 
-FORM = {"title": "T", "status": "active", "priority": "normal", "working_on": "", "next": "",
-        "blocked_by": "", "jira": "", "folder": ""}
-
-
-def stamp_of(tmp_path):
-    return notes.note_stamp(tmp_path / "DEMO-1")
+def stamp_of(brain):
+    return brain_projects.card_stamp(brain / "projects" / "DEMO-1")
 
 
-def test_a_locked_note_gives_the_plain_message_on_every_save_route(tmp_path, client, monkeypatch):
+def test_a_locked_page_gives_the_plain_message_on_every_save_route(brain, client, monkeypatch):
+    folder = brain / "projects" / "DEMO-1"
+    before = (folder / "overview.md").read_bytes()
     monkeypatch.setattr(notes.os, "replace", locked)
-    stamp = stamp_of(tmp_path)
-    posts = [("fields", {"fields": FORM, "stamp": stamp}),
-             ("note", {"text": NOTE + "more\n", "stamp": stamp}),
-             ("message", {"kind": "note", "text": "hello"})]
+    stamp = stamp_of(brain)
+    posts = [("fields", {"fields": {"title": "T", "priority": "high"}, "stamp": stamp}),
+             ("message", {"kind": "note", "text": "hello"}),
+             ("message", {"kind": "blocker", "text": "waiting for Dana"})]
     for route, body in posts:
         response = client.post(f"{URL}/{route}", json=body)
         assert response.status_code == 400, route
         assert "open in another program" in response.json["error"], route
+    assert (folder / "overview.md").read_bytes() == before and not (folder / "handoff.md").exists()
 
 
-def test_an_unreadable_note_gives_the_plain_message_on_save(tmp_path, client, monkeypatch):
+def test_an_unreadable_page_gives_the_plain_message_on_save(brain, client, monkeypatch):
     def refuse(*args, **kwargs):
         raise PermissionError(13, "in use")
+    stamp = stamp_of(brain)
     monkeypatch.setattr(notes.Path, "read_text", refuse)
-    response = client.post(f"{URL}/note", json={"text": NOTE, "stamp": "x"})
-    assert response.status_code == 400 and "open in another program" in response.json["error"]
+    response = client.post(f"{URL}/fields", json={"fields": {"title": "T"}, "stamp": stamp})
+    assert response.status_code == 400 and "Could not open" in response.json["error"]
+    assert "Close it" in response.json["error"]
 
 
-def test_a_locked_note_gives_the_plain_message_when_opening_the_card(tmp_path, client, monkeypatch):
+def test_a_locked_page_gives_the_plain_message_when_opening_the_card(client, monkeypatch):
     def refuse(*args, **kwargs):
         raise PermissionError(13, "in use")
     monkeypatch.setattr(notes.Path, "read_text", refuse)
     response = client.get(URL)
-    assert response.status_code == 400 and "open in another program" in response.json["error"]
+    assert response.status_code == 400 and "Could not open" in response.json["error"]
 
 
-def test_a_locked_upload_and_new_file_give_the_plain_message(tmp_path, client, monkeypatch):
+def test_a_locked_upload_and_new_file_give_the_plain_message(client, monkeypatch):
     import io
     monkeypatch.setattr(notes.Path, "mkdir", locked)
     monkeypatch.setattr(notes.Path, "touch", locked)
@@ -245,8 +278,8 @@ def test_a_locked_upload_and_new_file_give_the_plain_message(tmp_path, client, m
     assert new.status_code == 400 and "open in another program" in new.json["error"]
 
 
-def test_saving_a_file_with_a_locked_target_gives_the_plain_message(tmp_path, client, monkeypatch):
-    folder = tmp_path / "DEMO-1"
+def test_saving_a_file_with_a_locked_target_gives_the_plain_message(brain, client, monkeypatch):
+    folder = brain / "projects" / "DEMO-1"
     (folder / "raw").mkdir()
     (folder / "raw" / "a.txt").write_text("hi", encoding="utf-8")
     stamp = notes.file_stamp(folder / "raw" / "a.txt")
@@ -256,42 +289,41 @@ def test_saving_a_file_with_a_locked_target_gives_the_plain_message(tmp_path, cl
 
 
 @pytest.mark.parametrize("path, body", [
-    ("fields", {}), ("fields", {"fields": "nope", "stamp": "x"}), ("note", {"stamp": "x"}), ("note", {"text": "x"}),
+    ("fields", {}), ("fields", {"fields": "nope", "stamp": "x"}),
     ("message", {"kind": "note"}), ("message", {"kind": "note", "text": 5}), ("files/raw", []),
     ("files/raw/a.txt", {"stamp": "x"}), ("files/raw/a.txt/rename", []), ("apply", [1]),
 ])
-def test_a_missing_key_or_wrong_body_gives_a_plain_json_error(tmp_path, client, path, body):
-    (tmp_path / "DEMO-1" / "raw").mkdir()
-    (tmp_path / "DEMO-1" / "raw" / "a.txt").write_text("hi", encoding="utf-8")
+def test_a_missing_key_or_wrong_body_gives_a_plain_json_error(brain, client, path, body):
+    (brain / "projects" / "DEMO-1" / "raw").mkdir()
+    (brain / "projects" / "DEMO-1" / "raw" / "a.txt").write_text("hi", encoding="utf-8")
     response = client.post(f"{URL}/{path}", json=body)
     assert response.status_code == 400
     assert response.is_json and response.json["error"]
 
 
-@pytest.mark.parametrize("path", ["fields", "note", "message", "files/raw", "files/raw/a.txt",
-                                  "files/raw/a.txt/rename"])
-def test_a_body_that_is_not_json_gives_a_plain_json_error(tmp_path, client, path):
-    (tmp_path / "DEMO-1" / "raw").mkdir()
-    (tmp_path / "DEMO-1" / "raw" / "a.txt").write_text("hi", encoding="utf-8")
+@pytest.mark.parametrize("path", ["fields", "message", "files/raw", "files/raw/a.txt", "files/raw/a.txt/rename"])
+def test_a_body_that_is_not_json_gives_a_plain_json_error(brain, client, path):
+    (brain / "projects" / "DEMO-1" / "raw").mkdir()
+    (brain / "projects" / "DEMO-1" / "raw" / "a.txt").write_text("hi", encoding="utf-8")
     response = client.post(f"{URL}/{path}", data="not json", content_type="text/plain")
     assert response.status_code == 400
     assert response.is_json and response.json["error"]
 
 
-def test_an_unexpected_crash_answers_json_in_plain_english(tmp_path, client, monkeypatch):
+def test_an_unexpected_crash_answers_json_in_plain_english(client, monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("secret internals")
-    monkeypatch.setattr(notes, "list_projects", boom)
+    monkeypatch.setattr(brain_projects, "list_projects", boom)
     response = client.get("/api/projects")
     assert response.status_code == 500
     assert response.is_json
     assert "secret internals" not in response.json["error"] and "Reload" in response.json["error"]
 
 
-def test_http_errors_still_answer_as_before(tmp_path, client):
+def test_http_errors_still_answer_as_before(brain, client):
     assert client.get("/api/projects/nope").status_code == 404
     assert client.get("/no-such-page").status_code == 404
-    too_big = create_app(tmp_path)
+    too_big = create_app(brain)
     too_big.config.update(TESTING=True, MAX_CONTENT_LENGTH=10)
     response = too_big.test_client().post(f"{URL}/upload", data=b"x" * 100, content_type="application/octet-stream")
     assert response.status_code == 413 and "Upload too big" in response.json["error"]
@@ -327,11 +359,12 @@ def test_restore_that_fails_while_marking_puts_the_folder_back(tmp_path):
     assert not (tmp_path / "DEMO-1").exists()
 
 
-def test_complete_with_a_locked_note_answers_plain_and_keeps_the_project_open(tmp_path, client, monkeypatch):
+def test_complete_with_a_locked_page_answers_plain_and_keeps_the_project_open(brain, client, monkeypatch):
     monkeypatch.setattr(notes.os, "replace", locked)
     response = client.post(f"{URL}/complete")
     assert response.status_code == 400 and "open in another program" in response.json["error"]
-    assert (tmp_path / "DEMO-1" / "note.md").is_file()
+    assert (brain / "projects" / "DEMO-1" / "overview.md").is_file()
+    assert not (brain / "completed_projects" / "DEMO-1").exists()
 
 
 # ---------- 6. a field value stays on one line ----------
@@ -350,18 +383,3 @@ def test_add_history_on_a_note_without_a_final_newline_keeps_the_heading_on_its_
     text = notes.add_history("---\ntitle: T\n---\n\n## History", "hello", "2026-10-23")
     assert text.endswith("## History\n- 2026-10-23 · you · hello\n")
     assert [h["text"] for h in notes.read_history(text)] == ["hello"]
-
-
-def test_restore_gives_the_card_its_plain_id_back_not_the_time_suffix(tmp_path, client):
-    make_project(tmp_path / "_archive", "DEMO-9 (2026-10-24 10-00)")
-    response = client.post("/api/completed/DEMO-9 (2026-10-24 10-00)/restore")
-    assert response.json == {"id": "DEMO-9"}
-    assert (tmp_path / "DEMO-9" / "note.md").is_file()
-
-
-def test_restore_keeps_a_suffix_only_when_the_plain_id_is_taken(tmp_path, client):
-    make_project(tmp_path, "DEMO-9")
-    make_project(tmp_path / "_archive", "DEMO-9 (2026-10-24 10-00)")
-    new_id = client.post("/api/completed/DEMO-9 (2026-10-24 10-00)/restore").json["id"]
-    assert new_id.startswith("DEMO-9 (")
-    assert (tmp_path / "DEMO-9" / "note.md").is_file() and (tmp_path / new_id / "note.md").is_file()
