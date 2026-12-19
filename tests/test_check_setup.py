@@ -61,11 +61,18 @@ def write_settings(tmp_path, body):
     return path
 
 
+def brain_line(tmp_path):
+    """The brain_folder= line of a settings.ini, pointing to a folder that exists (the app needs the second brain)."""
+    (tmp_path / "brain").mkdir(exist_ok=True)
+    return f"brain_folder={tmp_path / 'brain'}\n"
+
+
 def test_good_settings(tmp_path):
     (tmp_path / "projects").mkdir()
     (tmp_path / "work_repos").mkdir()
-    path = write_settings(tmp_path, f"projects_folder={tmp_path / 'projects'}\njira_url=https://jira.example.com\n"
-                                    f"work_repos_folder={tmp_path / 'work_repos'}\n")
+    path = write_settings(tmp_path, brain_line(tmp_path) +
+                          f"projects_folder={tmp_path / 'projects'}\njira_url=https://jira.example.com\n"
+                          f"work_repos_folder={tmp_path / 'work_repos'}\n")
     lines, settings, _ = check_setup.check_settings(path)
     assert set(marks(lines)) == {OK} and settings["jira_url"] == "https://jira.example.com"
 
@@ -84,7 +91,8 @@ def test_projects_folder_missing_or_not_set(tmp_path):
 
 def test_bad_values_use_the_apps_own_words(tmp_path):
     (tmp_path / "p").mkdir()
-    path = write_settings(tmp_path, f"projects_folder={tmp_path / 'p'}\ntext_limit=200,000\nslack_mode=fast\n")
+    path = write_settings(tmp_path, brain_line(tmp_path) +
+                          f"projects_folder={tmp_path / 'p'}\ntext_limit=200,000\nslack_mode=fast\n")
     lines, _, _ = check_setup.check_settings(path)
     assert marks(lines).count(BAD) == 2
     assert "whole number of characters" in text(lines) and "instant or backup" in text(lines)
@@ -100,9 +108,10 @@ def test_jira_url_that_is_not_a_web_address_is_a_warning(tmp_path):
 
 def test_work_repos_folder_blank_is_skipped_not_a_problem(tmp_path):
     (tmp_path / "p").mkdir()
-    lines, _, _ = check_setup.check_settings(write_settings(tmp_path, f"projects_folder={tmp_path / 'p'}\n"
+    lines, _, _ = check_setup.check_settings(write_settings(tmp_path, brain_line(tmp_path) +
+                                                                   f"projects_folder={tmp_path / 'p'}\n"
                                                                    "work_repos_folder=\n"))
-    assert marks(lines) == [OK, OK, SKIP] and "optional" in text(lines)
+    assert marks(lines) == [OK, OK, OK, SKIP] and "optional" in text(lines)
 
 
 def test_work_repos_folder_that_does_not_exist(tmp_path):
@@ -118,7 +127,8 @@ def test_work_repos_folder_counts_project_folders_only(tmp_path):
     for name in ["DEMO-1", "DEMO-2", "_templates", ".claude"]:
         (work / name).mkdir(parents=True)
     (work / "CLAUDE.md").write_text("rules", encoding="utf-8")
-    lines, _, _ = check_setup.check_settings(write_settings(tmp_path, f"projects_folder={tmp_path / 'p'}\n"
+    lines, _, _ = check_setup.check_settings(write_settings(tmp_path, brain_line(tmp_path) +
+                                                                   f"projects_folder={tmp_path / 'p'}\n"
                                                                    f"work_repos_folder={work}\n"))
     assert set(marks(lines)) == {OK} and f"work_repos_folder: {work} (2 project folders)" in text(lines)
 
@@ -349,7 +359,7 @@ def test_manifest_asks_for_exactly_the_permissions_checked():
 
 def test_main_prints_every_line_and_counts_the_problems(tmp_path, capsys):
     (tmp_path / "p").mkdir()
-    path = write_settings(tmp_path, f"projects_folder={tmp_path / 'p'}\n")
+    path = write_settings(tmp_path, brain_line(tmp_path) + f"projects_folder={tmp_path / 'p'}\n")
     assert check_setup.main(env={}, settings_path=path, claude=tmp_path / "no-claude") == 1    # no logins: nothing goes to the network
     out = capsys.readouterr().out
     assert "[FAIL] No Claude login" in out and "[SKIP] Slack: SLACK_USER_TOKEN" in out
@@ -578,3 +588,16 @@ def test_main_checks_the_plugin_in_the_claude_folder_it_is_given(tmp_path, capsy
     check_setup.main(env={}, settings_path=path, claude=claude)
     assert "[SKIP] ticket-flow plugin: not installed" in capsys.readouterr().out
     assert (claude / check_setup.POINTER).is_file()
+
+
+# ---------- M3a: the second brain is the setting the app can't start without ----------
+
+def test_check_setup_checks_the_brain_folder_first(tmp_path):
+    (tmp_path / "projects").mkdir()
+    (tmp_path / "brain").mkdir()
+    good = write_settings(tmp_path, f"brain_folder={tmp_path / 'brain'}\nprojects_folder={tmp_path / 'projects'}\n")
+    lines, _, _ = check_setup.check_settings(good)
+    assert lines[1] == (OK, f"brain_folder: {tmp_path / 'brain'}")
+
+    lines, _, _ = check_setup.check_settings(write_settings(tmp_path, f"projects_folder={tmp_path / 'projects'}\n"))
+    assert marks(lines)[1] == BAD and "brain_folder=" in text(lines[1:2])

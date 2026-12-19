@@ -33,8 +33,9 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 - `brain_projects.py`: a project's pages in the second brain, `projects/NAME/` (`overview.md`, `handoff.md`,
   `requirements.md`): reads them into a dashboard row (status, working on, next, the git line and `notes_behind`
   are worked out on every read, never stored), writes them, and `python brain_projects.py check` prints what
-  does not fit between work_repos and the brain. Pure Python, no Flask. Nothing calls it yet: the redesign's
-  later milestones do (the plan is in the brain, `projects/work-assistant/plan.md`).
+  does not fit between work_repos and the brain. Pure Python, no Flask. Since M3a the dashboard list, the card,
+  the Completed tab and Ask Claude read it (git of all repos at once, 5 s per repo in all); the save routes still
+  write the old cards until M3b (the plan is in the brain, `projects/work-assistant/plan.md`).
 - `handoff.py`: the handoff file (`handoffs/HANDOFF.md`): its agreed shape, tick boxes, time stamp, `.gitignore` lines.
   Pure Python, no Flask. The plugin's `scripts/swap_handoff.py` moves it, after a yes `scripts/his_yes.py` checked.
 - `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a ticket folder there,
@@ -54,7 +55,7 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
   GLOSSARY.md, open items); `--dry-run` prints the list. Tracked files leave in one repo commit.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
-- `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
+- `todos.py`: To do page list (todos.md at the top of the second brain; ideas.md too, `ideas.py`), pure Python, no Flask; `static/todo.js` draws it.
 - `claude_chat.py`: Ask Claude; `plain_error` = the one place for Claude error wording.
 - `slack_inbox.py`: Slack rules (what glows, rows, catch-up, read check), no threads; `plain_error` for Slack.
 - `slack_live.py`: Slack background part (Socket Mode / backup polling, rate gate).

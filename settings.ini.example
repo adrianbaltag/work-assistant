@@ -24,6 +24,7 @@ work_repos_folder=
 # Empty = every session start says so, and the brain is not used. It looks like:
 #   Windows: C:\Users\YOUR-NAME\Desktop\_2nd_brain
 #   Mac:     /Users/YOUR-NAME/Desktop/_2nd_brain
+# The app does not start without it (M3a): the dashboard, the card, To do, Ideas and Ask Claude read it.
 brain_folder=
 
 # Which laptop this is, for the ticket-flow hooks: work or personal. Missing or anything else = work.

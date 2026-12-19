@@ -515,3 +515,15 @@ def test_a_heading_for_a_folder_inside_a_project_folder_is_named(tmp_path):
     problems = sb.check_index(project_brain(tmp_path, "projects", lines))
     assert len(problems) == 1
     assert "`## projects/late-orders/meetings`" in problems[0] and "needs no heading" in problems[0]
+
+
+# ---------- M3a: the To do list, the Ideas list and the team words sit at the top ----------
+
+def test_todos_ideas_and_the_glossary_may_sit_at_the_top_of_the_brain(tmp_path):
+    folder = brain(tmp_path)
+    for name in ("todos.md", "ideas.md", "GLOSSARY.md"):
+        (folder / name).write_text("x", encoding="utf-8")
+    assert sb.check_index(folder) == []
+    (folder / "notes.md").write_text("x", encoding="utf-8")
+    assert sb.check_index(folder) == ["notes.md sits loose in _2nd_brain: move it into the category folder it "
+                                      "belongs to and list it in index.md."]

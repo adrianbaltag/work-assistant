@@ -1,4 +1,4 @@
-"""The To do page's list: todos.md in the projects folder. Pure Python, no Flask.
+"""The To do page's list: todos.md at the top of the second brain. Pure Python, no Flask.
 
 The page owns the file and rewrites it whole after every change:
 
@@ -28,8 +28,9 @@ MAX_LENGTH = 500        # same as maxlength= on the page's text boxes
 TOO_LONG = f"A todo can be at most {MAX_LENGTH} characters. Shorten it, and keep the details in a project note."
 NOT_UTF8 = (f"{TODO_FILE} isn't saved as UTF-8. Open it in Notepad, choose File > Save As, set Encoding to UTF-8, "
             "save, then reload this page (F5).")
-NO_FOLDER = "Can't find your projects folder ({}). Check projects_folder= in settings.ini, then restart the app."
-NOT_A_FILE = f"There is a folder called {TODO_FILE} in your projects folder. Rename it, then reload this page (F5)."
+NO_FOLDER = "Can't find your second brain folder ({}). Check brain_folder= in settings.ini, then restart the app."
+NOT_A_FILE = (f"There is a folder called {TODO_FILE} at the top of your second brain (brain_folder= in settings.ini). "
+              "Rename it, then reload this page (F5).")
 HIGH_PREFIX = 'Don\'t start a todo with "(high)". Use the flag button to make it high.'
 HIGH = "(high)"
 LINE = re.compile(r"[-*+]\s*\[([ xX]?)\]\s*(.*)")     # - [ ] text   /   - [x] text   (+ near misses, see top)
@@ -95,9 +96,9 @@ def clean_text(text):
     return text
 
 
-def read_todos(projects_folder):
-    """The todos in projects_folder/todos.md, file order. No file yet = []. Unreadable if it's not UTF-8 text."""
-    path = Path(projects_folder) / TODO_FILE
+def read_todos(brain):
+    """The todos in brain/todos.md, file order. No file yet = []. Unreadable if it's not UTF-8 text."""
+    path = Path(brain) / TODO_FILE
     if not path.parent.is_dir():
         raise Unreadable(NO_FOLDER.format(path.parent))
     if path.is_dir():
@@ -125,59 +126,59 @@ def listing(todos):
             "open": len(open_high) + len(open_normal), "open_high": len(open_high), "done": len(done)}
 
 
-def add(projects_folder, text):
+def add(brain, text):
     """Add a normal, open todo at the end of the file (creates todos.md on the first add)."""
     text = clean_text(text)
     with _lock:
-        todos = read_todos(projects_folder)
+        todos = read_todos(brain)
         todos.append({"text": text, "high": False, "done": False})
-        return _write(projects_folder, todos)
+        return _write(brain, todos)
 
 
-def set_done(projects_folder, row, text, done):
+def set_done(brain, row, text, done):
     """Tick (done=True) or untick (done=False) one todo. Keeps its priority."""
-    return _change(projects_folder, row, text, lambda t: t.update(done=bool(done)))
+    return _change(brain, row, text, lambda t: t.update(done=bool(done)))
 
 
-def set_high(projects_folder, row, text, high):
+def set_high(brain, row, text, high):
     """Make one todo high (True) or normal (False)."""
-    return _change(projects_folder, row, text, lambda t: t.update(high=bool(high)))
+    return _change(brain, row, text, lambda t: t.update(high=bool(high)))
 
 
-def set_text(projects_folder, row, text, new_text):
+def set_text(brain, row, text, new_text):
     """Change one todo's words. new_text goes through clean_text."""
     new_text = clean_text(new_text)
-    return _change(projects_folder, row, text, lambda t: t.update(text=new_text))
+    return _change(brain, row, text, lambda t: t.update(text=new_text))
 
 
-def delete(projects_folder, row, text):
+def delete(brain, row, text):
     """Remove one todo for good."""
-    return _change(projects_folder, row, text, None)
+    return _change(brain, row, text, None)
 
 
-def clear_done(projects_folder, shown):
+def clear_done(brain, shown):
     """Remove every done todo for good. shown = the done todos' texts the page asked about, in file order:
     if the file's done todos differ (ticked or unticked in another tab), nothing is removed (ListChanged).
     """
     with _lock:
-        todos = read_todos(projects_folder)
+        todos = read_todos(brain)
         if [t["text"] for t in todos if t["done"]] != shown:
             raise ListChanged(CHANGED)
         kept = [t for t in todos if not t["done"]]
-        return _write(projects_folder, kept) if len(kept) < len(todos) else todos     # nothing done = no write
+        return _write(brain, kept) if len(kept) < len(todos) else todos     # nothing done = no write
 
 
-def _write(projects_folder, todos):
+def _write(brain, todos):
     """Save the whole list; returns it. Encodes first: write_text would empty the file before a failed encode."""
     data = format_todos(todos).encode("utf-8")
-    (Path(projects_folder) / TODO_FILE).write_bytes(data)
+    (Path(brain) / TODO_FILE).write_bytes(data)
     return todos
 
 
-def _change(projects_folder, row, text, fn):
+def _change(brain, row, text, fn):
     """Find the todo at row, check it still has this text, apply fn to it (None = delete it), save."""
     with _lock:
-        todos = read_todos(projects_folder)
+        todos = read_todos(brain)
         # app.py already refuses a row that isn't an int (its "page sent something odd" message); this check
         # keeps todos.py safe on its own. type(), not isinstance(): True is an int in Python.
         if not (type(row) is int and 0 <= row < len(todos) and todos[row]["text"] == text):
@@ -186,4 +187,4 @@ def _change(projects_folder, row, text, fn):
             del todos[row]
         else:
             fn(todos[row])
-        return _write(projects_folder, todos)
+        return _write(brain, todos)

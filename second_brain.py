@@ -69,6 +69,8 @@ HEADING = re.compile(r"^## +(?P<name>\S.*?)\s*$")
 # Outside a repo (setup rethink M13): the open topics and their handoffs. Not pages: the index check skips them.
 # Only brain_save.py open-item changes OPEN_ITEMS.md (after his yes); Claude writes and ticks the topic handoffs.
 OPEN_ITEMS = "OPEN_ITEMS.md"
+TOP_PAGES = ("todos.md", "ideas.md", "glossary.md")     # may sit at the top (casefolded): the To do
+                                                       # list, the Ideas list, the team words
 OI_FOLDER = "O.I._HANDOFFS"
 DONE_FOLDER = "COMPLETED_HANDOFFS"
 OPEN_ITEM = re.compile(r"^- (?P<title>\S.*?) -> (?P<link>" + re.escape(OI_FOLDER) + r"/[^\s/\\]+\.md)\s*$")
@@ -456,7 +458,7 @@ def index_problems(folder, index):
                 said.append(f"Line {page['line']} of {INDEX} points at {page['link']}, which is not there: fix the "
                             "link or take the line out.")
     for path in sorted(folder.glob("*.md")):
-        if path.name.casefold() not in (INDEX, OPEN_ITEMS.casefold()):
+        if path.name.casefold() not in (INDEX, OPEN_ITEMS.casefold(), *TOP_PAGES):
             said.append(f"{path.name} sits loose in {folder.name}: move it into the category folder it belongs to and "
                         f"list it in {INDEX}.")
     headings = {name.casefold() for name in categories}

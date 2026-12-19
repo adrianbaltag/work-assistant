@@ -4,6 +4,7 @@ import time
 import pytest
 
 import ideas
+import notes
 from app import LOCKED, create_app
 
 FILE = """# Ideas (edited by the Work Assistant Ideas page)
@@ -19,7 +20,7 @@ ODD = "The page sent something odd. Reload the page (F5) and try again."
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(tmp_path, home=tmp_path)
+    app = create_app(tmp_path, home=tmp_path, brain_folder=tmp_path)   # ideas.md: the top of the brain (M3a)
     app.config.update(TESTING=True)
     return app.test_client()
 
@@ -37,7 +38,8 @@ def work(tmp_path):
     projects.mkdir()
     (tmp_path / "work_repos").mkdir()
     (projects / ideas.IDEA_FILE).write_text(FILE, encoding="utf-8")
-    app = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"), home=tmp_path)
+    app = create_app(projects, work_repos_folder=str(tmp_path / "work_repos"), home=tmp_path,
+                     brain_folder=projects)   # ideas.md: the top of the brain (M3a)
     app.config.update(TESTING=True)
     return app.test_client(), projects
 
@@ -107,11 +109,18 @@ def test_a_locked_file_says_close_it(client, folder, monkeypatch):
 
 # ---------- Start as project ----------
 
+def card_of(cards, project_id):
+    """The new card's note.md text and its history. Start as project still makes the old card (until M3b),
+    and the card route now reads the brain, so the card file is read here."""
+    text = (cards / project_id / notes.NOTE_FILE).read_text(encoding="utf-8")
+    return {"text": text, "history": notes.read_history(text)}
+
+
 def test_start_as_personal_project_puts_the_details_in_the_goal_and_removes_the_idea(client, folder):
     response = client.post("/api/projects", json={"id": "rename_scripts", "title": "Rename old scripts",
                                                   "status": "active", "idea": {"row": 0, "name": "Rename old scripts"}})
     assert response.json == {"id": "rename_scripts"}
-    text = client.get("/api/projects/rename_scripts").json["text"]
+    text = card_of(folder, "rename_scripts")["text"]
     assert "## Goal\nThey all start with tmp_.\nPick one style.\n" in text
     assert [i["name"] for i in ideas.read_ideas(folder)] == ["A quick one"]
 
@@ -122,14 +131,14 @@ def test_start_as_work_project_puts_the_edited_description_in_the_goal(work):
                                                   "work": True, "description": "Edited in the form.",
                                                   "idea": {"row": 0, "name": "Rename old scripts"}})
     assert response.json == {"id": "ABC-123"}
-    text = client.get("/api/projects/ABC-123").json["text"]
+    text = card_of(projects, "ABC-123")["text"]
     assert "## Goal\nEdited in the form.\n" in text          # what you typed in the form wins (decided: A)
     assert [i["name"] for i in ideas.read_ideas(projects)] == ["A quick one"]
 
 
 def test_start_an_idea_with_no_details_leaves_the_goal_empty(client, folder):
     client.post("/api/projects", json={"id": "quick", "status": "active", "idea": {"row": 1, "name": "A quick one"}})
-    assert "## Goal\n\n" in client.get("/api/projects/quick").json["text"]
+    assert "## Goal\n\n" in card_of(folder, "quick")["text"]
     assert [i["name"] for i in ideas.read_ideas(folder)] == ["Rename old scripts"]
 
 
@@ -178,7 +187,7 @@ HASH_FILE = "# Ideas\n\n## 2026-11-21 · Odd lines\nfirst\n ## History\n# big\nl
 def test_hash_lines_in_the_details_stay_inside_the_goal_and_history_still_works(client, tmp_path):
     (tmp_path / ideas.IDEA_FILE).write_text(HASH_FILE, encoding="utf-8")
     client.post("/api/projects", json={"id": "odd", "status": "active", "idea": {"row": 0, "name": "Odd lines"}})
-    card = client.get("/api/projects/odd").json
+    card = card_of(tmp_path, "odd")
     assert "## Goal\nfirst\n\\## History\n\\# big\nlast\n" in card["text"]
     assert [line.strip() for line in card["text"].splitlines()].count("## History") == 1
     assert card["history"] == []
@@ -188,7 +197,7 @@ def test_hash_lines_in_an_edited_work_description_stay_inside_the_goal(work):
     client, projects = work
     client.post("/api/projects", json={"id": "ABC-124", "status": "active", "work": True,
                                        "description": "## History\nfix", "idea": {"row": 1, "name": "A quick one"}})
-    assert "## Goal\n\\## History\nfix\n" in client.get("/api/projects/ABC-124").json["text"]
+    assert "## Goal\n\\## History\nfix\n" in card_of(projects, "ABC-124")["text"]
 
 
 def test_a_failed_work_folder_keeps_the_idea(work, monkeypatch):
@@ -223,3 +232,20 @@ def test_an_unreadable_ideas_file_is_written_to_the_log(client, tmp_path, caplog
     client.post("/api/ideas", json={"text": "x"})
     client.post("/api/projects", json={"id": "y", "status": "active", "idea": {"row": 0, "name": "x"}})
     assert sum(ideas.IDEA_FILE in r.getMessage() for r in caplog.records) == 3
+
+
+# ---------- M3a: ideas.md sits at the top of the second brain ----------
+
+def test_ideas_are_read_from_and_saved_to_the_brain(tmp_path):
+    brain, cards = tmp_path / "brain", tmp_path / "cards"
+    brain.mkdir()
+    cards.mkdir()
+    (brain / ideas.IDEA_FILE).write_text(FILE, encoding="utf-8")
+    (cards / ideas.IDEA_FILE).write_text("## 2026-01-01 · An old idea in the cards folder\n", encoding="utf-8")
+    client = create_app(cards, brain_folder=brain, home=tmp_path).test_client()
+
+    shown = client.get("/api/ideas").json["ideas"]
+    assert [idea["name"] for idea in shown] == ["Rename old scripts", "A quick one"]
+    client.post("/api/ideas", json={"text": "Tidy the share"})
+    assert "Tidy the share" in (brain / ideas.IDEA_FILE).read_text(encoding="utf-8")
+    assert "Tidy the share" not in (cards / ideas.IDEA_FILE).read_text(encoding="utf-8")

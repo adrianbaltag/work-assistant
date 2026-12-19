@@ -1,13 +1,25 @@
 """Slice 2: the Flask app serves the dashboard page and the projects as JSON."""
 import os
 import time
+from pathlib import Path
 from datetime import datetime, timedelta
 
 import pytest
 
 import app as app_module
+import notes
 import slack_inbox
-from app import create_app, load_settings
+from app import load_settings
+
+
+def create_app(projects_folder=None, **options):
+    """The app, as these older tests know it. M3a: it can't start without a second brain, so a test that names no
+    brain gets an empty one next to its cards folder. The save routes still write the cards until M3b."""
+    if projects_folder is not None and "brain_folder" not in options:
+        brain = Path(projects_folder).with_name(Path(projects_folder).name + "-brain")
+        (brain / "projects").mkdir(parents=True, exist_ok=True)
+        options["brain_folder"] = brain
+    return app_module.create_app(projects_folder, **options)
 
 
 def make_project(root, folder, fields, days_ago=0):
@@ -19,6 +31,24 @@ def make_project(root, folder, fields, days_ago=0):
     note.write_text(f"---\n{lines}---\nbody text\n", encoding="utf-8")
     stamp = (datetime.now() - timedelta(days=days_ago)).timestamp()     # calendar days: right across a clock change
     os.utime(note, (stamp, stamp))
+
+
+def brain_of(cards):
+    """The brain create_app (above) gave a test whose cards folder is `cards`."""
+    return Path(cards).with_name(Path(cards).name + "-brain")
+
+
+def make_brain_project(cards, name, title="", priority="normal", jira="", days_ago=0, goal="A goal.", **extra):
+    """Create brain/projects/NAME/overview.md (the dashboard's source since M3a), last changed `days_ago` days ago."""
+    folder = brain_of(cards) / "projects" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = "".join(f"{k}: {v}\n" for k, v in {"title": title, "priority": priority, "tags": "", "jira": jira,
+                                                "my_blocker": "", "repo": "", **extra}.items())
+    overview = folder / "overview.md"
+    overview.write_text(f"---\n{lines}---\n\n## Goal\n{goal}\n", encoding="utf-8")
+    stamp = (datetime.now() - timedelta(days=days_ago)).timestamp()
+    os.utime(overview, (stamp, stamp))
+    return folder
 
 
 @pytest.fixture
@@ -43,8 +73,11 @@ def test_api_projects_empty_folder_gives_empty_list(client):
 
 
 def test_api_projects_returns_dashboard_rows(tmp_path, client):
-    make_project(tmp_path, "DEMO-1111", {"title": "Old one"}, days_ago=10)
-    make_project(tmp_path, "DEMO-2222", {"title": "Hot one", "priority": "critical"})
+    old = make_brain_project(tmp_path, "DEMO-1111", title="Old one", days_ago=10)
+    (old / "requirements.md").write_text("# req\n\n## Milestones\n- [ ] M1 — go · Done when: 1 test\n", encoding="utf-8")
+    stamp = (datetime.now() - timedelta(days=10)).timestamp()
+    os.utime(old / "requirements.md", (stamp, stamp))      # an idea is never "quiet": it needs a requirements.md
+    make_brain_project(tmp_path, "DEMO-2222", title="Hot one", priority="critical")
 
     rows = client.get("/api/projects").json["projects"]
 
@@ -80,12 +113,17 @@ def open_card(client, project_id="DEMO-1111"):
     return client.get(f"/api/projects/{project_id}").json
 
 
+def card_history(cards, project_id="DEMO-1111"):
+    """The history lines saved in the card's note.md (the page reads the brain since M3a, so read the card itself)."""
+    return notes.read_history((Path(cards) / project_id / "note.md").read_text(encoding="utf-8"))
+
+
 FORM = {"title": "Fix alarms", "status": "pending", "priority": "high", "working_on": "M2 — parse", "next": "call vendor",
         "blocked_by": "IT", "jira": "DEMO-1111", "folder": ""}
 
 
 def test_api_project_returns_fields_text_stamp_and_history(tmp_path, client):
-    make_project(tmp_path, "DEMO-1111", {"title": "Fix alarms", "status": "pending"}, days_ago=2)
+    make_brain_project(tmp_path, "DEMO-1111", title="Fix alarms", days_ago=2)
     card = open_card(client)
     assert card["project"]["title"] == "Fix alarms"
     assert card["project"]["days_ago"] == 2
@@ -102,18 +140,18 @@ def test_api_project_unknown_or_unsafe_id_is_404(tmp_path, client):
 
 def test_save_fields_writes_note_and_dashboard_sees_it(tmp_path, client):
     make_project(tmp_path, "DEMO-1111", {"title": "Old"})
-    stamp = open_card(client)["stamp"]
+    stamp = notes.note_stamp(tmp_path / "DEMO-1111")
     response = client.post("/api/projects/DEMO-1111/fields", json={"fields": FORM, "stamp": stamp})
     assert response.status_code == 200
     assert response.json["stamp"] != stamp
-    row = client.get("/api/projects").json["projects"][0]
+    row = notes.read_project(tmp_path / "DEMO-1111")        # the saved card (the dashboard reads the brain since M3a)
     assert (row["title"], row["working_on"], row["next"], row["blocked_by"]) == (
         "Fix alarms", "M2 — parse", "call vendor", "IT")
 
 
 def test_save_fields_needs_a_title_and_known_choices(tmp_path, client):
     make_project(tmp_path, "DEMO-1111", {"title": "Old"})
-    stamp = open_card(client)["stamp"]
+    stamp = notes.note_stamp(tmp_path / "DEMO-1111")
     for bad in [{"title": "  "}, {"status": "done"}, {"priority": "urgent"}]:
         response = client.post("/api/projects/DEMO-1111/fields",
                                json={"fields": {**FORM, **bad}, "stamp": stamp})
@@ -123,7 +161,7 @@ def test_save_fields_needs_a_title_and_known_choices(tmp_path, client):
 
 def test_save_fields_conflict_then_save_mine_anyway(tmp_path, client):
     make_project(tmp_path, "DEMO-1111", {"title": "Old"})
-    stamp = open_card(client)["stamp"]
+    stamp = notes.note_stamp(tmp_path / "DEMO-1111")
     note = tmp_path / "DEMO-1111" / "note.md"
     note.write_text("---\ntitle: Claude's\n---\n", encoding="utf-8")
     os.utime(note, ns=(5_000_000_000, 5_000_000_000))
@@ -141,19 +179,19 @@ def test_save_fields_conflict_then_save_mine_anyway(tmp_path, client):
 
 def test_save_raw_note(tmp_path, client):
     make_project(tmp_path, "DEMO-1111", {"title": "Old"})
-    stamp = open_card(client)["stamp"]
+    stamp = notes.note_stamp(tmp_path / "DEMO-1111")
     response = client.post("/api/projects/DEMO-1111/note",
                            json={"text": "---\ntitle: Raw edit\n---\nnew body\n", "stamp": stamp})
     assert response.status_code == 200
-    assert open_card(client)["project"]["title"] == "Raw edit"
+    assert notes.read_project(tmp_path / "DEMO-1111")["title"] == "Raw edit"
 
 
 def test_save_raw_note_without_fields_block_is_refused(tmp_path, client):
     make_project(tmp_path, "DEMO-1111", {"title": "Old"})
-    stamp = open_card(client)["stamp"]
+    stamp = notes.note_stamp(tmp_path / "DEMO-1111")
     response = client.post("/api/projects/DEMO-1111/note", json={"text": "oops\n", "stamp": stamp})
     assert response.status_code == 400
-    assert open_card(client)["project"]["title"] == "Old"
+    assert notes.read_project(tmp_path / "DEMO-1111")["title"] == "Old"
 
 
 def test_add_history_line(tmp_path, client):
@@ -162,7 +200,7 @@ def test_add_history_line(tmp_path, client):
     response = client.post("/api/projects/DEMO-1111/message",
                            json={"kind": "note", "text": "Senior said: Northeast only"})
     assert response.status_code == 200
-    first = open_card(client)["history"][0]
+    first = card_history(tmp_path)[0]
     assert (first["who"], first["text"]) == ("you", "Senior said: Northeast only")
     assert first["date"] == time.strftime("%Y-%m-%d")
 
@@ -172,7 +210,7 @@ def test_add_history_line_to_note_without_fields_block(tmp_path, client):
     (tmp_path / "loose" / "note.md").write_text("just text\n", encoding="utf-8")
     response = client.post("/api/projects/loose/message", json={"kind": "note", "text": "first"})
     assert response.status_code == 200
-    assert open_card(client, "loose")["history"][0]["text"] == "first"
+    assert card_history(tmp_path, "loose")[0]["text"] == "first"
 
 
 def test_the_old_history_route_is_gone(tmp_path, client):
@@ -193,20 +231,25 @@ URL = "/api/projects/DEMO-1111/files"
 
 
 def test_card_lists_session_and_raw_files(tmp_path, client):
-    make_project(tmp_path, "DEMO-1111", {"title": "P"})
-    make_file(tmp_path, "sessions", "2026-10-15.md")
-    assert open_card(client)["files"] == {"sessions": [{"name": "2026-10-15.md", "size": 6}], "raw": []}
+    """Since M3a the card lists the brain's meetings, drafts and raw folders (more: test_dashboard_values.py)."""
+    folder = make_brain_project(tmp_path, "DEMO-1111", title="P")
+    (folder / "meetings").mkdir()
+    (folder / "meetings" / "2026-10-15.md").write_bytes(b"hello\n")
+    assert open_card(client)["files"] == {"meetings": [{"name": "2026-10-15.md", "size": 6}], "drafts": [], "raw": []}
 
 
 def test_open_text_file_image_bytes_and_bad_paths(tmp_path, client):
-    make_project(tmp_path, "DEMO-1111", {"title": "P"})
-    make_file(tmp_path, "raw", "a b.txt", b"text\n")
-    make_file(tmp_path, "raw", "shot.png", b"\x89PNG")
+    """Opening a file reads the brain's raw folder since M3a."""
+    folder = make_brain_project(tmp_path, "DEMO-1111", title="P")
+    (folder / "raw").mkdir()
+    (folder / "raw" / "a b.txt").write_bytes(b"text\n")
+    (folder / "raw" / "shot.png").write_bytes(b"\x89PNG")
+    (folder / "raw" / ".hidden").write_bytes(b"x")
     opened = client.get(f"{URL}/raw/a%20b.txt").json
     assert (opened["kind"], opened["text"]) == ("text", "text\n") and opened["stamp"]
     assert client.get(f"{URL}/raw/shot.png").json["kind"] == "image"
     assert client.get(f"{URL}/raw/shot.png/bytes").data == b"\x89PNG"
-    for bad in ["raw/missing.txt", "archive/a%20b.txt", "raw/..%2Fnote.md", "raw/.hidden"]:
+    for bad in ["raw/missing.txt", "archive/a%20b.txt", "raw/..%2Foverview.md", "raw/.hidden"]:
         assert client.get(f"{URL}/{bad}").status_code == 404, bad
 
 
@@ -223,7 +266,7 @@ def test_new_file_cleans_the_name_and_refuses_a_taken_one(tmp_path, client):
 def test_save_file_conflict_then_save_mine_anyway(tmp_path, client):
     make_project(tmp_path, "DEMO-1111", {"title": "P"})
     path = make_file(tmp_path, "sessions", "s.md", b"old\n")
-    stamp = client.get(f"{URL}/sessions/s.md").json["stamp"]
+    stamp = notes.file_stamp(path)
     path.write_text("theirs\n", encoding="utf-8")
     os.utime(path, ns=(5_000_000_000, 5_000_000_000))
     assert client.post(f"{URL}/sessions/s.md", json={"text": "mine\n", "stamp": stamp}).status_code == 409
@@ -235,7 +278,7 @@ def test_save_file_conflict_then_save_mine_anyway(tmp_path, client):
 def test_save_refuses_a_file_that_is_not_text(tmp_path, client):
     make_project(tmp_path, "DEMO-1111", {"title": "P"})
     path = make_file(tmp_path, "raw", "shot.png", b"\x89PNG")
-    stamp = client.get(f"{URL}/raw/shot.png").json["stamp"]
+    stamp = notes.file_stamp(path)
     assert client.post(f"{URL}/raw/shot.png", json={"text": "oops", "stamp": stamp}).status_code == 400
     assert path.read_bytes() == b"\x89PNG"
 
@@ -249,7 +292,7 @@ def test_rename_and_delete_file(tmp_path, client):
     assert client.post(f"{URL}/raw/c_d.txt/delete").status_code == 200
     project = tmp_path / "DEMO-1111"
     assert (project / "archive" / "raw" / "c_d.txt").is_file()
-    assert [f["name"] for f in open_card(client)["files"]["raw"]] == ["b.txt"]
+    assert [f["name"] for f in notes.list_files(project)["raw"]] == ["b.txt"]
 
 
 def test_upload_goes_to_raw_and_never_overwrites(tmp_path, client):
@@ -310,16 +353,18 @@ def test_complete_then_completed_list_then_restore(tmp_path, client):
     make_project(tmp_path, "DEMO-1111", {"title": "Old work", "status": "pending"})
 
     assert client.post("/api/projects/DEMO-1111/complete").status_code == 200
-    assert client.get("/api/projects").json["projects"] == []
-    assert client.get("/api/projects/DEMO-1111").status_code == 404
-    [row] = client.get("/api/projects").json["completed"]
+    assert not (tmp_path / "DEMO-1111").exists()                    # the card left the projects folder ...
+    archived = notes.find_archived(tmp_path, "DEMO-1111")           # ... for _archive, marked done
+    assert archived is not None
+    row = notes.read_project(archived)
     assert (row["id"], row["title"], row["status"]) == ("DEMO-1111", "Old work", "done")
+    assert client.get("/api/projects").json["projects"] == []
 
     restored = client.post("/api/completed/DEMO-1111/restore")
     assert restored.json == {"id": "DEMO-1111"}
-    card = open_card(client)
-    assert card["project"]["status"] == "active"
-    assert [h["text"] for h in card["history"]] == ["Restored from archive", "Completed"]
+    assert notes.read_project(tmp_path / "DEMO-1111")["status"] == "active"
+    assert [h["text"] for h in card_history(tmp_path)] == ["Restored from archive", "Completed"]
+    assert notes.find_archived(tmp_path, "DEMO-1111") is None
     assert client.get("/api/projects").json["completed"] == []
 
 
@@ -339,7 +384,8 @@ def test_archive_and_restore_locked_give_a_clear_error(tmp_path, client, monkeyp
     monkeypatch.setattr(notes.os, "rename", locked)
     response = client.post("/api/projects/DEMO-1111/complete")
     assert response.status_code == 400 and "open in another program" in response.json["error"]
-    assert client.get("/api/projects").json["projects"][0]["status"] == "active"
+    assert notes.read_project(tmp_path / "DEMO-1111")["status"] == "active"      # the card stayed where it was
+    assert notes.find_archived(tmp_path, "DEMO-1111") is None
 
 
 def test_archive_requests_from_other_websites_are_refused(tmp_path, client):
@@ -383,19 +429,19 @@ def test_open_folder_failure_gives_a_clear_error(tmp_path, client, monkeypatch):
 
 def test_card_sends_jira_url_without_trailing_slash(tmp_path):
     app = create_app(tmp_path, jira_url="https://jira.example.com/")
-    make_project(tmp_path, "DEMO-1111", {"title": "P"})
+    make_brain_project(tmp_path, "DEMO-1111", title="P")
     assert app.test_client().get("/api/projects/DEMO-1111").json["jira_url"] == "https://jira.example.com"
 
 
 def test_card_jira_url_is_empty_when_not_set(tmp_path, client):
-    make_project(tmp_path, "DEMO-1111", {"title": "P"})
+    make_brain_project(tmp_path, "DEMO-1111", title="P")
     assert client.get("/api/projects/DEMO-1111").json["jira_url"] == ""
 
 
 def test_jira_url_without_https_counts_as_not_set(tmp_path):
     """'jira.example.com' alone would open as a page of this app, not Jira."""
     app = create_app(tmp_path, jira_url="jira.example.com")
-    make_project(tmp_path, "DEMO-1111", {"title": "P"})
+    make_brain_project(tmp_path, "DEMO-1111", title="P")
     assert app.test_client().get("/api/projects/DEMO-1111").json["jira_url"] == ""
 
 
@@ -416,13 +462,13 @@ def test_open_in_file_manager_uses_explorer_on_windows_and_open_on_mac(tmp_path,
 def test_new_project_creates_it_and_cleans_the_name(tmp_path, client):
     response = client.post("/api/projects", json={"id": "my idea", "title": "", "status": "pending"})
     assert response.json == {"id": "my_idea"}
-    card = client.get("/api/projects/my_idea").json["project"]
+    card = notes.read_project(tmp_path / "my_idea")      # the saved card (the page reads the brain since M3a)
     assert (card["title"], card["status"], card["priority"], card["jira"]) == ("my_idea", "pending", "normal", "")
 
 
-def test_new_project_fills_jira_for_ticket_ids(client):
+def test_new_project_fills_jira_for_ticket_ids(tmp_path, client):
     client.post("/api/projects", json={"id": "ABC-123", "title": "Fix alarms", "status": "active"})
-    assert client.get("/api/projects/ABC-123").json["project"]["jira"] == "ABC-123"
+    assert notes.read_project(tmp_path / "ABC-123")["jira"] == "ABC-123"
 
 
 def test_new_project_name_taken_is_a_clear_error_and_changes_nothing(tmp_path, client):
@@ -463,14 +509,14 @@ def test_new_work_project_also_makes_the_work_repos_folder(tmp_path, work_client
     ticket = (tmp_path / "work_repos" / "ABC-123" / "requirements.md").read_text(encoding="utf-8")
     assert "## The ticket, as pasted (never change)\nCreated by: Mike" in ticket and "Fix it." in ticket
     assert not (tmp_path / "work_repos" / "ABC-123" / "ticket.md").exists()
-    card = work_client.get("/api/projects/ABC-123").json["project"]
+    card = notes.read_project(tmp_path / "projects" / "ABC-123")
     assert (card["source"], card["folder"]) == ("work_repos", str(tmp_path / "work_repos" / "ABC-123"))
 
 
-def test_new_work_project_puts_the_description_in_the_goal(work_client):
+def test_new_work_project_puts_the_description_in_the_goal(tmp_path, work_client):
     work_client.post("/api/projects", json={"id": "ABC-123", "title": "Alarms", "status": "active",
                                             "work": True, "description": "Fix it.", "created_by": "Mike"})
-    text = work_client.get("/api/projects/ABC-123").json["text"]
+    text = (tmp_path / "projects" / "ABC-123" / "note.md").read_text(encoding="utf-8")
     assert "## Goal\nFix it.\n" in text
 
 def test_new_work_project_with_a_lowercase_ticket_id_uses_capitals_everywhere(tmp_path, work_client):
@@ -478,7 +524,7 @@ def test_new_work_project_with_a_lowercase_ticket_id_uses_capitals_everywhere(tm
                                                        "work": True})
     assert response.json == {"id": "ABC-123"}
     assert [f.name for f in (tmp_path / "work_repos").iterdir()] == ["ABC-123"]
-    assert work_client.get("/api/projects/ABC-123").json["project"]["jira"] == "ABC-123"
+    assert notes.read_project(tmp_path / "projects" / "ABC-123")["jira"] == "ABC-123"
 
 
 def test_new_personal_project_name_is_never_capitalised(work_client):
@@ -488,7 +534,7 @@ def test_new_personal_project_name_is_never_capitalised(work_client):
 def test_new_personal_project_stays_out_of_work_repos(tmp_path, work_client):
     work_client.post("/api/projects", json={"id": "my idea", "status": "active", "work": False})
     assert list((tmp_path / "work_repos").iterdir()) == []
-    assert "source" not in work_client.get("/api/projects/my_idea").json["project"]
+    assert "source" not in notes.read_project(tmp_path / "projects" / "my_idea")
 
 
 def test_new_work_project_keeps_an_existing_work_repos_folder(tmp_path, work_client):
@@ -496,7 +542,7 @@ def test_new_work_project_keeps_an_existing_work_repos_folder(tmp_path, work_cli
     (tmp_path / "work_repos" / "ABC-1" / "notes.md").write_text("mine", encoding="utf-8")
     response = work_client.post("/api/projects", json={"id": "ABC-1", "status": "active", "work": True, "description": "x"})
     assert [p.name for p in (tmp_path / "work_repos" / "ABC-1").iterdir()] == ["notes.md"]
-    assert work_client.get("/api/projects/ABC-1").json["project"]["source"] == "work_repos"
+    assert notes.read_project(tmp_path / "projects" / "ABC-1")["source"] == "work_repos"
     assert "already existed" in response.json["note"]      # the page tells the person the description was not used
 
 
@@ -522,9 +568,9 @@ def test_home_page_greys_the_work_box_without_the_setting(client, work_client):
     assert b'id="np-work" checked' in work_client.get("/").data
 
 
-def test_new_project_null_title_means_no_title(client):
+def test_new_project_null_title_means_no_title(tmp_path, client):
     client.post("/api/projects", json={"id": "P", "title": None, "status": "active"})
-    assert client.get("/api/projects/P").json["project"]["title"] == "P"
+    assert notes.read_project(tmp_path / "P")["title"] == "P"
 
 
 @pytest.mark.parametrize("error, says", [(PermissionError("no"), "Could not create"), (ValueError("x"), "can't be used")])
@@ -550,7 +596,8 @@ def fake_claude():
 
 @pytest.fixture
 def claude_client(tmp_path, fake_claude):
-    make_project(tmp_path, "DEMO-1", {"title": "Demo"})
+    make_brain_project(tmp_path, "DEMO-1", title="Demo")        # what Claude reads (since M3a)
+    make_project(tmp_path, "DEMO-1", {"title": "Demo"})         # the card: Approve (apply) still saves to it
     app = create_app(tmp_path, claude=lambda: fake_claude, model="claude-test")
     app.config.update(TESTING=True)
     return app.test_client()
@@ -584,7 +631,7 @@ def test_ask_ignores_a_malformed_history(claude_client, fake_claude):
 
 
 def test_ask_shows_claude_errors_in_plain_english(tmp_path):
-    make_project(tmp_path, "DEMO-1", {"title": "Demo"})
+    make_brain_project(tmp_path, "DEMO-1", title="Demo")
 
     def no_login():
         raise claude_chat.ClaudeError("No Claude login found.")
@@ -596,21 +643,21 @@ def test_ask_shows_claude_errors_in_plain_english(tmp_path):
 
 
 def test_text_limit_setting_reaches_both_ask_routes(tmp_path, fake_claude):
-    make_project(tmp_path, "DEMO-1", {"title": "Demo"})
-    (tmp_path / "DEMO-1" / "raw").mkdir()
-    (tmp_path / "DEMO-1" / "raw" / "log.txt").write_text("x" * 500, encoding="utf-8")
+    folder = make_brain_project(tmp_path, "DEMO-1", title="Demo")
+    (folder / "raw").mkdir()
+    (folder / "raw" / "log.txt").write_text("x" * 500, encoding="utf-8")
     client = create_app(tmp_path, claude=lambda: fake_claude, text_limit=" 300 ").test_client()
     assert client.post("/api/projects/DEMO-1/ask", json={"question": "q"}).json["skipped"] == [
         "raw/log.txt (over the 300-character limit: raise text_limit= in settings.ini)"]
     small = create_app(tmp_path, claude=lambda: fake_claude, text_limit="10").test_client()
     assert small.post("/api/ask", json={"question": "q"}).json["skipped"] == [
-        "DEMO-1/note.md (over the 10-character limit: raise text_limit= in settings.ini)"]
+        "DEMO-1/overview.md (over the 10-character limit: raise text_limit= in settings.ini)"]
 
 
 def test_text_limit_blank_means_the_default(tmp_path, fake_claude):
-    make_project(tmp_path, "DEMO-1", {"title": "Demo"})
-    (tmp_path / "DEMO-1" / "raw").mkdir()
-    (tmp_path / "DEMO-1" / "raw" / "log.txt").write_text("x" * 500, encoding="utf-8")
+    folder = make_brain_project(tmp_path, "DEMO-1", title="Demo")
+    (folder / "raw").mkdir()
+    (folder / "raw" / "log.txt").write_text("x" * 500, encoding="utf-8")
     client = create_app(tmp_path, claude=lambda: fake_claude, text_limit="").test_client()
     assert client.post("/api/projects/DEMO-1/ask", json={"question": "q"}).json["skipped"] == []
 
@@ -622,7 +669,7 @@ def test_text_limit_that_is_not_a_whole_number_stops_the_app_with_a_clear_messag
 
 
 def test_model_defaults_to_sonnet(tmp_path, fake_claude):
-    make_project(tmp_path, "DEMO-1", {"title": "Demo"})
+    make_brain_project(tmp_path, "DEMO-1", title="Demo")
     client = create_app(tmp_path, claude=lambda: fake_claude).test_client()
     client.post("/api/projects/DEMO-1/ask", json={"question": "q"})
     assert fake_claude.request["model"] == "claude-sonnet-5-5"
@@ -631,8 +678,8 @@ def test_model_defaults_to_sonnet(tmp_path, fake_claude):
 # ---------- Ask Claude: the global page asks about every open project ----------
 
 def test_global_ask_reads_every_open_note_and_answers(tmp_path, fake_claude):
-    make_project(tmp_path, "DEMO-1", {"title": "Report"})
-    make_project(tmp_path, "DEMO-2", {"title": "Parser"})
+    make_brain_project(tmp_path, "DEMO-1", title="Report")
+    make_brain_project(tmp_path, "DEMO-2", title="Parser")
     client = create_app(tmp_path, claude=lambda: fake_claude, model="claude-test").test_client()
     response = client.post("/api/ask", json={"question": "Which projects are blocked?", "history": []})
     assert response.status_code == 200
@@ -672,13 +719,23 @@ PROPOSAL = {"fields": [{"field": "next", "value": "send the report"}, {"field": 
 
 
 def test_ask_lets_the_project_panel_propose_and_returns_the_proposal(tmp_path):
-    make_project(tmp_path, "DEMO-1", {"title": "Demo"})
+    make_brain_project(tmp_path, "DEMO-1", title="Demo")
+    make_project(tmp_path, "DEMO-1", {"title": "Demo"})         # the card Approve will save to
     fake = FakeClaude(text="My update:", proposal=PROPOSAL)
     client = create_app(tmp_path, claude=lambda: fake).test_client()
     response = client.post("/api/projects/DEMO-1/ask", json={"question": "Update it"})
     assert fake.request["tools"][0]["name"] == "propose_changes"
     assert response.json["proposal"] == PROPOSAL
-    assert response.json["stamp"]
+    assert response.json["stamp"] == notes.note_stamp(tmp_path / "DEMO-1")
+
+
+def test_ask_without_a_card_has_no_stamp(tmp_path):
+    """Since M3a Claude reads the brain, so a project with no card can be asked about: nothing to Approve into yet."""
+    make_brain_project(tmp_path, "DEMO-1", title="Demo")
+    fake = FakeClaude(text="My update:", proposal=PROPOSAL)
+    client = create_app(tmp_path, claude=lambda: fake).test_client()
+    response = client.post("/api/projects/DEMO-1/ask", json={"question": "Update it"})
+    assert response.status_code == 200 and response.json["stamp"] is None
 
 
 def apply(client, tmp_path, proposal=PROPOSAL, stamp=None):
@@ -802,7 +859,7 @@ def test_opening_from_another_website_is_refused(slack_client, live):
 def test_real_run_starts_slack_with_the_settings_ini_lines(tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(app_module, "load_settings",
-                        lambda: {"projects_folder": str(tmp_path), "slack_poll_seconds": "45"})
+                        lambda: {"projects_folder": str(tmp_path), "brain_folder": str(tmp_path), "slack_poll_seconds": "45"})
     monkeypatch.setattr(app_module.slack_live, "start",
                         lambda settings, inbox: started.append(settings) or FakeLive())
     create_app()
@@ -812,7 +869,7 @@ def test_real_run_starts_slack_with_the_settings_ini_lines(tmp_path, monkeypatch
 def test_real_run_with_a_bad_setting_stops_before_slack_starts(tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(app_module, "load_settings",
-                        lambda: {"projects_folder": str(tmp_path), "text_limit": "lots"})
+                        lambda: {"projects_folder": str(tmp_path), "brain_folder": str(tmp_path), "text_limit": "lots"})
     monkeypatch.setattr(app_module.slack_live, "start",
                         lambda settings, inbox: started.append(settings) or FakeLive())
     with pytest.raises(SystemExit):
@@ -822,11 +879,12 @@ def test_real_run_with_a_bad_setting_stops_before_slack_starts(tmp_path, monkeyp
 
 # ---------- a folder in settings.ini that doesn't exist (e.g. a Windows path on a Mac) ----------
 
-def test_api_projects_with_a_missing_projects_folder_says_what_to_fix(tmp_path):
-    client = create_app(tmp_path / "nope").test_client()
+def test_api_projects_with_a_missing_brain_folder_says_what_to_fix(tmp_path):
+    """Since M3a the list is read from the second brain, so the folder to fix is brain_folder=."""
+    client = create_app(tmp_path / "nope", brain_folder=tmp_path / "no-brain").test_client()
     response = client.get("/api/projects")
     assert response.status_code == 500
-    assert "projects_folder=" in response.json["error"] and "restart the app" in response.json["error"]
+    assert "brain_folder=" in response.json["error"] and "restart the app" in response.json["error"]
 
 
 def test_home_page_without_the_work_setting_says_to_restart_after_adding_it(client):
@@ -856,9 +914,18 @@ def test_real_run_with_projects_folder_empty_or_missing_stops_with_a_clear_messa
 
 
 def test_api_projects_with_one_unreadable_file_names_that_file_not_the_setting(tmp_path, monkeypatch):
-    make_project(tmp_path, "DEMO-1", {"title": "Demo"})
+    """Since M3a one page that can't be read is that project's own problem row, not an error for the whole list."""
+    make_brain_project(tmp_path, "DEMO-1", title="Demo")
+    make_brain_project(tmp_path, "DEMO-2", title="Fine")
     def locked(folder):
-        raise PermissionError(13, "Permission denied", str(folder / "note.md"))
-    monkeypatch.setattr(app_module.notes, "read_project", locked)
-    error = create_app(tmp_path).test_client().get("/api/projects").json["error"]
-    assert str(tmp_path / "DEMO-1" / "note.md") in error and "projects_folder=" not in error
+        if folder.name == "DEMO-1":
+            raise PermissionError(13, "Permission denied", str(folder / "overview.md"))
+        return real(folder)
+    real = app_module.brain_projects.read_overview
+    monkeypatch.setattr(app_module.brain_projects, "read_overview", locked)
+    response = create_app(tmp_path).test_client().get("/api/projects")
+    rows = {row["id"]: row for row in response.json["projects"]}
+    assert response.status_code == 200 and "error" not in response.json
+    assert str(brain_of(tmp_path) / "projects" / "DEMO-1" / "overview.md") in rows["DEMO-1"]["problem"]
+    assert "brain_folder=" not in rows["DEMO-1"]["problem"]
+    assert "problem" not in rows["DEMO-2"]

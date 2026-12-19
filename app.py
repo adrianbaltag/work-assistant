@@ -15,6 +15,7 @@ from flask import Flask, abort, jsonify, render_template, request, send_file
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
+import brain_projects
 import claude_chat
 import dashboard_inbox
 import ideas
@@ -132,7 +133,7 @@ def validate_settings(path=None):
         settings = load_settings() if path is None else load_settings(path)
     except SystemExit as err:
         return None, slack, [Finding("bad", str(err))]
-    found = [Finding("ok", f"settings.ini found ({path or SETTINGS_FILE})")]
+    found = [Finding("ok", f"settings.ini found ({path or SETTINGS_FILE})"), check_brain_folder(settings)]
     folder = settings.get("projects_folder", "").strip()
     if not folder:
         found.append(Finding("bad", "projects_folder= is empty or missing in settings.ini. Type the path to your "
@@ -163,6 +164,18 @@ def validate_settings(path=None):
     if settings.get("jira_url", "").strip() and not read_jira_url(settings["jira_url"]):
         found.append(Finding("warn", "jira_url= must start with https:// (or http://). Until then, Open in Jira is off."))
     return settings, slack, found
+
+
+def check_brain_folder(settings):
+    """One Finding for brain_folder=: the second brain is where the dashboard reads every project from, so the app
+    can't start without it."""
+    folder, why = second_brain.brain_folder(settings)
+    if folder is None:
+        return Finding("bad", why.replace("then start a new session", "then start the app again"))
+    if not folder.is_dir():
+        return Finding("bad", f"brain_folder= {folder} is not there yet. Make the folder (or fix the path in "
+                              "settings.ini), then start the app again." + notes.path_hint(str(folder)))
+    return Finding("ok", f"brain_folder: {folder}")
 
 
 def check_work_repos_folder(folder):
@@ -200,14 +213,6 @@ def read_projects_folder(value):
                          "like C:\\Users\\YOUR-NAME\\Desktop\\projects (Mac: /Users/YOUR-NAME/Desktop/projects), "
                          "then start the app again.")
     return value
-
-
-def read_brain_folder(settings):
-    """The second brain folder from brain_folder= in settings.ini, or None (then ✓ Complete moves no brain page)."""
-    folder, why = second_brain.brain_folder(settings)
-    if folder is None:
-        logging.getLogger(__name__).info("No second brain for Complete and Restore: %s", why)
-    return folder
 
 
 def read_jira_url(value):
@@ -280,8 +285,9 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
     slack = the running Slack part (slack_live.Live); tests pass a fake, or none = "not connected".
     work_repos_folder = where + New project also makes a folder when "Work project" is ticked ("" = box greyed).
     home = the user folder, where PROD_SCRIPTS is searched for and must be (tests pass a fake one).
-    brain_folder = the second brain, whose project page ✓ Complete and Restore move (None = none; a real run reads
-    brain_folder= from settings.ini).
+    brain_folder = the second brain: the dashboard, the card, To do, Ideas and Ask Claude read it (a real run reads
+    brain_folder= from settings.ini; the app does not start without it).
+    projects_folder = the old cards: the save routes still write there until the next milestone (M3b).
     """
     slack_settings = None
     if projects_folder is None:
@@ -295,7 +301,11 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         model = settings.get("model", "")
         text_limit = settings.get("text_limit", "")
         work_repos_folder = settings.get("work_repos_folder", "")
-        brain_folder = read_brain_folder(settings)
+        brain_folder = second_brain.brain_folder(settings)[0]
+    if brain_folder is None:
+        raise SystemExit("Work Assistant did not start: it needs brain_folder= in settings.ini, the folder of your "
+                         "second brain. Add it, then start the app again.")
+    brain_folder = Path(brain_folder)
     model = model.strip() or claude_chat.DEFAULT_MODEL
     work_repos_folder = work_repos_folder.strip()
     user_home = Path(home) if home else Path.home()     # (a route below is called home)
@@ -374,25 +384,16 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.get("/api/projects")
     def api_projects():
+        """The dashboard list: every project in the second brain (projects/), and the Completed tab
+        (completed_projects/). Worked out from the pages and git on every read: nothing is copied."""
         now = datetime.now()
-        project_note.sync_all(projects_folder, work_repos_folder, now)     # cards behind their work folder catch up
-        try:
-            projects = notes.list_projects(projects_folder)
-        except OSError as err:
-            if Path(projects_folder).is_dir():      # the folder is fine: one file inside it failed
-                return jsonify(error=f"Can't read {err.filename or projects_folder} ({err.strerror or err}). "
-                                     "Close it if another program has it open, or check that you may open it."), 500
-            # The folder itself: e.g. a Windows path in settings.ini on a Mac, or a network drive without VPN.
-            return jsonify(error=f"Can't open the projects folder {projects_folder} ({err.strerror or err}). "
-                                 "Check projects_folder= in settings.ini (and the VPN, for a network drive). "
-                                 "After changing settings.ini, restart the app."
-                                 + notes.path_hint(str(projects_folder))), 500
-        rows = notes.dashboard(projects, now)
-        for row in rows:
-            del row["body"]
-            row["ready"] = ready_to_complete(row)
-        completed = project_note.list_completed(projects_folder)     # never raises: a bad card is left out
-        return jsonify(today=now.strftime("%Y-%m-%d"), projects=rows, completed=completed)
+        if not brain_folder.is_dir():
+            return jsonify(error=f"Can't open your second brain folder {brain_folder}. Check brain_folder= in "
+                                 "settings.ini (and the VPN, for a network drive). After changing settings.ini, "
+                                 "restart the app." + notes.path_hint(str(brain_folder))), 500
+        rows = brain_projects.list_projects(brain_folder, work_repos_folder, now)
+        return jsonify(today=now.strftime("%Y-%m-%d"), projects=rows,
+                       completed=brain_projects.list_completed(brain_folder))
 
     @app.post("/api/projects")
     def api_new_project():
@@ -422,7 +423,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
             if not (isinstance(which, dict) and all(type(which.get(k)) is kind for k, kind in IDEA_ROW.items())):
                 return jsonify(error=TODO_ODD), 400
             try:
-                idea = ideas.get(projects_folder, which["row"], which["name"])
+                idea = ideas.get(brain_folder, which["row"], which["name"])
             except ideas.ListChanged:
                 return jsonify(error=ideas.STALE_IDEA), 409
             except ideas.Unreadable as err:
@@ -482,7 +483,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
     def idea_remove(which):
         """Take the idea off the list once its project is made. Returns lines for the page, [] when it worked."""
         try:
-            ideas.delete(projects_folder, which["row"], which["name"])
+            ideas.delete(brain_folder, which["row"], which["name"])
         except (ideas.ListChanged, ideas.Unreadable, OSError) as err:
             app.logger.warning("The idea %r could not be removed from %s (%s)", which["name"], ideas.IDEA_FILE, err)
             return [f'The project was made, but the idea "{which["name"]}" is still in the list. '
@@ -495,30 +496,49 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
             abort(404)
         return folder
 
+    def brain_or_404(project_id):
+        """The project's folder in the second brain, or a 404 for an unknown or unsafe name."""
+        folder = brain_projects.find_project(brain_folder, project_id)
+        if folder is None:
+            abort(404)
+        return folder
+
     @app.get("/api/projects/<project_id>")
     def api_project(project_id):
-        """Everything the project card needs. stamp = note.md's version, sent back on save."""
-        folder = folder_or_404(project_id)
+        """Everything the project card needs, from its brain folder and its repo. stamp = overview.md's version.
+        pages = the names of its .md pages (they open read only); files = meetings, drafts, raw."""
+        folder = brain_or_404(project_id)
         try:
-            stamp = notes.note_stamp(folder)     # before reading: a change in between = a warning, not a lost edit
-            project = notes.dashboard([notes.read_project(folder)], datetime.now())[0]
-            text = (folder / notes.NOTE_FILE).read_text(encoding="utf-8-sig")
-        except UnicodeDecodeError:
-            return jsonify(error=notes.NOT_UTF8.format(f"{project_id}\\{notes.NOTE_FILE}")), 400
-        except OSError:
-            return jsonify(error=UNREADABLE.format(notes.NOTE_FILE)), 400
-        return jsonify(project=project, text=text, stamp=stamp, jira_url=jira_url,
-                       history=notes.read_history(text), files=notes.list_files(folder),
-                       messages=sent_messages(project))
+            stamp = notes.file_stamp(folder / brain_projects.OVERVIEW)
+            project = brain_projects.read_project(folder, work_repos_folder, datetime.now())
+            text = brain_projects.page_text(folder, brain_projects.OVERVIEW)
+        except brain_projects.PageProblem as err:
+            return jsonify(error=str(err)), 400
+        repo = brain_projects.repo_of(folder, work_repos_folder) if project["linked"] else None
+        return jsonify(project=project, text=text, stamp=stamp, jira_url=jira_url, history=project["history"],
+                       pages=brain_projects.page_names(folder), files=brain_projects.list_files(folder),
+                       git=project["git"], notes_behind=project["notes_behind"], messages=sent_messages(repo))
 
-    def sent_messages(project):
+    @app.get("/api/projects/<project_id>/pages/<name>")
+    def api_open_page(project_id, name):
+        """One of the project's pages, read only: the dashboard does not edit the brain's pages."""
+        folder = brain_or_404(project_id)
+        path = brain_projects.page_path(folder, name)
+        if path is None:
+            abort(404)
+        try:
+            text = brain_projects.page_text(folder, name)
+        except brain_projects.PageProblem as err:
+            return jsonify(error=str(err)), 400
+        return jsonify(name=name, text=text, read_only=True)
+
+    def sent_messages(work):
         """The card's newest messages to Claude, newest first: kind, text, sent, and status =
         "waiting for Claude" or "seen by Claude <day>" (the hooks mark a message seen).
 
-        None = the card follows no work folder, so nothing is ever sent.
-        [] = nothing sent yet, or the work folder can't be read right now.
+        work = the project's repo when it is there, else None: then nothing is ever sent.
+        [] = nothing sent yet, or the repo can't be read right now.
         """
-        work = notes.linked_folder(project)
         if not work:
             return None
         try:
@@ -557,7 +577,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
         question, history, error = chat_input()
         if error:
             return jsonify(error=error), 400
-        context, skipped = claude_chat.all_projects_context(projects_folder, datetime.now(), text_limit)
+        context, skipped = claude_chat.all_projects_context(brain_folder, work_repos_folder, datetime.now(), text_limit)
         try:
             reply, _ = claude_chat.ask(claude(), model, context, history, question, system=claude_chat.ALL_SYSTEM)
         except claude_chat.ClaudeError as err:
@@ -566,16 +586,18 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/projects/<project_id>/ask")
     def api_ask(project_id):
-        """Ask Claude about one project. stamp = note.md's version when Claude read it (Approve checks it later)."""
-        folder = folder_or_404(project_id)
+        """Ask Claude about one project: it reads the project's brain pages. stamp = the old card's note.md version
+        when Claude read it (Approve still saves to the card until M3b; no card = None, and Approve finds none)."""
+        folder = brain_or_404(project_id)
         question, history, error = chat_input()
         if error:
             return jsonify(error=error), 400
-        stamp = notes.note_stamp(folder)
+        card = notes.find_project(projects_folder, project_id)
+        stamp = notes.note_stamp(card) if card else None
         context, skipped = claude_chat.project_context(folder, datetime.now(), text_limit)
         try:
             reply, proposal = claude_chat.ask(claude(), model, context, history, question, can_propose=True,
-                                              linked=is_linked(folder))
+                                              linked=bool(card) and is_linked(card))
         except claude_chat.ClaudeError as err:
             return jsonify(error=str(err)), 502
         return jsonify(reply=reply, proposal=proposal, skipped=skipped, stamp=stamp)
@@ -768,12 +790,20 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
     # ---------- sessions\ and raw\ files ----------
 
     def file_or_404(project_id, dir, name):
-        """(project folder, file path), or a 404 for a missing file or an unsafe name."""
+        """(card folder, file path) of a card's file, for the save routes (the cards until M3b), or a 404."""
         folder = folder_or_404(project_id)
         path = notes.file_path(folder, dir, name)
         if path is None or not path.is_file():
             abort(404)
         return folder, path
+
+    def brain_file_or_404(project_id, dir, name):
+        """A file in the project's meetings/, drafts/ or raw/ in the brain, or a 404 (missing, other folder,
+        unsafe name)."""
+        path = brain_projects.file_path(brain_or_404(project_id), dir, name)
+        if path is None or not path.is_file():
+            abort(404)
+        return path
 
     def typed_name():
         """The name the user typed, made safe: "my notes?.md" -> "my_notes.md". None if nothing is left."""
@@ -781,14 +811,14 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.get("/api/projects/<project_id>/files/<dir>/<name>")
     def api_open_file(project_id, dir, name):
-        _, path = file_or_404(project_id, dir, name)
+        path = brain_file_or_404(project_id, dir, name)
         stamp = notes.file_stamp(path)
         return jsonify(stamp=stamp, size=path.stat().st_size, **notes.read_file(path))
 
     @app.get("/api/projects/<project_id>/files/<dir>/<name>/bytes")
     def api_file_bytes(project_id, dir, name):
         """The file itself, for the image preview. Images only: an .html file shown here could run scripts."""
-        _, path = file_or_404(project_id, dir, name)
+        path = brain_file_or_404(project_id, dir, name)
         if path.suffix.lower() not in notes.IMAGE_TYPES:
             abort(404)
         return send_file(path, max_age=0)
@@ -1026,7 +1056,7 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
     @app.get("/api/todos")
     def api_todos():
         try:
-            return jsonify(todos.listing(todos.read_todos(projects_folder)))
+            return jsonify(todos.listing(todos.read_todos(brain_folder)))
         except todos.Unreadable as err:
             return jsonify(error=str(err)), 400
         except OSError:
@@ -1051,38 +1081,38 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/todos")
     def api_add_todo():
-        return todo_change(lambda d: todos.add(projects_folder, d["text"]), text=str)
+        return todo_change(lambda d: todos.add(brain_folder, d["text"]), text=str)
 
     @app.post("/api/todos/done")
     def api_todo_done():
-        return todo_change(lambda d: todos.set_done(projects_folder, d["row"], d["text"], d["done"]),
+        return todo_change(lambda d: todos.set_done(brain_folder, d["row"], d["text"], d["done"]),
                            **TODO_ROW, done=bool)
 
     @app.post("/api/todos/high")
     def api_todo_high():
-        return todo_change(lambda d: todos.set_high(projects_folder, d["row"], d["text"], d["high"]),
+        return todo_change(lambda d: todos.set_high(brain_folder, d["row"], d["text"], d["high"]),
                            **TODO_ROW, high=bool)
 
     @app.post("/api/todos/text")
     def api_todo_text():
-        return todo_change(lambda d: todos.set_text(projects_folder, d["row"], d["text"], d["new_text"]),
+        return todo_change(lambda d: todos.set_text(brain_folder, d["row"], d["text"], d["new_text"]),
                            **TODO_ROW, new_text=str)
 
     @app.post("/api/todos/delete")
     def api_delete_todo():
-        return todo_change(lambda d: todos.delete(projects_folder, d["row"], d["text"]), **TODO_ROW)
+        return todo_change(lambda d: todos.delete(brain_folder, d["row"], d["text"]), **TODO_ROW)
 
     @app.post("/api/todos/clear-done")
     def api_clear_done():
         # texts = the done todos the page showed in "Delete N done todos for good?"
-        return todo_change(lambda d: todos.clear_done(projects_folder, d["texts"]), texts=list)
+        return todo_change(lambda d: todos.clear_done(brain_folder, d["texts"]), texts=list)
 
     # ----- Ideas page -----
 
     @app.get("/api/ideas")
     def api_ideas():
         try:
-            return jsonify(ideas.listing(ideas.read_ideas(projects_folder)))
+            return jsonify(ideas.listing(ideas.read_ideas(brain_folder)))
         except ideas.Unreadable as err:
             app.logger.warning("%s can't be read (%s)", ideas.IDEA_FILE, err)
             return jsonify(error=str(err)), 400
@@ -1111,12 +1141,12 @@ def create_app(projects_folder=None, jira_url="", claude=claude_chat.make_client
 
     @app.post("/api/ideas")
     def api_add_idea():
-        return idea_change(lambda d: ideas.add(projects_folder, d["text"], datetime.now().strftime("%Y-%m-%d")),
+        return idea_change(lambda d: ideas.add(brain_folder, d["text"], datetime.now().strftime("%Y-%m-%d")),
                            text=str)
 
     @app.post("/api/ideas/delete")
     def api_delete_idea():
-        return idea_change(lambda d: ideas.delete(projects_folder, d["row"], d["name"]), **IDEA_ROW)
+        return idea_change(lambda d: ideas.delete(brain_folder, d["row"], d["name"]), **IDEA_ROW)
 
     # ----- Slack button -----
 

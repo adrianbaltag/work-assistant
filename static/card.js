@@ -96,12 +96,11 @@ function drawCard() {
 }
 
 function startChat() {
-  const n = card.files.sessions.length, r = card.files.raw.length;
   const plural = (count, word) => `${count} ${word} file${count === 1 ? "" : "s"}`;
-  const reads = ["its note", plural(n, "session"), plural(r, "raw")];
-  if (card.project.folder) {      // a work project: Claude also reads these from its work_repos folder
-    reads.push("the ticket, requirements and tracking log in its work folder");
-  }
+  // Claude reads the project's pages in the second brain, then its meetings, drafts and raw files.
+  const reads = [`its ${card.pages.length} page${card.pages.length === 1 ? "" : "s"}`,
+    plural(card.files.meetings.length, "meeting"), plural(card.files.drafts.length, "draft"),
+    plural(card.files.raw.length, "raw")];
   const said = reads.slice(0, -1).join(", ") + " and " + reads[reads.length - 1];
   makeChat($("m-claude"), {
     sub: "about this project only",
@@ -140,7 +139,7 @@ function drawHead() {
   const p = card.project;
   $("m-head").innerHTML = `<div class="t"><div class="path">projects\\${esc(card.id)}\\</div>
       <h2 id="m-title">${esc(p.title)}</h2>
-      <div class="pills"><span class="pill st-${esc(p.shown_status)}" id="m-status">${esc(p.shown_status)}</span><span class="pill pr-${esc(p.priority)}">${esc(p.priority)}</span>${p.jira ? `<span class="pill pr-normal">${esc(p.jira)}</span>` : ""}<span class="pill pr-normal">updated ${ago(p.days_ago)}</span></div></div>
+      <div class="pills"><span class="pill st-${esc(p.shown_status)}" id="m-status">${esc(p.shown_status)}</span><span class="pill pr-${esc(p.priority)}">${esc(p.priority)}</span>${p.jira ? `<span class="pill pr-normal">${esc(p.jira)}</span>` : ""}<span class="pill pr-normal">updated ${ago(p.days_ago)}</span>${gitLine(p)}</div></div>
     <button class="btn" id="m-back">← Dashboard</button><button class="x" id="m-close" aria-label="Close project">×</button>`;
 }
 
@@ -156,12 +155,14 @@ function drawTree() {
       <div class="row"><button class="btn primary sm" id="nf-ok">Create</button><button class="btn sm" id="nf-cancel">Cancel</button></div></div>`;
   $("m-tree").innerHTML = `<div class="tree-actions"><button class="btn sm" id="t-new">+ New file</button><label class="btn sm" for="t-upload">Upload</label><input type="file" id="t-upload" multiple hidden></div>
     ${card.newOpen ? newForm : ""}
-    ${item("overview", "Overview & fields", "", "ov")}${item("note", "note.md", "md")}${group("sessions")}${group("raw")}
+    ${item("overview", "Overview & fields", "", "ov")}${card.pages.map(name => item(`page:${name}`, name, "md")).join("")}
+    ${group("meetings")}${group("drafts")}${group("raw")}
     <div class="drop" id="drop">Drop files here or paste a screenshot (Ctrl+V). They go to <span class="mono">raw\\</span>.</div>`;
 }
 
 function drawView() {
   if (card.sel === "note") drawNote();
+  else if (card.sel.startsWith("page:")) drawPage();
   else if (card.sel.startsWith("file:")) drawFile();
   else drawOverview();
   card.clean = typed();
@@ -186,6 +187,26 @@ function drawNote() {
     <textarea class="editor" id="v-text" spellcheck="false">\n${esc(card.text)}</textarea>
     <div class="savebar"><div id="v-alert"></div>
     <div class="foot"><button class="btn primary" id="v-savenote">Save note.md</button><button class="btn" id="v-undo">Undo changes</button></div></div>`;
+}
+
+// A project page in the second brain (overview.md, handoff.md, ...): shown read only, the dashboard never edits
+// it. Flask sends it from /pages/<name>; until it is there the view says Loading.
+async function drawPage() {
+  const name = card.sel.slice("page:".length);
+  $("m-view").innerHTML = `<div class="v-head"><h3>${esc(name)}</h3><span class="meta">read only: a page of the second brain</span></div>
+    <p class="none" id="v-page">Loading…</p>`;
+  let data = {}, ok = false;
+  try {
+    const r = await fetch(`/api/projects/${encodeURIComponent(card.id)}/pages/${encodeURIComponent(name)}`);
+    data = await r.json();
+    ok = r.ok;
+  } catch (err) {
+    data = {error: REACH_ERROR};
+  }
+  if (!card || card.sel !== `page:${name}` || !$("v-page")) return;     // another item was clicked meanwhile
+  $("v-page").outerHTML = ok
+    ? `<textarea class="editor" readonly spellcheck="false">\n${esc(data.text)}</textarea>`
+    : `<p class="err">${esc(data.error || REACH_ERROR)}</p>`;
 }
 
 function drawOverview() {

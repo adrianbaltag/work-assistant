@@ -6,6 +6,7 @@ test_review_fixes.py, test_ticket_gate.py, test_reopen.py and test_hooks_handoff
 """
 import os
 import subprocess
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -634,7 +635,7 @@ def test_a_git_call_that_takes_too_long_gives_no_git_line(tmp_path, monkeypatch)
 
     monkeypatch.setattr(subprocess, "run", too_slow)
     assert bp.git_line(repo) is None
-    assert limits and set(limits) == {5}                      # each git call has a 5 second limit
+    assert limits and all(0 < limit <= 5 for limit in limits)  # 5 seconds for the repo's git calls in all (M3a)
 
 
 def test_a_repo_with_no_commit_yet_is_not_behind(tmp_path):
@@ -1094,3 +1095,50 @@ def test_check_names_a_brain_folder_whose_capitals_differ_from_its_repo(tmp_path
     said = [line for line in bp.check(brain, work_repos) if "capitals" in line]
     assert len(said) == 1
     assert "projects/Late-Orders/" in said[0] and "late-orders" in said[0] and "same letters" in said[0]
+
+
+# ---------- M3a: git must not hold up the list (M1 review, note 6) ----------
+
+def slow_git(monkeypatch, seconds_for):
+    """A fake git: each call waits seconds_for(repo) first, and gives up at its timeout as the real one does.
+    Then the real git answers (it is quick)."""
+    real = subprocess.run
+
+    def run(command, **options):
+        wait, limit = seconds_for(Path(command[3])), options.get("timeout")
+        if limit is not None and wait > limit:
+            time.sleep(limit)
+            raise subprocess.TimeoutExpired(command, limit)
+        time.sleep(wait)
+        return real(command, **options)
+    monkeypatch.setattr(subprocess, "run", run)
+
+
+def four_repos(tmp_path):
+    brain, work_repos = made_up(tmp_path)
+    for name in ("alpha", "bravo", "charlie", "delta"):
+        project(brain, name, requirements="# x\n")
+        commit(new_repo(work_repos / name))
+    return brain, work_repos
+
+
+def test_the_git_lines_are_read_at_the_same_time_not_one_after_the_other(tmp_path, monkeypatch):
+    brain, work_repos = four_repos(tmp_path)
+    slow_git(monkeypatch, lambda repo: 0.3)
+
+    started = time.monotonic()
+    rows = bp.list_projects(brain, work_repos, NOW)
+
+    assert time.monotonic() - started < 2           # one after the other: 4 repos x 3 calls x 0.3 s = 3.6 s
+    assert all(row["git"] and row["git"]["branch"] == "main" for row in rows) and len(rows) == 4
+
+
+def test_a_repo_whose_git_is_too_slow_has_no_git_line_and_the_rest_still_show(tmp_path, monkeypatch):
+    brain, work_repos = four_repos(tmp_path)
+    monkeypatch.setattr(bp, "GIT_SECONDS", 1)
+    slow_git(monkeypatch, lambda repo: 0.45 if repo.name == "bravo" else 0)   # each call in time, not all three
+
+    rows = {row["id"]: row for row in bp.list_projects(brain, work_repos, NOW)}
+
+    assert rows["bravo"]["git"] is None and "problem" not in rows["bravo"]
+    assert all(rows[name]["git"]["branch"] == "main" for name in ("alpha", "charlie", "delta"))

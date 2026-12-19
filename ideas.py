@@ -1,4 +1,4 @@
-"""The Ideas page's list: ideas.md in the projects folder. Pure Python, no Flask.
+"""The Ideas page's list: ideas.md at the top of the second brain. Pure Python, no Flask.
 
 The page owns the file and rewrites it whole after every change. Newest idea first:
 
@@ -34,8 +34,9 @@ TOO_LONG = (f"An idea can be at most {MAX_LENGTH} characters. Shorten it, "
             "or start it as a project and keep the details in the project's note.")
 NOT_UTF8 = (f"{IDEA_FILE} isn't saved as UTF-8. Open it in Notepad, choose File > Save As, set Encoding to UTF-8, "
             "save, then reload this page (F5).")
-NO_FOLDER = "Can't find your projects folder ({}). Check projects_folder= in settings.ini, then restart the app."
-NOT_A_FILE = f"There is a folder called {IDEA_FILE} in your projects folder. Rename it, then reload this page (F5)."
+NO_FOLDER = "Can't find your second brain folder ({}). Check brain_folder= in settings.ini, then restart the app."
+NOT_A_FILE = (f"There is a folder called {IDEA_FILE} at the top of your second brain (brain_folder= in settings.ini). "
+              "Rename it, then reload this page (F5).")
 
 HEADING = re.compile(r"## (\d{4}-\d{2}-\d{2}) ·(.*)")    # ## 2026-11-21 · name
 
@@ -122,9 +123,9 @@ def clean(text):
     return name, details.strip("\n")
 
 
-def read_ideas(projects_folder):
-    """The ideas in projects_folder/ideas.md, file order. No file yet = []. Unreadable if it can't be read as text."""
-    path = Path(projects_folder) / IDEA_FILE
+def read_ideas(brain):
+    """The ideas in brain/ideas.md, file order. No file yet = []. Unreadable if it can't be read as text."""
+    path = Path(brain) / IDEA_FILE
     if not path.parent.is_dir():
         raise Unreadable(NO_FOLDER.format(path.parent))
     if path.is_dir():
@@ -143,30 +144,30 @@ def listing(ideas):
     return {"ideas": [dict(idea, row=i) for i, idea in enumerate(ideas)], "count": len(ideas)}
 
 
-def add(projects_folder, text, today):
+def add(brain, text, today):
     """Add an idea at the top of the file (creates ideas.md on the first add). today = "YYYY-MM-DD"."""
     name, details = clean(text)
     with _lock:
-        ideas = read_ideas(projects_folder)
+        ideas = read_ideas(brain)
         ideas.insert(0, {"date": today, "name": name, "details": details})
-        return _write(projects_folder, ideas)
+        return _write(brain, ideas)
 
 
-def get(projects_folder, row, name):
+def get(brain, row, name):
     """The idea at row, if it still has this name. ListChanged if not."""
     with _lock:
-        ideas = read_ideas(projects_folder)
+        ideas = read_ideas(brain)
         _check(ideas, row, name)
         return ideas[row]
 
 
-def delete(projects_folder, row, name):
+def delete(brain, row, name):
     """Remove one idea for good. Returns the list it saved."""
     with _lock:
-        ideas = read_ideas(projects_folder)
+        ideas = read_ideas(brain)
         _check(ideas, row, name)
         del ideas[row]
-        return _write(projects_folder, ideas)
+        return _write(brain, ideas)
 
 
 def _check(ideas, row, name):
@@ -176,8 +177,8 @@ def _check(ideas, row, name):
         raise ListChanged(CHANGED)
 
 
-def _write(projects_folder, ideas):
+def _write(brain, ideas):
     """Save the whole list; returns it. Encodes first: write_text would empty the file before a failed encode."""
     data = format_ideas(ideas).encode("utf-8")
-    (Path(projects_folder) / IDEA_FILE).write_bytes(data)
+    (Path(brain) / IDEA_FILE).write_bytes(data)
     return ideas

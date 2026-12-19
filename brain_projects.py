@@ -17,6 +17,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -408,19 +410,22 @@ def has_proof(text):
 
 # ---------- git: the last commit, the branch, what is not committed ----------
 
-GIT_SECONDS = 5                      # the limit of each git call: a repo on a slow drive must not hang the dashboard
+GIT_SECONDS = 5                      # the limit of all git calls for one repo: a slow drive must not hang the list
+GIT_WORKERS = 8                      # how many repos have their git read at the same time
 
 
-def run_git(repo, *args, may_fail=False):
-    """What one git command printed in this repo. None = it failed, took over GIT_SECONDS, or there is no git
-    program. A problem is written to the log once, not on every refresh (may_fail: a failure is no problem).
+def run_git(repo, *args, may_fail=False, seconds=None):
+    """What one git command printed in this repo. None = it failed, took over its time (seconds; None =
+    GIT_SECONDS), or there is no git program. A problem is written to the log once, not on every refresh
+    (may_fail: a failure is no problem).
 
     --no-optional-locks: git only reads here, so it never gets in the way of a git command Claude runs in the repo.
     """
     key = f"git {args[0]} in {repo}"
     try:
         done = subprocess.run(["git", "--no-optional-locks", "-C", str(repo), *args], capture_output=True,
-                              encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=GIT_SECONDS)
+                              encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                              timeout=GIT_SECONDS if seconds is None else seconds)
     except (OSError, subprocess.TimeoutExpired) as err:
         notes.log_once(key, f"did not run ({type(err).__name__}: {err})")
         return None
@@ -437,19 +442,35 @@ def git_line(repo):
     """What git says about a repo folder: {"commit": short hash, "subject", "when": the commit's time in seconds,
     "branch", "unsaved": how many lines `git status --porcelain` prints}.
 
-    None = no git repo there (the folder itself holds no .git), or no git program, or git did not answer.
+    None = no git repo there (the folder itself holds no .git), or no git program, or git did not answer
+    within GIT_SECONDS: all three calls together, not each one.
     A repo with no commit yet: commit "", subject "", when 0.
     """
     if repo is None or not (Path(repo) / ".git").exists():
         return None
-    status = run_git(repo, "status", "--porcelain")
-    branch = run_git(repo, "branch", "--show-current") if status is not None else None
-    if branch is None:
+    end = time.monotonic() + GIT_SECONDS
+
+    def left():
+        """The seconds left for the next git call; 0 or less = the time for this repo is up."""
+        return end - time.monotonic()
+
+    status = run_git(repo, "status", "--porcelain", seconds=left())
+    branch = run_git(repo, "branch", "--show-current", seconds=left()) if status is not None and left() > 0 else None
+    if branch is None or left() <= 0:
         return None
-    last = run_git(repo, "log", "-1", "--format=%h%x00%ct%x00%s", may_fail=True)     # fails with no commit yet
+    last = run_git(repo, "log", "-1", "--format=%h%x00%ct%x00%s", may_fail=True, seconds=left())  # fails: no commit
+    if last is None and left() <= 0:
+        return None                  # it ran out of time: that is not "no commit yet"
     commit, when, subject = last.rstrip("\n").split("\x00", 2) if last else ("", "0", "")
     return {"commit": commit, "subject": subject, "when": int(when), "branch": branch.strip(),
             "unsaved": len(status.splitlines())}
+
+
+def git_text(git):
+    """The git line as the page shows it: "355ae38 · main · 2 unsaved". No git line = ""."""
+    if not git:
+        return ""
+    return f"{git['commit'] or 'no commit yet'} · {git['branch'] or 'no branch'} · {git['unsaved']} unsaved"
 
 
 def notes_behind(folder, git):
@@ -547,7 +568,7 @@ def read_project(folder, work_repos, now):
     return {**overview, "id": folder.name, "status": status, "shown_status": "pending" if blockers else status,
             **steps(folder, handoff), "blocked_by": blocked_by, "blockers": blockers, "blocked": bool(blockers),
             "days_ago": days_ago, "quiet": status != "idea" and days_ago >= notes.QUIET_DAYS,
-            "linked": linked, "ready": ready_to_complete(folder, linked), "git": git,
+            "linked": linked, "ready": ready_to_complete(folder, linked), "git": git, "git_text": git_text(git),
             "notes_behind": notes_behind(folder, git), "history": read_history(text)}
 
 
@@ -560,10 +581,18 @@ CANT_SHOW = "Could not read the project {} ({}). Look at its pages in the second
 def project_folders(brain):
     """The folders in projects/ that hold an overview.md, A to Z (capitals don't count). No projects/ folder = []."""
     try:
-        folders = sorted((Path(brain) / PROJECTS).iterdir(), key=notes.by_name)
+        return project_folders_in(Path(brain) / PROJECTS)
     except OSError:
         return []
-    return [folder for folder in folders
+
+
+def project_folders_in(place):
+    """The folders in this place that hold an overview.md, A to Z. No such place = []; OSError when it can't be
+    listed."""
+    place = Path(place)
+    if not place.is_dir():
+        return []
+    return [folder for folder in sorted(place.iterdir(), key=notes.by_name)
             if folder.is_dir() and not folder.name.startswith(".") and (folder / OVERVIEW).is_file()]
 
 
@@ -572,17 +601,25 @@ def list_projects(brain, work_repos, now):
 
     A project that can't be read gives a row with "problem" (plain words, what to do), never an error:
     one bad page must not blank the whole list. The problem is written to the log once.
+    The projects are read at the same time (GIT_WORKERS at once), so a slow repo holds up only its own row,
+    and for GIT_SECONDS at most.
     """
-    rows = []
-    for folder in project_folders(brain):
-        try:
-            rows.append(read_project(folder, work_repos, now))
-            notes.log_once(f"Project {folder}", None)
-        except Exception as err:        # anything: this runs on every dashboard refresh
-            problem = str(err) if isinstance(err, PageProblem) else CANT_SHOW.format(folder.name, err)
-            notes.log_once(f"Project {folder}", f"shown as a problem row ({type(err).__name__}: {err})")
-            rows.append(problem_row(folder, problem))
+    folders = project_folders(brain)
+    with ThreadPoolExecutor(max_workers=max(1, min(GIT_WORKERS, len(folders)))) as pool:
+        rows = list(pool.map(lambda folder: row_or_problem(folder, work_repos, now), folders))
     return sorted(rows, key=lambda row: (row["priority"] != "critical", -row["days_ago"]))
+
+
+def row_or_problem(folder, work_repos, now):
+    """read_project, or the problem row when the project can't be read (see list_projects)."""
+    try:
+        row = read_project(folder, work_repos, now)
+        notes.log_once(f"Project {folder}", None)
+        return row
+    except Exception as err:        # anything: this runs on every dashboard refresh
+        problem = str(err) if isinstance(err, PageProblem) else CANT_SHOW.format(folder.name, err)
+        notes.log_once(f"Project {folder}", f"shown as a problem row ({type(err).__name__}: {err})")
+        return problem_row(folder, problem)
 
 
 def problem_row(folder, problem):
@@ -591,7 +628,82 @@ def problem_row(folder, problem):
     return {**FIELDS, "title": folder.name, "goal": "", "id": folder.name, "status": "active",
             "shown_status": "active", "working_on": problem, "next": "", "blocked_by": "", "blockers": [],
             "blocked": False, "days_ago": 0, "quiet": False, "linked": False, "ready": "", "git": None,
-            "notes_behind": False, "history": [], "problem": problem}
+            "git_text": "", "notes_behind": False, "history": [], "problem": problem}
+
+
+# ---------- the card: its pages and its files; the Completed tab ----------
+
+COMPLETED = "completed_projects"     # the brain folder that holds one folder per finished project
+FILE_FOLDERS = ("meetings", "drafts", "raw")      # a card's files; its pages are the .md files next to overview.md
+
+
+def find_project(brain, name, where=PROJECTS):
+    """projects/NAME/ (or completed_projects/NAME/) when it holds an overview.md, else None.
+    Only a plain name: "../x" or "a/b" never reaches another folder."""
+    if not notes.plain_name(name):
+        return None
+    folder = Path(brain) / where / name
+    return folder if (folder / OVERVIEW).is_file() else None
+
+
+def page_names(folder):
+    """The names of the project's pages: the .md files in its folder, A to Z (capitals don't count)."""
+    return [path.name for path in sorted(Path(folder).iterdir(), key=notes.by_name)
+            if path.is_file() and path.suffix.casefold() == ".md" and not path.name.startswith(".")]
+
+
+def page_path(folder, name):
+    """folder/name when name is one of the project's pages (see page_names), else None."""
+    return Path(folder) / name if notes.plain_name(name) and name in page_names(folder) else None
+
+
+def list_files(folder):
+    """{"meetings": [...], "drafts": [...], "raw": [...]}: each file as {"name", "size"}, newest name first."""
+    files = {}
+    for dir in FILE_FOLDERS:
+        path = Path(folder) / dir
+        found = path.iterdir() if path.is_dir() else []
+        files[dir] = [{"name": f.name, "size": f.stat().st_size}
+                      for f in sorted(found, key=notes.by_name, reverse=True)
+                      if f.is_file() and not f.name.startswith(".")]
+    return files
+
+
+def file_path(folder, dir, name):
+    """folder/dir/name, or None when dir is not one of FILE_FOLDERS or name is not a plain, visible file name."""
+    if dir not in FILE_FOLDERS or not notes.plain_name(name):
+        return None
+    return Path(folder) / dir / name
+
+
+def list_completed(brain):
+    """The Completed tab: every folder in completed_projects/ that holds an overview.md, last finished first.
+
+    A row: id, title, jira, finished (the newest ## Last update date, else the overview's own date) and ended
+    (that line's text, else "Completed"). A folder that can't be read is left out and logged: one bad page must
+    not blank the dashboard.
+    """
+    try:
+        folders = project_folders_in(Path(brain) / COMPLETED)
+    except OSError as err:
+        notes.log_once(f"Completed tab: {brain}", f"can't open {COMPLETED}, the tab shows nothing ({err.strerror or err})")
+        return []
+    found = []
+    for folder in folders:
+        try:
+            fields = read_overview(folder)
+            try:
+                history = read_history(page_text(folder, HANDOFF))
+            except FileNotFoundError:
+                history = []
+            last = next((entry for entry in history if entry["date"]), None)
+            finished = last["date"] if last else f"{datetime.fromtimestamp((folder / OVERVIEW).stat().st_mtime):%Y-%m-%d}"
+            found.append({"id": folder.name, "title": fields["title"], "jira": fields["jira"],
+                          "finished": finished, "ended": last["text"] if last else "Completed"})
+            notes.log_once(f"Completed tab: {folder}", None)
+        except (OSError, PageProblem) as err:
+            notes.log_once(f"Completed tab: {folder}", f"left out, can't read it ({err})")
+    return sorted(found, key=lambda row: row["finished"], reverse=True)
 
 
 # ---------- writing the pages ----------

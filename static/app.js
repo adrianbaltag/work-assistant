@@ -216,7 +216,7 @@ function listHtml(rows, head, filtering, focusId, done = false) {
   return `<div class="plist">${head}${shown.map((p, i) => `
     <div class="prow-wrap" style="animation-delay:${i * 40}ms">
     <button type="button" class="prow" data-open="${esc(p.id)}" style="--stripe:${stripe(p)}">
-      <span class="c"><span class="pname clip" title="${esc(p.title)}">${esc(p.title)}</span><span class="pjira clip">${p.jira ? esc(p.jira) : "no Jira"}</span></span>
+      <span class="c"><span class="pname clip" title="${esc(p.title)}">${esc(p.title)}</span><span class="pjira clip">${p.jira ? esc(p.jira) : "no Jira"}</span>${gitLine(p)}</span>
       <span class="c"><span class="pill st-${esc(p.shown_status)}">${esc(p.shown_status)}</span></span>
       <span class="c"><span class="pill pr-${esc(p.priority)}">${esc(p.priority)}</span></span>
       <span class="c next">${step(p.working_on)}</span>
@@ -225,6 +225,15 @@ function listHtml(rows, head, filtering, focusId, done = false) {
       <span class="c"><span class="ago ${p.quiet ? "q" : ""}">${ago(p.days_ago)}</span></span>
     </button>${rowEnd(p)}
     </div>`).join("")}<div class="pfoot"><span>${count}</span>${pager}</div></div>`;
+}
+
+// The git line of a row or the card, from Python (p.git_text, e.g. "355ae38 · main · 2 unsaved"), and a red
+// "notes are behind" label when handoff.md is older than the repo's newest commit. No repo = nothing shown.
+function gitLine(p) {
+  const line = p.git_text ? `<span class="pjira clip mono" title="last commit · branch · files not committed">${esc(p.git_text)}</span>` : "";
+  const behind = p.notes_behind
+    ? `<span class="pjira" style="color:#c62828;font-weight:600" title="handoff.md is older than the newest commit">notes are behind</span>` : "";
+  return line + behind;
 }
 
 // Filters, resize, fonts: draw again from the projects already read. Not after a failed read:

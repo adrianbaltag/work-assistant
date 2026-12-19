@@ -1,5 +1,6 @@
 """Ask Claude: what the app sends to Claude, and how it reads the answer. A fake client, so no tokens are spent."""
 import os
+import sys
 import time
 from datetime import datetime
 from types import SimpleNamespace
@@ -11,14 +12,14 @@ import pytest
 import claude_chat
 
 NOW = datetime(2026, 10, 16, 9, 30)
-NOTE = "---\ntitle: Northeast report\nstatus: active\nnext: ask vendor\n---\n## Goal\nBuild it\n"
+OVERVIEW_PAGE = "---\ntitle: Northeast report\nstatus: active\nnext: ask vendor\n---\n## Goal\nBuild it\n"
 
 
 def make_project(tmp_path, files=None):
-    """A project folder with note.md plus {"raw/x.txt": "text" or bytes}. Later entries = newer files."""
+    """A brain project folder with overview.md plus {"raw/x.txt": "text" or bytes}. Later entries = newer files."""
     folder = tmp_path / "DEMO-1"
     folder.mkdir()
-    (folder / "note.md").write_text(NOTE, encoding="utf-8")
+    (folder / "overview.md").write_text(OVERVIEW_PAGE, encoding="utf-8")
     for i, (name, data) in enumerate((files or {}).items()):
         path = folder / name
         path.parent.mkdir(exist_ok=True)
@@ -37,17 +38,17 @@ def texts(blocks):
 
 # ---------- project_context: what Claude gets to read ----------
 
-def test_context_starts_with_today_and_the_note(tmp_path):
+def test_context_starts_with_today_and_the_overview(tmp_path):
     blocks, skipped = claude_chat.project_context(make_project(tmp_path), NOW)
     assert "2026-10-16" in texts(blocks)[0]
     assert "next: ask vendor" in texts(blocks)[0]
     assert skipped == []
 
 
-def test_context_has_session_and_raw_text_files_with_their_names(tmp_path):
-    folder = make_project(tmp_path, {"sessions/2026-10-14.md": "met the team", "raw/reply.txt": "Only Northeast"})
+def test_context_has_meeting_and_raw_text_files_with_their_names(tmp_path):
+    folder = make_project(tmp_path, {"meetings/2026-10-14.md": "met the team", "raw/reply.txt": "Only Northeast"})
     all_text = "\n".join(texts(claude_chat.project_context(folder, NOW)[0]))
-    assert "sessions/2026-10-14.md" in all_text and "met the team" in all_text
+    assert "meetings/2026-10-14.md" in all_text and "met the team" in all_text
     assert "raw/reply.txt" in all_text and "Only Northeast" in all_text
 
 
@@ -103,58 +104,62 @@ def test_context_marks_its_last_block_for_caching(tmp_path):
     assert all("cache_control" not in b for b in blocks[:-1])
 
 
-# ---------- all_projects_context: the global Ask Claude page reads every open note.md ----------
+# ---------- all_projects_context: the global Ask Claude page reads every open overview.md ----------
 
-def make_note(root, folder, note, days_ago=0):
-    """root/folder/note.md with this text, last changed `days_ago` days ago."""
-    path = root / folder
+def make_note(brain, folder, note, days_ago=0, where="projects"):
+    """brain/projects/folder/overview.md with this text, last changed `days_ago` days ago.
+    A requirements.md next to it, so the project is not an idea (no requirements and no repo = idea)."""
+    path = brain / where / folder
     path.mkdir(parents=True)
-    (path / "note.md").write_text(note, encoding="utf-8")
+    (path / "overview.md").write_text(note, encoding="utf-8")
+    (path / "requirements.md").write_text("# the plan", encoding="utf-8")
     stamp = NOW.timestamp() - days_ago * 86400      # from NOW, not the real clock: the test runs on any day
-    os.utime(path / "note.md", (stamp, stamp))
+    for page in ("overview.md", "requirements.md"):
+        os.utime(path / page, (stamp, stamp))
+    os.utime(path, (stamp, stamp))
     return path
 
 
-def test_all_context_has_every_open_note_and_how_old_it_is(tmp_path):
+def test_all_context_has_every_open_overview_and_how_old_it_is(tmp_path):
     make_note(tmp_path, "DEMO-1", "---\ntitle: Report\n---\nvendor late\n", days_ago=3)
     make_note(tmp_path, "DEMO-2", "---\ntitle: Parser\n---\nlogs in\n")
-    blocks, skipped = claude_chat.all_projects_context(tmp_path, NOW)
+    blocks, skipped = claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW)
     all_text = "\n".join(texts(blocks))
     assert "2026-10-16" in texts(blocks)[0]
-    assert "=== DEMO-1/note.md (title: Report, status: active, priority: normal, updated 3 days ago) ===" in all_text
+    assert "=== DEMO-1/overview.md (title: Report, status: active, priority: normal, updated 3 days ago) ===" in all_text
     assert "vendor late" in all_text
-    assert "=== DEMO-2/note.md (title: Parser, status: active, priority: normal, updated today) ===" in all_text
+    assert "=== DEMO-2/overview.md (title: Parser, status: active, priority: normal, updated today) ===" in all_text
     assert "logs in" in all_text
     assert skipped == []
 
 
 def test_all_context_fills_in_missing_fields_like_the_dashboard(tmp_path):
     make_note(tmp_path, "DEMO-1", "just text, no fields\n")
-    all_text = "\n".join(texts(claude_chat.all_projects_context(tmp_path, NOW)[0]))
+    all_text = "\n".join(texts(claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW)[0]))
     assert "(title: DEMO-1, status: active, priority: normal, updated today)" in all_text
 
 
 def test_all_context_never_says_minus_days(tmp_path):
     make_note(tmp_path, "DEMO-1", "---\ntitle: Report\n---\n", days_ago=-2)      # clock ahead on a network drive
-    all_text = "\n".join(texts(claude_chat.all_projects_context(tmp_path, NOW)[0]))
+    all_text = "\n".join(texts(claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW)[0]))
     assert "updated today" in all_text and "-" not in all_text.split("updated")[1].split(")")[0]
 
 
 def test_all_context_skips_a_project_moved_while_reading(tmp_path, monkeypatch):
     make_note(tmp_path, "DEMO-1", "---\ntitle: Report\n---\n")
-    listed = claude_chat.notes.list_projects(tmp_path)
-    (tmp_path / "DEMO-1" / "note.md").unlink()          # archived in another tab, after the list was made
-    monkeypatch.setattr(claude_chat.notes, "list_projects", lambda folder: listed)
-    _, skipped = claude_chat.all_projects_context(tmp_path, NOW)
-    assert skipped == ["DEMO-1/note.md (moved or deleted while reading)"]
+    listed = claude_chat.brain_projects.list_projects(tmp_path, tmp_path / "work_repos", NOW)
+    (tmp_path / "projects" / "DEMO-1" / "overview.md").unlink()     # archived in another tab, after the list was made
+    monkeypatch.setattr(claude_chat.brain_projects, "list_projects", lambda brain, work_repos, now: listed)
+    _, skipped = claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW)
+    assert skipped == ["DEMO-1/overview.md (moved or deleted while reading)"]
 
 
 def test_all_context_skips_archived_projects_and_project_files(tmp_path):
     folder = make_note(tmp_path, "DEMO-1", "---\ntitle: Open\n---\n")
     (folder / "raw").mkdir()
     (folder / "raw" / "mail.txt").write_text("SECRET RAW", encoding="utf-8")
-    make_note(tmp_path, "_archive/OLD-1", "---\ntitle: Done long ago\n---\n")
-    all_text = "\n".join(texts(claude_chat.all_projects_context(tmp_path, NOW)[0]))
+    make_note(tmp_path, "OLD-1", "---\ntitle: Done long ago\n---\n", where="completed_projects")
+    all_text = "\n".join(texts(claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW)[0]))
     assert "Open" in all_text
     assert "Done long ago" not in all_text and "SECRET RAW" not in all_text
 
@@ -162,26 +167,26 @@ def test_all_context_skips_archived_projects_and_project_files(tmp_path):
 def test_all_context_puts_critical_projects_first(tmp_path):
     make_note(tmp_path, "AAA-1", "---\ntitle: Calm\n---\n", days_ago=9)
     make_note(tmp_path, "ZZZ-1", "---\ntitle: Fire\npriority: critical\n---\n")
-    all_text = "\n".join(texts(claude_chat.all_projects_context(tmp_path, NOW)[0]))
+    all_text = "\n".join(texts(claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW)[0]))
     assert all_text.index("Fire") < all_text.index("Calm")
 
 
-def test_all_context_skips_notes_over_the_size_cap(tmp_path):
+def test_all_context_skips_pages_over_the_size_cap(tmp_path):
     make_note(tmp_path, "DEMO-1", "---\ntitle: Small\npriority: critical\n---\n")
     make_note(tmp_path, "DEMO-2", "---\ntitle: Big\n---\n" + "x" * 200)
-    blocks, skipped = claude_chat.all_projects_context(tmp_path, NOW, cap=100)
+    blocks, skipped = claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW, cap=100)
     assert "Big" not in "\n".join(texts(blocks))
-    assert skipped == ["DEMO-2/note.md (over the 100-character limit: raise text_limit= in settings.ini)"]
+    assert skipped == ["DEMO-2/overview.md (over the 100-character limit: raise text_limit= in settings.ini)"]
 
 
 def test_all_context_with_no_open_projects_says_so(tmp_path):
-    blocks, _ = claude_chat.all_projects_context(tmp_path, NOW)
+    blocks, _ = claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW)
     assert "no open projects" in texts(blocks)[-1].lower()
 
 
 def test_all_context_marks_its_last_block_for_caching(tmp_path):
     make_note(tmp_path, "DEMO-1", "---\ntitle: Report\n---\n")
-    blocks, _ = claude_chat.all_projects_context(tmp_path, NOW)
+    blocks, _ = claude_chat.all_projects_context(tmp_path, tmp_path / "work_repos", NOW)
     assert blocks[-1]["cache_control"] == {"type": "ephemeral"}
 
 
@@ -352,97 +357,99 @@ def test_make_client_without_any_login_says_how_to_fix_it(monkeypatch):
         claude_chat.make_client()
 
 
-# ---------- project_context: a work project's work_repos files ----------
+# ---------- M3a: Ask Claude reads the project's pages in the second brain ----------
 
-def link_work_folder(folder, work):
-    note = folder / "note.md"
-    note.write_text(note.read_text(encoding="utf-8").replace("---\n## Goal", f"folder: {work}\n---\n## Goal"),
-                    encoding="utf-8")
+OVERVIEW = "---\ntitle: Late orders report\npriority: high\n---\n\n## Goal\nEmail the late orders.\n"
+BRAIN_HANDOFF = "# late-orders: handoff\n\n## Now working on\nM2\n## Next up\n## Last update\n- 2026-12-18 — M1 ticked\n"
 
 
-def test_context_adds_the_work_folder_files_right_after_the_note(tmp_path):
-    folder = make_project(tmp_path, {"sessions/2026-10-15.md": "a session"})
-    work = tmp_path / "work_repos" / "DEMO-1"
-    work.mkdir(parents=True)
-    for name in ("ticket.md", "requirements.md", "tracking_log.md", "CLAUDE.md"):
-        (work / name).write_text(f"text of {name}", encoding="utf-8")
-    link_work_folder(folder, work)
+def brain_project(brain, name="late-orders", files=None):
+    """projects/NAME/ in a made-up brain: overview.md and handoff.md, plus {"meetings/x.md": "text"}.
+    Later files = newer."""
+    folder = brain / "projects" / name
+    folder.mkdir(parents=True)
+    (folder / "overview.md").write_text(OVERVIEW.replace("Late orders report", name), encoding="utf-8")
+    (folder / "handoff.md").write_text(BRAIN_HANDOFF, encoding="utf-8")
+    for i, (file, data) in enumerate((files or {}).items()):
+        path = folder / file
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(data, encoding="utf-8")
+        stamp = time.time() - 1000 + i
+        os.utime(path, (stamp, stamp))
+    return folder
+
+
+def test_ask_claude_reads_the_project_pages_from_the_brain(tmp_path):
+    folder = brain_project(tmp_path / "brain", files={
+        "requirements.md": "# the requirements", "plan.md": "# the plan", "raw/old.txt": "the older file",
+        "drafts/email.md": "Hi Dana", "meetings/2026-12-18.md": "the newest meeting"})
+
     blocks, skipped = claude_chat.project_context(folder, NOW)
-    all_text = texts(blocks)
-    assert all_text[1:4] == ["=== work folder/ticket.md ===\ntext of ticket.md",
-                             "=== work folder/requirements.md ===\ntext of requirements.md",
-                             "=== work folder/tracking_log.md ===\ntext of tracking_log.md"]
-    assert "sessions/2026-10-15.md" in all_text[4] and "CLAUDE.md" not in "\n".join(all_text)
+    shown = texts(blocks)
+    heads = [text.splitlines()[0] if i else text.splitlines()[2] for i, text in enumerate(shown)]
+
+    assert "=== overview.md ===" in shown[0] and "Email the late orders." in shown[0]
+    assert heads == ["=== overview.md ===", "=== requirements.md ===", "=== handoff.md ===", "=== plan.md ===",
+                     "=== meetings/2026-12-18.md ===", "=== drafts/email.md ===", "=== raw/old.txt ==="]
     assert skipped == []
 
 
-def test_context_reads_requirements_md_and_the_handoff_in_a_new_folder(tmp_path):
-    """Setup rethink M12b: the pasted ticket is in requirements.md and the handoff replaced tracking_log.md.
-    The old files left in the folder are not sent a second time."""
-    folder = make_project(tmp_path)
-    work = tmp_path / "work_repos" / "DEMO-1"
-    (work / "handoffs").mkdir(parents=True)
-    (work / "requirements.md").write_text("# DEMO-1\n\n## The ticket, as pasted (never change)\nFix it.\n",
-                                          encoding="utf-8")
-    (work / "handoffs" / "HANDOFF.md").write_text("text of the handoff", encoding="utf-8")
-    for name in ("ticket.md", "tracking_log.md"):
-        (work / name).write_text(f"text of {name}", encoding="utf-8")
-    link_work_folder(folder, work)
-    blocks, skipped = claude_chat.project_context(folder, NOW)
-    all_text = texts(blocks)
-    assert [text.splitlines()[0] for text in all_text[1:]] == ["=== work folder/requirements.md ===",
-                                                               "=== work folder/handoffs/HANDOFF.md ==="]
-    assert skipped == []
+def test_ask_all_reads_every_open_projects_overview_and_handoff(tmp_path):
+    brain = tmp_path / "brain"
+    brain_project(brain, "late-orders", files={"requirements.md": "# not sent to Ask all"})
+    brain_project(brain, "vendor-call")
+    done = tmp_path / "brain" / "completed_projects" / "old-job"
+    done.mkdir(parents=True)
+    (done / "overview.md").write_text(OVERVIEW.replace("Late orders report", "old-job"), encoding="utf-8")
+
+    blocks, skipped = claude_chat.all_projects_context(brain, tmp_path / "work_repos", NOW)
+    all_text = "\n".join(texts(blocks))
+
+    for name in ("late-orders", "vendor-call"):
+        assert f"=== {name}/overview.md" in all_text and f"=== {name}/handoff.md" in all_text
+    assert "old-job" not in all_text and "not sent to Ask all" not in all_text
+    assert "Open projects: 2." in all_text and skipped == []
 
 
-def test_context_work_folder_files_count_toward_the_cap(tmp_path):
-    folder = make_project(tmp_path)
-    work = tmp_path / "work_repos" / "DEMO-1"
-    work.mkdir(parents=True)
-    (work / "tracking_log.md").write_text("x" * 2000, encoding="utf-8")
-    link_work_folder(folder, work)
-    _, skipped = claude_chat.project_context(folder, NOW, cap=1000)
-    assert skipped == ["work folder/tracking_log.md (over the 1,000-character limit: raise text_limit= in settings.ini)"]
+# ---------- M3a review notes 5 and 6 ----------
+
+@pytest.mark.skipif(sys.platform == "win32", reason="chmod can't lock a file for its owner on Windows")
+def test_a_page_that_cannot_be_opened_is_left_out_with_a_plain_reason(tmp_path):
+    folder = brain_project(tmp_path / "brain", files={"plan.md": "# the plan"})
+    locked = folder / "plan.md"
+    locked.chmod(0)
+    try:
+        blocks, skipped = claude_chat.project_context(folder, NOW)
+    finally:
+        locked.chmod(0o644)
+
+    assert len(skipped) == 1 and skipped[0].startswith("plan.md (can't read it:")
+    assert "=== overview.md ===" in texts(blocks)[0]
 
 
-def test_context_says_when_the_work_folder_is_missing(tmp_path):
-    folder = make_project(tmp_path)
-    link_work_folder(folder, tmp_path / "gone")
-    _, skipped = claude_chat.project_context(folder, NOW)
-    assert skipped == [f"work folder {tmp_path / 'gone'} (can't find it: moved, or the VPN is off)"]
+def test_ask_all_names_the_projects_it_could_not_read(tmp_path):
+    brain = tmp_path / "brain"
+    brain_project(brain, "late-orders")
+    broken = brain_project(brain, "broken")
+    (broken / "handoff.md").write_bytes("## Now working on\ncaf\xe9\n".encode("latin-1"))
+
+    blocks, skipped = claude_chat.all_projects_context(brain, tmp_path / "work_repos", NOW)
+    all_text = "\n".join(texts(blocks))
+
+    assert "Open projects: 2." in all_text
+    assert len(skipped) == 1 and skipped[0].startswith("broken (") and "UTF-8" in skipped[0]
+    assert "=== late-orders/overview.md" in all_text and "broken/" not in all_text
 
 
-def test_context_lists_a_work_file_it_cannot_read_and_still_answers(tmp_path, monkeypatch):
-    folder = make_project(tmp_path)
-    work = tmp_path / "work_repos" / "DEMO-1"
-    work.mkdir(parents=True)
-    (work / "ticket.md").write_text("ticket", encoding="utf-8")
-    (work / "tracking_log.md").write_text("log", encoding="utf-8")
-    link_work_folder(folder, work)
-    real_read = claude_chat.notes.read_file
+def test_ask_all_sends_nothing_of_a_project_whose_overview_cannot_be_read(tmp_path, monkeypatch):
+    brain = tmp_path / "brain"
+    folder = brain_project(brain, "late-orders")
+    rows = claude_chat.brain_projects.list_projects(brain, tmp_path / "work_repos", NOW)
+    monkeypatch.setattr(claude_chat.brain_projects, "list_projects", lambda *args: rows)
+    (folder / "overview.md").write_bytes("---\ntitle: caf\xe9\n---\n".encode("latin-1"))   # changed after the list
 
-    def read_file(path):
-        if path.name == "ticket.md":
-            raise PermissionError(13, "Permission denied", str(path))
-        return real_read(path)
+    blocks, skipped = claude_chat.all_projects_context(brain, tmp_path / "work_repos", NOW)
 
-    monkeypatch.setattr(claude_chat.notes, "read_file", read_file)
-    blocks, skipped = claude_chat.project_context(folder, NOW)
-    assert skipped == ["work folder/ticket.md (can't read it: Permission denied)"]
-    assert "=== work folder/tracking_log.md ===\nlog" in texts(blocks)
-
-
-def test_context_lists_a_work_folder_it_cannot_open(tmp_path, monkeypatch):
-    folder = make_project(tmp_path)
-    work = tmp_path / "work_repos" / "DEMO-1"
-    link_work_folder(folder, work)
-    real_is_dir = claude_chat.Path.is_dir
-
-    def is_dir(path):
-        if path == work:
-            raise PermissionError(13, "Permission denied", str(path))
-        return real_is_dir(path)
-
-    monkeypatch.setattr(claude_chat.Path, "is_dir", is_dir)
-    _, skipped = claude_chat.project_context(folder, NOW)
-    assert skipped == [f"work folder {work} (can't open it: Permission denied)"]
+    assert skipped == ["late-orders/overview.md (not saved as UTF-8: open it in Notepad and save it with "
+                       "Encoding UTF-8)"]
+    assert "late-orders/handoff.md" not in "\n".join(texts(blocks))

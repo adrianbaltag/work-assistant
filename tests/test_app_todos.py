@@ -17,7 +17,7 @@ ODD = "The page sent something odd. Reload the page (F5) and try again."
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, brain_folder=tmp_path)   # todos.md: the top of the brain (M3a)
     app.config.update(TESTING=True)
     return app.test_client()
 
@@ -138,7 +138,7 @@ def test_an_unexpected_error_is_not_shown_as_a_todo_message(folder, client, monk
 
 
 def test_no_projects_folder_says_how_to_fix_it(tmp_path):
-    client = create_app(tmp_path / "gone").test_client()
+    client = create_app(tmp_path, brain_folder=tmp_path / "gone").test_client()
     for response in [client.get("/api/todos"), client.post("/api/todos", json={"text": "new one"})]:
         assert response.status_code == 400
         assert response.json["error"] == todos.NO_FOLDER.format(tmp_path / "gone")
@@ -263,3 +263,20 @@ def test_a_todos_md_that_cannot_be_read_says_so(folder, client, monkeypatch):
     response = client.get("/api/todos")
     assert response.status_code == 400
     assert response.json["error"] == UNREADABLE.format("todos.md")
+
+
+# ---------- M3a: todos.md sits at the top of the second brain ----------
+
+def test_todos_are_read_from_and_saved_to_the_brain(tmp_path):
+    brain, cards = tmp_path / "brain", tmp_path / "cards"
+    brain.mkdir()
+    cards.mkdir()
+    (brain / todos.TODO_FILE).write_text(FILE, encoding="utf-8")
+    (cards / todos.TODO_FILE).write_text("- [ ] an old todo in the cards folder\n", encoding="utf-8")
+    client = create_app(cards, brain_folder=brain).test_client()
+
+    assert texts(client.get("/api/todos")) == ["call the vendor back", "tidy the test folder",
+                                               "send the weekly report"]      # high first, done last
+    client.post("/api/todos", json={"text": "book the room"})
+    assert "- [ ] book the room" in file_text(brain)
+    assert file_text(cards) == "- [ ] an old todo in the cards folder\n"
