@@ -29,6 +29,11 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 
 - `app.py`: Flask routes, `load_settings`, `create_app` (fakes injected in tests).
 - `notes.py`: note.md parsing and file ops, pure Python, no Flask.
+- `brain_projects.py`: a project's pages in the second brain, `projects/NAME/` (`overview.md`, `handoff.md`,
+  `requirements.md`): reads them into a dashboard row (status, working on, next, the git line and `notes_behind`
+  are worked out on every read, never stored), writes them, and `python brain_projects.py check` prints what
+  does not fit between work_repos and the brain. Pure Python, no Flask. Nothing calls it yet: the redesign's
+  later milestones do (the plan is in the brain, `projects/work-assistant/plan.md`).
 - `handoff.py`: the handoff file (`handoffs/HANDOFF.md`): its agreed shape, tick boxes, time stamp, `.gitignore` lines.
   Pure Python, no Flask. The plugin's `scripts/swap_handoff.py` moves it, after a yes `scripts/his_yes.py` checked.
 - `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a ticket folder there,
@@ -52,7 +57,8 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 - `project_note.py`: keeps a dashboard card in step with its `work_repos` folder (`card_file`: handoffs/HANDOFF.md,
   else the newest in COMPLETED_HANDOFFS/, else tracking_log.md; milestones).
 - `second_brain.py`: the second brain (`brain_folder=` in settings.ini, its own place): starter folder, index check,
-  secret shapes, `usage.log` + New York stamp; `move_project_page` (✓ Complete / Restore move
+  secret shapes, `usage.log` + New York stamp; a project folder (it holds `overview.md`) has one index line and
+  no heading (`project_folder_map`); `move_project_page` (✓ Complete / Restore move
   `projects/<ticket>.md`). Pure Python.
 - `dashboard_inbox.py`: Note / Blocker / Unblock message files for Claude (`<work folder>/.claude/dashboard-inbox/`).
   The app only adds them, the hooks only mark them. Pure Python, no Flask.

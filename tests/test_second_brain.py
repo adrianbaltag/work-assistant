@@ -445,3 +445,73 @@ def test_a_dot_folder_with_a_draft_in_it_is_no_problem(tmp_path):
     (folder / ".drafts").mkdir()
     (folder / ".drafts" / "DEMO-12.md").write_text("# DEMO-12 report mover\n", encoding="utf-8")
     assert sb.check_index(folder) == []
+
+
+# ---------- a project folder: one index line, not one per page (redesign M1) ----------
+
+def project_brain(tmp_path, home, lines=""):
+    """A fake brain with one project folder, <home>/late-orders/ (4 pages, 3 sub-folders), and these index lines
+    under `## <home>`."""
+    index = GOOD_INDEX + f"\n## {home}\nHolds: one folder per project.\n" + lines
+    folder = brain(tmp_path, index=index, pages=(
+        "servers/report-server.md", f"{home}/late-orders/overview.md", f"{home}/late-orders/handoff.md",
+        f"{home}/late-orders/requirements.md", f"{home}/late-orders/meetings/2026-12-18.md",
+        f"{home}/late-orders/raw/old/tracking_log.md"))
+    (folder / home / "late-orders" / "drafts").mkdir()
+    return folder
+
+
+@pytest.mark.parametrize("home", ["projects", "completed_projects"])
+def test_a_project_folder_needs_one_index_line_not_one_per_page(tmp_path, home):
+    line = f"- [Late orders]({home}/late-orders/overview.md): the late orders report.\n"
+    assert sb.check_index(project_brain(tmp_path, home, line)) == []
+
+
+@pytest.mark.parametrize("home", ["projects", "completed_projects"])
+def test_a_project_folder_with_no_index_line_is_named(tmp_path, home):
+    problems = sb.check_index(project_brain(tmp_path, home))
+    assert len(problems) == 1
+    assert f"{home}/late-orders/overview.md has no line" in problems[0] and f"under `## {home}`" in problems[0]
+
+
+def test_an_index_line_for_another_page_of_a_project_folder_is_named(tmp_path):
+    lines = ("- [Late orders](projects/late-orders/overview.md): the late orders report.\n"
+             "- [Late orders handoff](projects/late-orders/handoff.md): where it stands.\n"
+             "- [A meeting](projects/late-orders/meetings/2026-12-18.md): what was said.\n")
+    problems = sb.check_index(project_brain(tmp_path, "projects", lines))
+    assert len(problems) == 2 and all("Take the line out" in said for said in problems)
+    assert "projects/late-orders/handoff.md" in problems[0] and "meetings/2026-12-18.md" in problems[1]
+
+
+def test_a_project_line_under_the_wrong_heading_is_named(tmp_path):
+    folder = project_brain(tmp_path, "projects")
+    index = (folder / sb.INDEX).read_text(encoding="utf-8").replace(
+        "Holds: who knows or owns what, and how to reach them.\n",
+        "Holds: who knows or owns what, and how to reach them.\n"
+        "- [Late orders](projects/late-orders/overview.md): the late orders report.\n")
+    (folder / sb.INDEX).write_text(index, encoding="utf-8")
+    problems = sb.check_index(folder)
+    assert len(problems) == 1 and "under `## people` but points into projects/" in problems[0]
+
+
+def test_a_heading_for_a_project_folder_is_named(tmp_path):
+    lines = ("- [Late orders](projects/late-orders/overview.md): the late orders report.\n"
+             "\n## projects/late-orders\nHolds: the late orders project.\n")
+    problems = sb.check_index(project_brain(tmp_path, "projects", lines))
+    assert len(problems) == 1 and "`## projects/late-orders`" in problems[0] and "needs no heading" in problems[0]
+
+
+def test_a_folder_in_projects_with_no_overview_keeps_the_old_rule(tmp_path):
+    index = GOOD_INDEX + ("\n## projects\nHolds: one folder per project.\n"
+                          "\n## projects/late-orders\nHolds: the late orders project.\n"
+                          "- [Late orders plan](projects/late-orders/plan.md): the steps.\n")
+    folder = brain(tmp_path, index=index, pages=("servers/report-server.md", "projects/late-orders/plan.md"))
+    assert sb.check_index(folder) == []
+
+
+def test_a_heading_for_a_folder_inside_a_project_folder_is_named(tmp_path):
+    lines = ("- [Late orders](projects/late-orders/overview.md): the late orders report.\n"
+             "\n## projects/late-orders/meetings\nHolds: what was said.\n")
+    problems = sb.check_index(project_brain(tmp_path, "projects", lines))
+    assert len(problems) == 1
+    assert "`## projects/late-orders/meetings`" in problems[0] and "needs no heading" in problems[0]

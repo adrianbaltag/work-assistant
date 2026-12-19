@@ -5,6 +5,8 @@
         usage.log                 one stamped line each time a page is handed to Claude or saved (log_use)
         servers/report-server.md  one thing per page, every fact dated, old facts marked as replaced, never deleted
         apis/ paths/ people/ libraries/ utils/ projects/ completed_projects/ retro_issues/ ui_references/
+        projects/late-orders/     a project folder (it holds overview.md): one index line, for its overview.md,
+                                  under `## projects`; no heading and no line for its other pages and folders
         OPEN_ITEMS.md             outside a repo: one line per open topic, `- <title> -> O.I._HANDOFFS/<slug>.md`
         O.I._HANDOFFS/            each open topic's handoff (the handoff shape); COMPLETED_HANDOFFS/ the closed ones
 
@@ -51,6 +53,8 @@ CATEGORIES = {
 }
 NEW_CATEGORIES = ("projects", "retro_issues", "ui_references")   # added to an old brain too (add_categories)
 EXAMPLE_PATH = r"C:\Users\YOU\Desktop\_2nd_brain"
+OVERVIEW = "overview.md"     # a folder right inside a PROJECT_HOMES folder that holds this page is a project folder
+PROJECT_HOMES = ("projects", "completed_projects")
 MAX_DEPTH = 3                # folder levels a page may sit under: utils/network/routers/x.md is the deepest
 SPLIT_AT = 20                # a folder with more pages than this is hard to scan: the map says to split it
 INDEX_BUDGET = 4000          # characters handed to Claude at session start (a hook's whole text is cut at 10,000)
@@ -386,6 +390,21 @@ def folder_of(link):
     return link.rsplit("/", 1)[0] if "/" in link else ""
 
 
+def project_folder_map(folders):
+    """The project folders among what brain_folders gave: {"projects/late-orders" (casefolded): Path}.
+
+    A project folder = a folder right inside projects/ or completed_projects/ that holds overview.md. The index
+    has one line for it (its overview.md, under `## projects`), no heading, and no line for its other pages.
+    """
+    return {key: path for key, path in folders.items()
+            if key.count("/") == 1 and key.split("/")[0] in PROJECT_HOMES and (path / OVERVIEW).is_file()}
+
+
+def project_of(where, projects):
+    """The project folder (a key of projects) that this casefolded folder is, or is inside. "" = none."""
+    return next((key for key in projects if where == key or where.startswith(key + "/")), "")
+
+
 def index_problems(folder, index):
     """check_index for a readable index. OSError when the folder cannot be listed."""
     said = [f"Line {n} of {INDEX} is outside any category: only the title goes above the first `## ` "
@@ -393,12 +412,18 @@ def index_problems(folder, index):
     folder = Path(folder)
     categories = index["categories"]
     folders = brain_folders(folder)
+    projects = project_folder_map(folders)
     listed = {}                                  # link -> the index line that lists it first
     for name, category in categories.items():
         if not category["holds"]:
             said.append(f"`## {name}` in {INDEX} has no `Holds:` line under it: add one line that says what the "
                         "folder holds.")
-        if name.casefold() not in folders:
+        project = project_of(name.casefold(), projects)
+        if project:                              # the project folder itself, or a folder inside it
+            said.append(f"`## {name}` in {INDEX} is in the project folder {project}/, which needs no heading. Take "
+                        f"the heading and its lines out, and keep one line, for the project's {OVERVIEW}, under "
+                        f"`## {project.split('/')[0]}`.")
+        elif name.casefold() not in folders:
             said.append(f"`## {name}` in {INDEX} has no folder {name}/: make the folder.")
         if name.count("/") >= MAX_DEPTH:
             said.append(f"`## {name}` in {INDEX} is more than {MAX_DEPTH} folders deep: move its pages one level "
@@ -414,6 +439,13 @@ def index_problems(folder, index):
                 continue
             listed[link] = page["line"]
             where = folder_of(link)
+            project = project_of(where, projects)
+            if project and link != f"{project}/{OVERVIEW}":
+                said.append(f"Line {page['line']} of {INDEX} lists {page['link']}, a page inside the project folder "
+                            f"{project}/: a project has one line, for its {OVERVIEW}. Take the line out.")
+                continue
+            if project:
+                where = project.split("/")[0]            # a project's line goes under `## projects`
             if not where:
                 said.append(f"Line {page['line']} of {INDEX} points at {page['link']}, which is not in a category "
                             "folder: move the page into one and fix the link.")
@@ -430,6 +462,11 @@ def index_problems(folder, index):
     headings = {name.casefold() for name in categories}
     for key, path in sorted(folders.items()):
         where = path.relative_to(folder).as_posix()
+        if project_of(key, projects):
+            if key in projects and f"{key}/{OVERVIEW}" not in listed:
+                said.append(f"{where}/{OVERVIEW} has no line in {INDEX}: add `- [<title>]({where}/{OVERVIEW}): "
+                            f"<one line>` under `## {where.split('/')[0]}`.")
+            continue
         if key not in headings:
             said.append(f"Folder {where}/ has no `## {where}` heading in {INDEX}: add the heading and a "
                         "`Holds:` line.")
@@ -634,6 +671,18 @@ def moved_index(text, old_link, new_link, new_heading, drop=False):
         end = next((n for n in range(at + 1, len(lines)) if HEADING.match(lines[n])), len(lines))
         last = max(n for n in range(at, end) if lines[n].strip())
         lines.insert(last + 1, re.sub(r"\]\([^)\s]+\)", f"]({new_link})", moved, count=1))
+    return "\n".join(lines) + "\n"
+
+
+def with_index_line(text, index, heading, entry):
+    """index.md's text with the entry added as the last line under its heading. index = read_index of this text;
+    heading = the category's name as the index writes it."""
+    lines = text.splitlines()
+    start = index["categories"][heading]["line"] - 1
+    later = [category["line"] - 1 for category in index["categories"].values() if category["line"] - 1 > start]
+    end = min(later) if later else len(lines)
+    last = max(number for number in range(start, end) if lines[number].strip())
+    lines.insert(last + 1, entry)
     return "\n".join(lines) + "\n"
 
 
