@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Work Assistant: one home per fact</title>
+<!-- CHART MAP. Keep it in step with the drawing: change both together.
+Title: New Work Assistant: one home per fact
+Direction: top to bottom
+Grid: 3 columns (centre x 120, 360, 600), rows 140 apart (centre y 58, 198, 338, 478, 618, 758, 898, 1038, 1178)
+Boxes:
+  start   | ends     | col 1, row 0 | You start Claude
+  index   | step     | col 1, row 1 | Hook hands brain index
+  pages   | step     | col 1, row 2 | Claude reads project pages
+  fresh   | decision | col 1, row 3 | Notes match the code?
+  flag    | error    | col 2, row 3 | Flag: notes are behind
+  kind    | decision | col 1, row 4 | Only a question?
+  answer  | ends     | col 0, row 4 | Answer names its page
+  work    | step     | col 1, row 5 | Claude works in repo
+  save    | step     | col 1, row 6 | Notes saved to brain
+  dash    | step     | col 1, row 7 | Dashboard reads brain and git
+  done    | ends     | col 1, row 8 | You see the true state
+Arrows:
+  start -> index
+  index -> pages
+  pages -> fresh
+  fresh -> flag | No
+  fresh -> kind | Yes
+  flag -> kind
+  kind -> answer | Yes
+  kind -> work | No
+  work -> save
+  save -> dash
+  dash -> done
+-->
+<style>
+:root{
+  --bg:#F7F8FA; --card:#FFFFFF; --text:#1B1F24; --text-muted:#5B6472; --border:#DDE2EA;
+  --step-fill:#EEF4FF; --step-line:#9DB8F2;
+  --ends-fill:#E7F6EC; --ends-line:#8BCB9F;
+  --decision-fill:#FFF6E0; --decision-line:#E8C36A;
+  --wait-fill:#FFF0E5; --wait-line:#F0B48A;
+  --error-fill:#FDECEC; --error-line:#EBA3A3;
+  --data-fill:#F3EEFF; --data-line:#B9A6F0;
+  --other-fill:#F2F4F7; --other-line:#B8C0CC;
+  --arrow:#8A94A6; --print-bg:#FFFFFF;
+  --font:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --fs-title:clamp(1.25rem,1rem + 1vw,1.6rem); --fs-body:.9375rem; --fs-small:.8125rem; --fs-node:15px; --fs-edge:13px;
+  --fw-title:600; --lh-title:1.2; --lh-body:1.5;
+  --s2:8px; --s4:16px; --s5:24px; --s6:32px; --page:860px;
+  --r-sm:4px; --r-lg:12px; --line:1.5px; --line-hover:3px; --swatch:14px; --lift:8px;
+  --t-fast:150ms; --t-enter:450ms; --t-stagger:90ms; --ease:cubic-bezier(.22,.61,.36,1);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--fs-body);line-height:var(--lh-body)}
+main{max-width:var(--page);margin:0 auto;padding:var(--s6) var(--s4);display:grid;gap:var(--s5)}
+h1{margin:0;font-size:var(--fs-title);font-weight:var(--fw-title);line-height:var(--lh-title)}
+.sub{margin:var(--s2) 0 0;color:var(--text-muted)}
+.card{background:var(--card);border:var(--line) solid var(--border);border-radius:var(--r-lg);padding:var(--s5)}
+svg{display:block;width:100%;height:auto}
+.node rect,.node polygon{stroke-width:var(--line);transition:stroke-width var(--t-fast) var(--ease)}
+.node:hover rect,.node:hover polygon{stroke-width:var(--line-hover)}
+.node text{font-size:var(--fs-node);fill:var(--text);text-anchor:middle;dominant-baseline:central}
+.step rect{fill:var(--step-fill);stroke:var(--step-line)}
+.ends rect{fill:var(--ends-fill);stroke:var(--ends-line)}
+.decision polygon{fill:var(--decision-fill);stroke:var(--decision-line)}
+.wait rect{fill:var(--wait-fill);stroke:var(--wait-line)}
+.error rect{fill:var(--error-fill);stroke:var(--error-line)}
+.data rect{fill:var(--data-fill);stroke:var(--data-line)}
+.other rect{fill:var(--other-fill);stroke:var(--other-line)}
+.edge{fill:none;stroke:var(--arrow);stroke-width:var(--line)}
+.edge-label{font-size:var(--fs-edge);fill:var(--text-muted)}
+.legend{display:flex;flex-wrap:wrap;gap:var(--s4);margin:0;padding:0;list-style:none;color:var(--text-muted);font-size:var(--fs-small)}
+.legend li{display:flex;align-items:center;gap:var(--s2)}
+.swatch{width:var(--swatch);height:var(--swatch);border-radius:var(--r-sm);border:var(--line) solid}
+.swatch.ends{background:var(--ends-fill);border-color:var(--ends-line)}
+.swatch.step{background:var(--step-fill);border-color:var(--step-line)}
+.swatch.decision{background:var(--decision-fill);border-color:var(--decision-line)}
+.swatch.wait{background:var(--wait-fill);border-color:var(--wait-line)}
+.swatch.error{background:var(--error-fill);border-color:var(--error-line)}
+.swatch.data{background:var(--data-fill);border-color:var(--data-line)}
+.swatch.other{background:var(--other-fill);border-color:var(--other-line)}
+.notes h2{margin:0 0 var(--s4);font-size:var(--fs-body);font-weight:var(--fw-title)}
+.notes ul{margin:0;padding-left:var(--s5);display:grid;gap:var(--s2)}
+.notes code{font-family:var(--font-mono);font-size:var(--fs-small);color:var(--text-muted)}
+footer{color:var(--text-muted);font-size:var(--fs-small)}
+@media (prefers-reduced-motion:no-preference){
+  .node,.edge,.edge-label{opacity:0;animation:rise var(--t-enter) var(--ease) forwards;animation-delay:calc(var(--i) * var(--t-stagger))}
+  .node{transform:translateY(var(--lift))}
+  @keyframes rise{to{opacity:1;transform:none}}
+}
+@media print{body{background:var(--print-bg)}.card{border:0;padding:0}.node,.edge,.edge-label{opacity:1;animation:none;transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>New Work Assistant: one home per fact</h1>
+    <p class="sub">A proposal, not built yet. Notes live in the brain, code lives in the repo, and nothing is copied.</p>
+  </header>
+  <section class="card">
+    <svg viewBox="0 0 720 1230" role="img" aria-label="New Work Assistant: one home per fact" aria-describedby="d">
+      <desc id="d">You start Claude. A hook hands it the brain index, and Claude reads the project's pages in the brain. It checks that the notes match the code. If they do not, it flags that the notes are behind. If you only asked a question, Claude answers and names the page. If there is work, Claude works in the repo and saves the notes to the brain. The dashboard reads the brain and git, so you see the true state.</desc>
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <g class="node ends" id="n-start" style="--i:0"><rect x="260" y="30" width="200" height="56" rx="28"/><text x="360" y="58">You start Claude</text></g>
+      <path class="edge" data-from="start" data-to="index" style="--i:1" d="M360 86V166" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-index" style="--i:1"><rect x="260" y="170" width="200" height="56" rx="8"/><text x="360" y="198">Hook hands brain index</text></g>
+      <path class="edge" data-from="index" data-to="pages" style="--i:2" d="M360 226V306" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-pages" style="--i:2"><rect x="260" y="310" width="200" height="56" rx="8"/><text x="360" y="338"><tspan x="360" dy="-9">Claude reads</tspan><tspan x="360" dy="18">project pages</tspan></text></g>
+      <path class="edge" data-from="pages" data-to="fresh" style="--i:3" d="M360 366V424" marker-end="url(#arrow)"/>
+      <g class="node decision" id="n-fresh" style="--i:3"><polygon points="360,428 460,478 360,528 260,478"/><text x="360" y="478"><tspan x="360" dy="-9">Notes match</tspan><tspan x="360" dy="18">the code?</tspan></text></g>
+      <path class="edge" data-from="fresh" data-to="flag" style="--i:3" d="M460 478H496" marker-end="url(#arrow)"/>
+      <text class="edge-label" style="--i:3" x="466" y="466">No</text>
+      <g class="node error" id="n-flag" style="--i:3"><rect x="500" y="450" width="200" height="56" rx="8"/><text x="600" y="478">Flag: notes are behind</text></g>
+      <path class="edge" data-from="fresh" data-to="kind" style="--i:4" d="M360 528V564" marker-end="url(#arrow)"/>
+      <text class="edge-label" style="--i:4" x="372" y="550">Yes</text>
+      <path class="edge" data-from="flag" data-to="kind" style="--i:4" d="M600 506V618H464" marker-end="url(#arrow)"/>
+      <g class="node decision" id="n-kind" style="--i:4"><polygon points="360,568 460,618 360,668 260,618"/><text x="360" y="618">Only a question?</text></g>
+      <path class="edge" data-from="kind" data-to="answer" style="--i:4" d="M260 618H224" marker-end="url(#arrow)"/>
+      <text class="edge-label" style="--i:4" x="231" y="606">Yes</text>
+      <g class="node ends" id="n-answer" style="--i:4"><rect x="20" y="590" width="200" height="56" rx="28"/><text x="120" y="618">Answer names its page</text></g>
+      <path class="edge" data-from="kind" data-to="work" style="--i:5" d="M360 668V726" marker-end="url(#arrow)"/>
+      <text class="edge-label" style="--i:5" x="372" y="692">No</text>
+      <g class="node step" id="n-work" style="--i:5"><rect x="260" y="730" width="200" height="56" rx="8"/><text x="360" y="758">Claude works in repo</text></g>
+      <path class="edge" data-from="work" data-to="save" style="--i:6" d="M360 786V866" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-save" style="--i:6"><rect x="260" y="870" width="200" height="56" rx="8"/><text x="360" y="898">Notes saved to brain</text></g>
+      <path class="edge" data-from="save" data-to="dash" style="--i:7" d="M360 926V1006" marker-end="url(#arrow)"/>
+      <g class="node step" id="n-dash" style="--i:7"><rect x="260" y="1010" width="200" height="56" rx="8"/><text x="360" y="1038"><tspan x="360" dy="-9">Dashboard reads</tspan><tspan x="360" dy="18">brain and git</tspan></text></g>
+      <path class="edge" data-from="dash" data-to="done" style="--i:8" d="M360 1066V1146" marker-end="url(#arrow)"/>
+      <g class="node ends" id="n-done" style="--i:8"><rect x="260" y="1150" width="200" height="56" rx="28"/><text x="360" y="1178">You see the true state</text></g>
+    </svg>
+  </section>
+  <ul class="legend" aria-label="Legend">
+    <li><span class="swatch ends"></span>Start and end</li>
+    <li><span class="swatch step"></span>Step</li>
+    <li><span class="swatch decision"></span>Decision</li>
+    <li><span class="swatch error"></span>Warning</li>
+  </ul>
+  <section class="card notes">
+    <h2>What lives where</h2>
+    <ul>
+      <li>Repo: the code, its tests and <code>CLAUDE.md</code> (how to run it, plus one line that names its brain folder). A public repo also keeps <code>README.md</code>.</li>
+      <li>Brain, one folder per project, for example <code>projects/NET5G-42/</code>: <code>overview.md</code> (what it is, where the repo is, who asked), <code>requirements.md</code> (the ticket and its milestones), <code>handoff.md</code> (now, next, last), <code>decisions.md</code> (why it is built this way).</li>
+      <li>A finished project: its folder moves to <code>completed_projects/</code>.</li>
+      <li>Dashboard: keeps no copy. It reads the brain pages, and asks git for the last commit, the branch and unsaved changes.</li>
+      <li>Gone: the <code>note.md</code> cards, the copy step, and <code>tracking_log.md</code>, <code>ticket.md</code> and <code>handoffs/</code> in the repo.</li>
+    </ul>
+  </section>
+  <section class="card notes">
+    <h2>How it stays accurate</h2>
+    <ul>
+      <li>Each fact is written in one place. Nothing is copied, so no copy can be behind.</li>
+      <li>What the code is comes from git, never from a note.</li>
+      <li>Notes match the code = the newest note is not older than the newest commit. Older: a red flag, in Claude and on the dashboard.</li>
+      <li>Every repo has a brain folder and every brain folder has a repo. One is missing: the check names it.</li>
+    </ul>
+  </section>
+  <footer>To change this chart: open the file with Claude and say what to change. To share it: send the file itself.</footer>
+</main>
+</body>
+</html>

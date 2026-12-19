@@ -6,8 +6,8 @@
 - How to write each test: the `tdd` skill.
 - Unit tests: many, on fake data. Run them after every change.
 - Code that writes or deletes files: also test a missing folder and a locked file.
-- End-to-end tests: a few, main paths only, in `tests/e2e`. Run them before a
-  commit, not after every edit.
+- End-to-end tests: a few, main paths only, in `tests/e2e`. Run them only before
+  shipping, because they take minutes; the normal test run leaves them out.
 - Dashboards: test that the page opens, the main data shows and the main button
   works, using Playwright. Installing Playwright is the user's call, so ask first.
 - Output a person reads (a page, a summary, a message Claude writes): after the live try, show the user

@@ -51,6 +51,8 @@ CATEGORIES = {
 }
 NEW_CATEGORIES = ("projects", "retro_issues", "ui_references")   # added to an old brain too (add_categories)
 EXAMPLE_PATH = r"C:\Users\YOU\Desktop\_2nd_brain"
+MAX_DEPTH = 3                # folder levels a page may sit under: utils/network/routers/x.md is the deepest
+SPLIT_AT = 20                # a folder with more pages than this is hard to scan: the map says to split it
 INDEX_BUDGET = 4000          # characters handed to Claude at session start (a hook's whole text is cut at 10,000)
 ME = "people/me.md"          # the notes about the user: handed first at session start (setup rethink M9)
 ME_BUDGET = 2500             # me.md bigger than this = one "read this page first" line (with the index: under 10,000)
@@ -361,14 +363,36 @@ def check_index(folder):
                 "or check you can open the folder."]
 
 
+def brain_folders(folder):
+    """Every folder that holds pages, at any depth: {"utils/network" (casefolded): Path}. Skips dot folders and the
+    open topics' handoff folders. OSError when a folder cannot be listed."""
+    folder = Path(folder)
+    not_pages = (OI_FOLDER.casefold(), DONE_FOLDER.casefold())         # the open topics' handoffs (M13)
+    found, todo = {}, [folder]
+    while todo:
+        place = todo.pop()
+        for path in place.iterdir():
+            if not path.is_dir() or path.name.startswith("."):
+                continue
+            if place == folder and path.name.casefold() in not_pages:
+                continue
+            found[path.relative_to(folder).as_posix().casefold()] = path
+            todo.append(path)
+    return found
+
+
+def folder_of(link):
+    """The folder part of a page link: utils/network/x.md -> utils/network; x.md -> ""."""
+    return link.rsplit("/", 1)[0] if "/" in link else ""
+
+
 def index_problems(folder, index):
     """check_index for a readable index. OSError when the folder cannot be listed."""
     said = [f"Line {n} of {INDEX} is outside any category: only the title goes above the first `## ` "
             "heading." for n, _ in index["outside"]]
+    folder = Path(folder)
     categories = index["categories"]
-    not_pages = (OI_FOLDER.casefold(), DONE_FOLDER.casefold())         # the open topics' handoffs (M13)
-    folders = {path.name.casefold(): path for path in folder.iterdir() if path.is_dir()
-               and not path.name.startswith(".") and path.name.casefold() not in not_pages}
+    folders = brain_folders(folder)
     listed = {}                                  # link -> the index line that lists it first
     for name, category in categories.items():
         if not category["holds"]:
@@ -376,6 +400,9 @@ def index_problems(folder, index):
                         "folder holds.")
         if name.casefold() not in folders:
             said.append(f"`## {name}` in {INDEX} has no folder {name}/: make the folder.")
+        if name.count("/") >= MAX_DEPTH:
+            said.append(f"`## {name}` in {INDEX} is more than {MAX_DEPTH} folders deep: move its pages one level "
+                        "up, a deep path is hard to find.")
         for number, _ in category["odd"]:
             said.append(f"Line {number} of {INDEX} is not a page line: write it as `- [<title>]({name}/<page>.md): "
                         "<one line>`.")
@@ -386,7 +413,7 @@ def index_problems(folder, index):
                             f"{listed[link]}): keep one line and take the other out.")
                 continue
             listed[link] = page["line"]
-            where = link.split("/")[0] if "/" in link else ""
+            where = folder_of(link)
             if not where:
                 said.append(f"Line {page['line']} of {INDEX} points at {page['link']}, which is not in a category "
                             "folder: move the page into one and fix the link.")
@@ -402,16 +429,30 @@ def index_problems(folder, index):
                         f"list it in {INDEX}.")
     headings = {name.casefold() for name in categories}
     for key, path in sorted(folders.items()):
+        where = path.relative_to(folder).as_posix()
         if key not in headings:
-            said.append(f"Folder {path.name}/ has no `## {path.name}` heading in {INDEX}: add the heading and a "
+            said.append(f"Folder {where}/ has no `## {where}` heading in {INDEX}: add the heading and a "
                         "`Holds:` line.")
             continue
         for page in sorted(path.glob("*.md")):
-            link = f"{path.name}/{page.name}"
+            link = f"{where}/{page.name}"
             if link.casefold() not in listed:
                 said.append(f"{link} has no line in {INDEX}: add `- [<title>]({link}): <one line>` under "
-                            f"`## {path.name}`.")
+                            f"`## {where}`.")
     return said
+
+
+def brain_map(folder, index=None):
+    """The folder tree: one line per folder, its Holds: line and page count, deeper folders indented.
+    A folder past SPLIT_AT pages says so. This is how Claude finds where to look, or where a new page goes."""
+    index = index or read_index(folder)
+    lines = []
+    for name, category in sorted(index["categories"].items(), key=lambda item: item[0].casefold().split("/")):
+        depth = name.count("/")
+        count = len(category["pages"])
+        split = f"; over {SPLIT_AT}: split it into subfolders" if count > SPLIT_AT else ""
+        lines.append(f"{'  ' * depth}- {name}/ ({count} pages{split}): {category['holds']}")
+    return lines
 
 
 def find_secret(text):
@@ -449,14 +490,13 @@ def is_paste(text):
 
 
 def index_for_claude(folder):
-    """index.md for the session-start hook: whole when it fits INDEX_BUDGET, else the headings and Holds: lines."""
+    """index.md for the session-start hook: whole when it fits INDEX_BUDGET, else the folder map (brain_map)."""
     text = read_text(folder)
     if len(text) <= INDEX_BUDGET:
         return text
-    parts = [TITLE]
-    for name, category in read_index(folder)["categories"].items():
-        parts += ["", f"## {name}", f"Holds: {category['holds']}", f"({len(category['pages'])} pages)"]
-    parts += ["", f"The page lines are left out here (too long): read {INDEX} for the list."]
+    parts = [TITLE, "", "The folder map (the page lines are left out: too long). To find a page, pick the folder "
+             f"whose Holds: line fits, then read only its `## <folder>` block in {INDEX}.", "",
+             *brain_map(folder)]
     short = "\n".join(parts) + "\n"
     return short if len(short) <= INDEX_BUDGET else short[:INDEX_BUDGET - 60] + f"\n… (cut: read {INDEX} for the list)\n"
 

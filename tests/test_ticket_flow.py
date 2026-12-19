@@ -1364,7 +1364,7 @@ def test_closing_names_retro_as_the_one_way_to_give_flow_feedback():
     assert "in one line that `/retro` is the way to say what to change in this flow" in told
     assert told.rstrip().endswith("Stop.") and "?" not in told
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.3.5"
+    assert meta["version"] == "0.3.7"
 
 
 def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
@@ -1914,7 +1914,7 @@ def test_the_brain_skill_gives_every_brain_save_action_exactly_as_the_script_tak
     """Each usage line at the top of brain_save.py, word for word, so the skill can't drift from the script."""
     script = (PLUGIN / "scripts" / "brain_save.py").read_text(encoding="utf-8")
     usage = [line.split("brain_save.py ", 1)[1] for line in script.splitlines() if line.startswith("    brain_save.py ")]
-    assert len(usage) == 9                          # 0.2.31: open-item add and close (M13); 0.2.54: story ask, save (M24)
+    assert len(usage) == 12                         # move, holds, map (nested folders); 0.2.31: open-item add and close (M13); 0.2.54: story ask, save (M24)
     text = skill_text("second-brain")
     for line in usage:
         assert line in text, line
@@ -1979,9 +1979,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_3_5():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates
+def test_the_plugin_version_is_0_3_7():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.3.5"
+    assert meta["version"] == "0.3.7"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

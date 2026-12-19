@@ -771,3 +771,100 @@ def test_other_pages_keep_their_line_shape(home, capsys):
     make_page(home, capsys)
     assert run(home, "add", "servers/report-server", "open | a fact with a bar") == 0
     assert page_lines(home)[-1] == f"- {STAMP}: open | a fact with a bar"
+
+
+# ---------- subfolders, move, map: the brain stays easy to find in as it grows ----------
+
+def test_new_category_makes_a_subfolder_right_after_its_parent(home, capsys):
+    assert run(home, "new-category", "utils/network", "network tools: one page each.") == 0
+    out, _ = capsys.readouterr()
+    assert out.splitlines()[0] == "Saved: the new category utils/network, in index.md."
+    assert (brain_of(home) / "utils" / "network").is_dir()
+    names = list(sb.read_index(brain_of(home))["categories"])
+    assert names[names.index("utils") + 1] == "utils/network"
+    assert sb.check_index(brain_of(home)) == []
+
+
+def test_a_page_goes_in_a_subfolder_under_its_own_heading(home, capsys):
+    run(home, "new-category", "utils/network", "network tools: one page each.")
+    capsys.readouterr()
+    make_page(home, capsys, page="utils/network/ping-sweep", title="Ping sweep", line="sweeps a subnet.")
+    assert run(home, "add", "utils/network/ping-sweep", "runs with python3 sweep.py") == 0
+    index = sb.read_index(brain_of(home))
+    assert [p["link"] for p in index["categories"]["utils/network"]["pages"]] == ["utils/network/ping-sweep.md"]
+    assert page_lines(home, "utils/network/ping-sweep")[-1] == f"- {STAMP}: runs with python3 sweep.py"
+    assert sb.check_index(brain_of(home)) == []
+
+
+def test_a_subfolder_with_no_parent_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "new-category", "nothing/here", "x."))
+    assert message.startswith("Nothing was saved: there is no folder nothing;")
+    assert snapshot(brain_of(home)) == before
+
+
+def test_a_folder_too_deep_is_refused(home, capsys):
+    message = refused(capsys, run(home, "new-category", "utils/a/b/c", "x."))
+    assert "more than 3 folders deep" in message
+    message = refused(capsys, run(home, "new-page", "utils/a/b/c/page", "T", "x."))
+    assert "is not a page name" in message
+
+
+def test_move_takes_the_page_and_its_index_line_and_keeps_history(home, capsys):
+    make_page(home, capsys, page="utils/ping-sweep", title="Ping sweep", line="sweeps a subnet.")
+    run(home, "add", "utils/ping-sweep", "runs with python3 sweep.py")
+    run(home, "new-category", "utils/network", "network tools: one page each.")
+    make_page(home, capsys, page="paths/tools", title="Tools folder", line="where tools live.")
+    run(home, "add", "paths/tools", "see utils/ping-sweep.md for the sweep")
+    capsys.readouterr()
+    assert run(home, "move", "utils/ping-sweep", "utils/network", now=LATER) == 0
+    out, _ = capsys.readouterr()
+    assert out.splitlines()[0] == (
+        "Saved: utils/ping-sweep.md moved to utils/network/ping-sweep.md, with its index line; these pages still "
+        "name utils/ping-sweep.md, add a fact to each that it moved: paths/tools.md.")
+    assert not (brain_of(home) / "utils" / "ping-sweep.md").exists()
+    assert page_lines(home, "utils/network/ping-sweep") == [
+        "# Ping sweep", f"- {STAMP}: runs with python3 sweep.py",
+        f"- {LATER_STAMP}: moved here from utils/ping-sweep.md"]
+    index = sb.read_index(brain_of(home))
+    assert [p["link"] for p in index["categories"]["utils/network"]["pages"]] == ["utils/network/ping-sweep.md"]
+    assert "utils/ping-sweep.md" not in [p["link"] for p in index["categories"]["utils"]["pages"]]
+    assert sb.check_index(brain_of(home)) == []
+
+
+def test_move_to_a_folder_that_is_not_there_is_refused(home, capsys):
+    make_page(home, capsys, page="utils/ping-sweep", title="Ping sweep", line="sweeps a subnet.")
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "move", "utils/ping-sweep", "utils/network"))
+    assert message.startswith("Nothing was saved: there is no folder utils/network;")
+    assert snapshot(brain_of(home)) == before
+
+
+def test_map_shows_the_tree_and_writes_nothing(home, capsys):
+    run(home, "new-category", "utils/network", "network tools: one page each.")
+    capsys.readouterr()
+    before = snapshot(brain_of(home))
+    assert run(home, "map") == 0
+    out, _ = capsys.readouterr()
+    lines = out.splitlines()
+    assert lines[0] == "The brain's folders (indent = subfolder):"
+    assert "  - utils/network/ (0 pages): network tools: one page each." in lines
+    assert snapshot(brain_of(home)) == before
+
+
+def test_holds_rewrites_the_folders_holds_line_only(home, capsys):
+    before = index_text(home)
+    assert run(home, "holds", "utils", "your own tools, one page each, and laptop setup steps.") == 0
+    out, _ = capsys.readouterr()
+    assert out.splitlines()[0] == "Saved: the Holds: line of utils, in index.md."
+    after = index_text(home)
+    assert "## utils\nHolds: your own tools, one page each, and laptop setup steps.\n" in after
+    assert len(after.splitlines()) == len(before.splitlines())
+    assert sb.check_index(brain_of(home)) == []
+
+
+def test_holds_for_a_folder_that_is_not_there_is_refused(home, capsys):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "holds", "nothing", "x."))
+    assert message.startswith("Nothing was saved: there is no folder nothing")
+    assert snapshot(brain_of(home)) == before

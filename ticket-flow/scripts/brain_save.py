@@ -5,6 +5,15 @@
     brain_save.py new-page <category>/<page> "<title>" "<index line>" [--names "a|b"]
                     (a page name with the word NOW, like retro_issues/retro-NOW, gets the time stamp there)
     brain_save.py new-category <name> "<holds>"
+                    (a subfolder: <parent>/<name>, like utils/network; at most MAX_DEPTH folders deep; its heading goes
+                    right after its parent's block in index.md, so the index reads as a tree)
+    brain_save.py move <folder>/<page> <new folder>
+                    the page and its index line go to the new folder; the page gets a `moved here from` line;
+                    pages that still name the old path are listed (to split a folder that grew too big)
+    brain_save.py holds <folder> "<holds>"
+                    the folder's Holds: line, said better (Claude picks a folder by that line alone)
+    brain_save.py map
+                    read only: the folder tree, each folder's Holds: line and page count (where to look, where to save)
     brain_save.py add-name <category>/<page> "<name>"
     brain_save.py remove <category>/<page> "<line>"
     brain_save.py open-item add "<title>"
@@ -52,6 +61,7 @@ log = logging.getLogger("brain_save")
 
 LOG_NAME = "brain-save.log"            # in Claude Code's folder, state/ (next to door.py's crash log)
 LOG_BYTES = 1_000_000
+MAX_DEPTH = 3                          # folders a page may sit under (second_brain.MAX_DEPTH says the same)
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")      # a category or page name: letters, digits, - and _
 NOW_WORD = re.compile(r"(?<![A-Za-z0-9])NOW(?![A-Za-z0-9])")   # retro-NOW -> retro-12-14-2026_0912_EST
 ISSUES = "retro_issues"                # its lines read `- <stamp> | open | <the finding>` (SH L901-916)
@@ -72,7 +82,7 @@ class Parser(argparse.ArgumentParser):
     def error(self, message):
         log.warning("Brain save refused: the command was not understood (%s)", message)   # argv has no secret: checked first
         raise Refusal(f"Nothing was saved: the command was not understood ({message}); use one of add, new-page, "
-                      "new-category, add-name, remove, open-item or story, as the top of brain_save.py shows.")
+                      "new-category, add-name, remove, move, holds, map, open-item or story, as the top of brain_save.py shows.")
 
 
 def parser():
@@ -99,6 +109,13 @@ def parser():
     remove = actions.add_parser("remove", add_help=False)
     remove.add_argument("page")
     remove.add_argument("line")
+    move = actions.add_parser("move", add_help=False)
+    move.add_argument("page")
+    move.add_argument("to")
+    actions.add_parser("map", add_help=False)
+    holds = actions.add_parser("holds", add_help=False)
+    holds.add_argument("folder")
+    holds.add_argument("holds")
     item = actions.add_parser("open-item", add_help=False)
     item.add_argument("what", choices=("add", "close"))
     item.add_argument("title")
@@ -135,14 +152,29 @@ def no_marks(text, what):
     return text
 
 
+def folder_name(text, what="folder"):
+    """`utils/network` from `utils/network`, `utils\\network` or `utils/network/`. Refusal otherwise."""
+    parts = text.strip().replace("\\", "/").strip("/").split("/")
+    if not all(NAME.match(part) for part in parts):
+        log.warning("Brain save refused: a %s name is not letters, digits, - and _", what)
+        raise Refusal(f"Nothing was saved: {text} is not a {what} name; use letters, digits, - and _ only, with / "
+                      "between folders, for example utils/network.")
+    if len(parts) > MAX_DEPTH:
+        log.warning("Brain save refused: %s is more than %d folders deep", text, MAX_DEPTH)
+        raise Refusal(f"Nothing was saved: {text} is more than {MAX_DEPTH} folders deep; a deep path is hard to "
+                      "find, so use a folder higher up.")
+    return "/".join(parts)
+
+
 def page_name(text):
-    """(category, page) from `servers/report-server`, `servers/report-server.md` or `servers\\report-server`."""
+    """(folder, page) from `servers/report-server`, `utils/network/router-a.md` or `servers\\report-server`."""
     parts = text.strip().replace("\\", "/").removesuffix(".md").split("/")
-    if len(parts) != 2 or not all(NAME.match(part) for part in parts):
-        log.warning("Brain save refused: a page name is not <category>/<page>")    # the name itself may hold a secret
+    if not 2 <= len(parts) <= MAX_DEPTH + 1 or not all(NAME.match(part) for part in parts):
+        log.warning("Brain save refused: a page name is not <folder>/<page>")    # the name itself may hold a secret
         raise Refusal(f"Nothing was saved: {text} is not a page name; write it as <category>/<page>, for example "
-                      "servers/report-server (letters, digits, - and _ only).")
-    return parts[0], parts[1]
+                      f"servers/report-server or utils/network/router-a (letters, digits, - and _ only; at most "
+                      f"{MAX_DEPTH} folders).")
+    return "/".join(parts[:-1]), parts[-1]
 
 
 # ---------- the brain folder ----------
@@ -389,19 +421,33 @@ def new_page(args, sb, brain, now):
     return f"the new page {title}, in {link}", link
 
 
+def after_parent(text, index, parent):
+    """The line number (0-based) just after the parent's block and its subfolders' blocks in index.md."""
+    lines = text.splitlines()
+    family = [c["line"] - 1 for name, c in index["categories"].items()
+              if name.casefold() == parent.casefold() or name.casefold().startswith(parent.casefold() + "/")]
+    later = [c["line"] - 1 for c in index["categories"].values() if c["line"] - 1 > max(family)]
+    end = min(later) if later else len(lines)
+    return max(number for number in range(max(family), end) if lines[number].strip()) + 1
+
+
 def new_category(args, sb, brain, now):
     no_secret(sb, args.name, args.holds)
-    name = args.name.strip()
-    if not NAME.match(name):
-        log.warning("Brain save refused: category name %r", args.name)
-        raise Refusal(f"Nothing was saved: {args.name} is not a category name; use letters, digits, - and _ only, "
-                      "for example routers.")
+    name = folder_name(args.name, "category")
     holds = one_line(args.holds, "the Holds line")
     text, index = read_index(sb, brain)
     if category_of(index, name):
         log.warning("Brain save refused: category %s is already there", name)
         raise Refusal(f"Nothing was saved: the category {category_of(index, name)} is already there; add pages to "
                       "it with new-page.")
+    parent = name.rsplit("/", 1)[0] if "/" in name else None
+    if parent is not None:
+        spelled = category_of(index, parent)
+        if spelled is None or not (brain / spelled).is_dir():
+            log.warning("Brain save refused: parent %s of %s is not there", parent, name)
+            raise Refusal(f"Nothing was saved: there is no folder {parent}; make it first with new-category "
+                          f"{parent}, or pick a parent from the map.")
+        name = f"{spelled}/{name.rsplit('/', 1)[1]}"       # the parent as index.md spells it
     index_file = brain / sb.INDEX
     can_write(index_file)
     folder = brain / name
@@ -410,8 +456,15 @@ def new_category(args, sb, brain, now):
         folder.mkdir(exist_ok=True)
     except OSError as err:
         raise write_failed(folder, err) from None
+    if parent is None:
+        new_text = text.rstrip("\n") + f"\n\n## {name}\nHolds: {holds}\n"
+    else:                                          # right after the parent's family: the index reads as a tree
+        lines = text.splitlines()
+        at = after_parent(text, index, spelled)
+        lines[at:at] = ["", f"## {name}", f"Holds: {holds}"]
+        new_text = joined(lines)
     try:
-        write_whole(index_file, text.rstrip("\n") + f"\n\n## {name}\nHolds: {holds}\n")
+        write_whole(index_file, new_text)
     except OSError as err:
         if made:
             try:
@@ -445,6 +498,110 @@ def add_name(args, sb, brain, now):
     except OSError as err:
         raise write_failed(index_file, err) from None
     return f"the name {new}, in {sb.INDEX} for {found['link']}", found["link"]
+
+
+# ---------- move and map: a folder that grew too big is split; Claude sees the folder tree ----------
+
+def pages_naming(brain, sb, link):
+    """Brain pages (not index.md, not dot folders) whose text holds the link: they still name the old place."""
+    found = []
+    for other in sorted(brain.rglob("*.md")):
+        where = other.relative_to(brain)
+        if where.as_posix() == sb.INDEX or any(part.startswith(".") for part in where.parts):
+            continue
+        try:
+            if link in other.read_bytes().decode("utf-8"):
+                found.append(where.as_posix())
+        except (OSError, UnicodeDecodeError):
+            continue
+    return found
+
+
+def move(args, sb, brain, now):
+    """The page goes to another folder with its index line; a stamped `moved here from` line keeps the history."""
+    category, name = page_name(args.page)
+    target = folder_name(args.to)
+    text, index = read_index(sb, brain)
+    found = page_line(index, f"{category}/{name}.md")
+    if found is None or not (brain / found["link"]).is_file():
+        log.warning("Brain save refused: %s/%s.md to move is not there", category, name)
+        raise Refusal(f"Nothing was saved: {category}/{name}.md is not there with its index line; give a page "
+                      "from index.md.")
+    heading = category_of(index, target)
+    if heading is None or not (brain / heading).is_dir():
+        log.warning("Brain save refused: move target %s is not there", target)
+        raise Refusal(f"Nothing was saved: there is no folder {target}; make it first with new-category, then "
+                      "move the page.")
+    old_link = found["link"]
+    if heading.casefold() == sb.folder_of(old_link).casefold():
+        log.warning("Brain save refused: %s is already in %s", old_link, heading)
+        raise Refusal(f"Nothing was saved: {old_link} is already in {heading}; nothing to move.")
+    new_link = f"{heading}/{old_link.rsplit('/', 1)[1]}"
+    page, there = brain / old_link, brain / new_link
+    if there.exists() or page_line(index, new_link):
+        log.warning("Brain save refused: %s is already there", new_link)
+        raise Refusal(f"Nothing was saved: {new_link} is already there; pick another folder, or add the facts to "
+                      "that page.")
+    lines = page_text(category, name, page, "move it")
+    index_file = brain / sb.INDEX
+    can_write(index_file)
+    can_write(page)
+    old_entry = text.splitlines()[found["line"] - 1]
+    index_lines = with_index_line(text, index, heading, f"- [{found['title']}]({new_link}): {found['summary']}")
+    del index_lines[index_lines.index(old_entry)]
+    try:
+        write_whole(page, joined([*lines, f"- {sb.stamp(now)}: moved here from {old_link}"]))
+    except OSError as err:
+        raise write_failed(page, err) from None
+    try:
+        os.replace(page, there)
+    except OSError as err:
+        save_lines(page, lines)                  # the page stays where it was, as it was
+        raise write_failed(there, err) from None
+    try:
+        write_whole(index_file, joined(index_lines))
+    except OSError as err:
+        try:
+            os.replace(there, page)              # put it back: index.md still names the old place
+            write_whole(page, joined(lines))
+        except OSError as gone:
+            log.warning("Brain save: moved page %s not put back: %s", there, gone)
+        raise write_failed(index_file, err) from None
+    said = f"{old_link} moved to {new_link}, with its index line"
+    still = [other for other in pages_naming(brain, sb, old_link) if other.casefold() != new_link.casefold()]
+    if still:
+        said += f"; these pages still name {old_link}, add a fact to each that it moved: {', '.join(still)}"
+    return said, new_link
+
+
+def new_holds(args, sb, brain, now):
+    """The folder's Holds: line, said better. The old words are kept in usage.log's line, not in index.md."""
+    no_secret(sb, args.holds)
+    name = folder_name(args.folder)
+    holds = one_line(args.holds, "the Holds line")
+    text, index = read_index(sb, brain)
+    heading = category_of(index, name)
+    if heading is None:
+        log.warning("Brain save refused: no folder %s for a Holds line", name)
+        raise Refusal(f"Nothing was saved: there is no folder {name} in {sb.INDEX}; pick one from the map.")
+    lines = text.splitlines()
+    at = index["categories"][heading]["line"]        # the line after the heading (0-based)
+    if not (at < len(lines) and sb.HOLDS.match(lines[at])):
+        lines.insert(at, "")
+    lines[at] = f"Holds: {holds}"
+    index_file = brain / sb.INDEX
+    can_write(index_file)
+    try:
+        write_whole(index_file, joined(lines))
+    except OSError as err:
+        raise write_failed(index_file, err) from None
+    return f"the Holds: line of {heading}, in {sb.INDEX}", f"{heading}/"
+
+
+def show_map(args, sb, brain, now):
+    """Read only: the folder tree (where to look, where a new page goes). Nothing is written or logged."""
+    _, index = read_index(sb, brain)
+    return "The brain's folders (indent = subfolder):\n" + "\n".join(sb.brain_map(brain, index)), None
 
 
 # ---------- open-item: the OPEN ITEMS list, outside a repo (setup rethink M13) ----------
@@ -747,7 +904,7 @@ def story(args, sb, brain, now):
 
 
 ACTIONS = {"add": add, "new-page": new_page, "new-category": new_category, "add-name": add_name, "remove": remove,
-           "open-item": open_item, "story": story}
+           "move": move, "holds": new_holds, "map": show_map, "open-item": open_item, "story": story}
 
 
 def main(argv, home=None, now=None, claude=None, plugin_root=None):

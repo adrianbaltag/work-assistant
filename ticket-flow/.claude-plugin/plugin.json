@@ -1,5 +1,5 @@
 {
   "name": "ticket-flow",
-  "version": "0.3.5",
+  "version": "0.3.7",
   "description": "From a vague ticket to a clear, confirmed problem, then milestones built one per session."
 }

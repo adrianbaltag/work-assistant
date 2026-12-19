@@ -7,3 +7,8 @@ SKIP_STOP_HOOK
 settings.ini
 handoffs/
 OPEN_ITEMS.md
+
+# The handoff: kept on this laptop only
+handoffs/HANDOFF.md
+handoffs/HANDOFF-new.md
+COMPLETED_HANDOFFS/

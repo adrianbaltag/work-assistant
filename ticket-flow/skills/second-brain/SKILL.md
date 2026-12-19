@@ -18,6 +18,7 @@ _2nd_brain/
   usage.log    one line per page handed to Claude or saved (the script and the hooks write it)
   apis/  servers/  paths/  people/  libraries/  utils/
   projects/  completed_projects/  retro_issues/  ui_references/
+  utils/network/   a subfolder: its own `## utils/network` heading and Holds: line (at most 3 deep)
 ```
 
 Each folder's `Holds:` line in `index.md` says what goes in it. `utils/` holds the user's own tools
@@ -36,7 +37,7 @@ Each folder's `Holds:` line in `index.md` says what goes in it. `utils/` holds t
   (`new-page`, `add`) go through the script too.
 - **History, not the present.** The script stamps every fact. A fact that changed gets a new line,
   and the old line stays, marked `(replaced <stamp>)`; a taken-back one is marked `(removed <stamp>)`.
-  A line or page is never deleted or moved.
+  A line or page is never deleted. A page moves only with `move`, which stamps where it came from.
 - **One thing per page.** A server, a service, a person, a library, a tool: each its own page.
 - Plain, short lines. Say each thing once, the reason in a few words.
 
@@ -50,7 +51,7 @@ python3 "${CLAUDE_SKILL_DIR}/../../scripts/brain_save.py" <action> ...
 
 Windows: `python "${CLAUDE_SKILL_DIR}\..\..\scripts\brain_save.py" <action> ...`. If
 `${CLAUDE_SKILL_DIR}` is not filled in with a real folder, use the "Base directory for this skill"
-that Claude Code shows when the skill loads. The 9 actions:
+that Claude Code shows when the skill loads. The 12 actions:
 
 - `add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"] [--under "<section>"]`:
   one fact at the end of the page (`--under`: last in that `## <section>`, made if missing). `--from-code`: the fact was read from that file; give its full path. When the
@@ -59,7 +60,13 @@ that Claude Code shows when the skill loads. The 9 actions:
 - `new-page <category>/<page> "<title>" "<index line>" [--names "a|b"]`: an empty page and its
   `index.md` line. The title and names are words the user will type: a page named in a message
   is handed to Claude.
-- `new-category <name> "<holds>"`: the folder, its heading and its `Holds:` line.
+- `new-category <name> "<holds>"`: the folder, its heading and its `Holds:` line. A subfolder:
+  `<parent>/<name>`; its heading goes right after its parent's block.
+- `move <folder>/<page> <new folder>`: the page and its index line go to that folder; it lists pages
+  that still name the old path (add a fact to each that it moved).
+- `holds <folder> "<holds>"`: the folder's Holds: line, said better (Claude picks a folder by that line alone)
+  (in index.md: `Holds:` line, rewritten in place).
+- `map`: read only. The folder tree, each folder's `Holds:` line and page count.
 - `add-name <category>/<page> "<name>"`: one more name on a page's index line.
 - `remove <category>/<page> "<line>"`: marks that line `(removed <stamp>)`; it stays, as history.
   Copy the line as for `--replaces`.
@@ -127,22 +134,32 @@ The user says "learn my tools from <folder>": one page per tool in `utils/`.
 
 ## Look up
 
-Before you ask the user something, and when they ask what is known about a thing:
+Before you ask the user something, and when they ask what is known about a thing. Go top down, so
+only a few small files are read however big the brain gets:
 
-1. The index from the session-start message (cut short: read `index.md`). Open only the pages
-   whose line matches.
-2. Answer with the fact, its stamp and its page. Two facts that clash: give both, with stamps,
-   and ask which one is right.
-3. Nothing there: say so. Never fill the gap from memory.
+1. **A page name in the message?** The index line's `[a | b]` names are the words the user types:
+   a match is the page. Open it.
+2. **Else pick the folder.** The session start hands the index, or the folder map when the index is
+   long (`map` gives it too). Pick the folder whose `Holds:` line fits the question, the deepest one
+   that fits.
+3. **Read only that folder's block** of `index.md` (Grep `^## <folder>$` with 30 lines after), and
+   open only the pages whose line matches.
+4. **Not found that way:** Grep the brain for the key word (`*.md`) before saying it is not there.
+   Found in a page the index did not lead to: its index line or names are weak, so add the word
+   with `add-name`.
+5. Answer with the fact, its stamp and its page. Two facts that clash: give both, with stamps, and
+   ask which one is right. Nothing there: say so. Never fill the gap from memory.
 
-## New category
+## Where a new page goes
 
-The user asks for one ("add a category for queues"): in the same turn, `new-category` with a
-lowercase name (`_` between words) and one `Holds:` line:
+The same path as Look up, so the next look-up finds it: the deepest folder whose `Holds:` line
+fits. The page name is the thing's name as the user says it (`router-a`, not `notes-3`). Give it
+the names the user will type (`--names`).
 
-```bash
-... new-category queues "message queues: names, what reads them, who owns them."
-```
+## New folders
+
+Making a folder (the user asks, the map says a folder is over 20 pages, 3 or more pages share a
+topic, or no `Holds:` line fits a new page): read `FOLDERS.md`, next to this file.
 
 ## Old notes folder
 
@@ -152,7 +169,8 @@ Bringing in an old notes folder: read `IMPORT.md`, next to this file.
 
 Only when the user asks. Read `index.md` and every page. Show ONE list: facts that clash, facts
 that look stale (a newer fact elsewhere says otherwise), facts or pages in the wrong category.
-Wait for the user's yes. Tidy never moves a line: `add` the fact again where it belongs (its words,
+Also: folders over 20 pages and pages that share a topic (a subfolder, as `FOLDERS.md` says), and
+pages in the wrong folder (`move` them). Wait for the user's yes. Tidy never moves a line: `add` the fact again where it belongs (its words,
 plus `(first saved <stamp> in <old page>)`; a new page with `new-page` first), then mark the old
 line with `add <old page> "now in <new page>" --replaces "<old line>"`. An old line that says
 `read from the code (<path>)`: give the new one `--from-code <path>` too, so it stays checked. A

@@ -1,5 +1,6 @@
 """The git guards (milestone 17a): no force-push, no `git add .`, and the `Git:` line in the project's CLAUDE.md.
-The test guards (17b): e2e tests before Claude's commit, no deleted test file, and set_test_command.py.
+The test guards (17b): no deleted test file, and set_test_command.py. Claude's commit no longer runs tests/e2e
+(0.3.7): the e2e tests run by hand, only before shipping.
 
 Skips (each guard leaves these alone):
 - a command that is not `git` (`echo git push -f`), and git words inside quotes or a heredoc
@@ -7,8 +8,8 @@ Skips (each guard leaves these alone):
 - the user's own typed commands: only Claude's Bash calls reach a hook;
 - a CLAUDE.md that is not the one at the project's top (the Git-line guard);
 - an edit of the top CLAUDE.md that leaves its `Git:` line as it was;
-- e2e: a commit with no staged code, a project with no tests/e2e folder. The hook fires before the
-  command runs, so what an earlier `git add` / `git rm` in it names counts as staged;
+- commit: the hook fires before the command runs, so what an earlier `git add` / `git rm` in it names counts
+  as staged;
 - delete guard: files not matching test_globs, `mv` and `git mv` (a moved test is kept);
 - set_test_command.py: reading or testing it (`cat`, `grep`, `pytest`), only running it counts.
 
@@ -18,10 +19,8 @@ the switch of the project the session started in, else Claude's folder (gate_run
 The `Git:` line: `Git: main, no push` or `Git: branch, push`, any case, spaces free. Another shape counts as missing.
 """
 
-import os
 import re
 import shlex
-import subprocess
 from pathlib import Path
 
 import gate_core
@@ -47,8 +46,6 @@ DELETE_WORDS = {"rm", "del", "erase", "remove-item", "ri"}
 WINDOWS_DELETES = {"del", "erase", "remove-item", "ri"}  # their paths may use backslashes
 PYTHONS = {"python", "python3", "py", "python.exe", "python3.exe", "py.exe"}
 SET_SCRIPT = gate_edit.PLUGIN_ROOT / "scripts" / "set_test_command.py"
-E2E_FOLDER = "tests/e2e"
-MAX_FAILED_NAMES = 5
 NO_TEST_COMMAND_TEXT = ("This project has no test command. Read the repo for it, then give the user ONE command "
                         f'to type: `python "{SET_SCRIPT}" "<command>"`.')
 NO_LINE_TEXT = ("This repo's CLAUDE.md has no Git: line. Ask the user: `Git: main, no push` or "
@@ -202,7 +199,7 @@ def newest_pick(root, session_id):
 
 def check_shell(root, session_id, event):
     """Before Claude's Bash: force-push, add everything, push under `no push` or no Git line, a deleted test
-    file, and a commit's e2e tests and staged test deletions."""
+    file, and a commit's staged test deletions."""
     command = (event.get("tool_input") or {}).get("command") or ""
     check_deletes(root, session_id, event, command)
     adds, removes = [], []  # what an earlier `git add` / `git rm` in this chain will stage: none ran yet
@@ -417,12 +414,11 @@ def staged_test_deletes(root, config, adds=(), removes=()):
 
 
 def check_commit(root, session_id, adds=(), removes=()):
-    """Claude's `git commit`: a staged test deletion, and the e2e tests when code is staged.
+    """Claude's `git commit`: a staged test deletion.
     The hook fires before any of the command runs, so an earlier `git add` / `git rm` in it counts as staged."""
     config = gate_core.load_config(root)
     for path in staged_test_deletes(root, config, adds, removes):
         gate_core.guard(root, session_id, "test-delete", f"{path}: the commit deletes a test file")
-    check_e2e(root, config, session_id, to_be_added(root, list(adds)))
 
 
 def log_staged_test_deletes(root):
@@ -430,55 +426,3 @@ def log_staged_test_deletes(root):
     for path in staged_test_deletes(root, gate_core.load_config(root)):
         gate_core.record(root, "WOULD-BLOCK", "test-delete", f"{path}: the commit deletes a test file")
 
-
-def failed_summary(output):
-    """The failing tests' names and the last summary line, from the test run's output. Never the rest of it."""
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    names = [line.split()[1].split(" - ")[0] for line in lines
-             if line.startswith(("FAILED ", "ERROR ")) and len(line.split()) > 1]
-    shown = names[:MAX_FAILED_NAMES] + (["..."] if len(names) > MAX_FAILED_NAMES else [])
-    return "; ".join(shown + lines[-1:])
-
-
-def run_e2e(root, config):
-    """Run the test command on tests/e2e. Returns (result, what to say): green, red, timed-out or not-run.
-
-    Git's own variables stay out: during a commit they would point tests that use Git at this repo.
-    """
-    limit = gate_proof.TEST_TIMEOUT
-    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    try:
-        done = subprocess.run(gate_proof.command_for(config["test_command"], [E2E_FOLDER]), cwd=root,
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=limit, env=env)
-    except subprocess.TimeoutExpired:
-        return "timed-out", (f"the {E2E_FOLDER} tests ran over {limit}s and were stopped: run them yourself, "
-                             "fix what is slow or stuck, then commit")
-    except (OSError, ValueError) as err:
-        return "not-run", f"the {E2E_FOLDER} tests could not start: {err}"
-    if done.returncode == 0:
-        return "green", ""
-    return "red", f"{E2E_FOLDER} is red: {failed_summary(done.stdout + chr(10) + done.stderr)}"
-
-
-def check_e2e(root, config, session_id, adding=()):
-    """e2e before Claude's commit, when code is staged (or `adding`: about to be). A green run for this exact
-    code is not run again."""
-    if not (Path(root) / E2E_FOLDER).is_dir():
-        return
-    if not any(gate_core.matches(path, config["source_globs"]) for path in staged(root) + list(adding)):
-        return
-    if not config["test_command"].strip():
-        gate_core.finding(root, session_id, "FLAG", "e2e", "no test_command in gates.json, e2e not run")
-        return
-    code = gate_proof.code_id(root, config)
-    proof = gate_core.read_proof(root, "e2e")
-    if code and proof.get("code") == code and proof.get("command") == config["test_command"] \
-            and proof.get("result") == "green":
-        return
-    result, why = run_e2e(root, config)
-    if result == "green":
-        gate_core.save_proof(root, "e2e", {"code": code, "command": config["test_command"], "result": "green"})
-        gate_core.finding(root, session_id, "NOTED", "e2e", f"green, code {gate_proof.short(code)}")
-        return
-    gate_core.guard(root, session_id, "e2e", why)

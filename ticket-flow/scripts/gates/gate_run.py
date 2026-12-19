@@ -58,7 +58,6 @@ FIXES = {
     "add-all": "Name each file: git add a.py tests/test_a.py, then git commit -m \"...\" (no -a).",
     "git-push": "Don't push here: the user pushes. Only the user changes the Git: line in CLAUDE.md.",
     "git-line": "Ask the user to type the pick: main, no push   or   branch, push. Then write that line only.",
-    "e2e": "Make the e2e tests in tests/e2e pass, then commit again.",
     "test-delete": "Keep the test. A wrong test is fixed, never deleted; if it truly must go, ask the user.",
     "test-command": "Give the user this command to type themselves; Claude never runs set_test_command.py.",
     "gates-file": "Leave .claude/gates.json as it is. Tell the user what should change; they edit it.",

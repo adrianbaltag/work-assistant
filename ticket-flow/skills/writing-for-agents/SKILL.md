@@ -85,7 +85,9 @@ You win twice: fewer tokens, and a sharper hook for the agent to hang its thinki
 ## In this setup
 
 - Write in plain, simple English, like the rest of this setup's files.
-- Put the reason for a rule in an HTML comment that starts at the left edge, outside any code block: only then is it stripped and free.
+- Give the reason inside the rule, short (rule, because why): Claude judges the edge cases from it.
+- Old incident stories (a date, what went wrong) go in an HTML comment that starts at the left edge, outside any
+  code block: only there is it stripped, so Claude never pays for it.
 <!-- 2026-12-11: comments indented under a bullet in CLAUDE.md were still loaded; left-edge ones were not. -->
 <!-- Why code blocks: the docs say comments inside them are kept. -->
 - Fix a rule Claude ignores by shortening the file. Keep the volume level: no capitals, no "IMPORTANT".

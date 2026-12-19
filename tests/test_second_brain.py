@@ -240,10 +240,63 @@ def test_a_long_index_is_cut_to_its_headings_and_holds_lines(tmp_path):
     index = GOOD_INDEX.replace("## people", many + "\n## people")
     short = sb.index_for_claude(brain(tmp_path, index))
     assert len(short) <= sb.INDEX_BUDGET
-    assert "## servers\nHolds: where things run and where files live." in short
-    assert "## people\nHolds: who knows or owns what" in short
+    assert "- servers/ (101 pages; over 20: split it into subfolders): where things run and where files live." in short
+    assert "- people/ (0 pages): who knows or owns what" in short
     assert "Page 1" not in short
-    assert "read index.md for the list" in short
+    assert "read only its `## <folder>` block in index.md" in short
+
+
+# ---------- subfolders: a folder may hold folders, up to MAX_DEPTH deep ----------
+
+NESTED_INDEX = GOOD_INDEX + """
+## servers/lab
+Holds: lab boxes only.
+- [Lab box](servers/lab/box-1.md): the first lab box.
+"""
+
+
+def test_a_subfolder_with_its_heading_and_pages_has_no_problems(tmp_path):
+    folder = brain(tmp_path, NESTED_INDEX, pages=("servers/report-server.md", "servers/lab/box-1.md"))
+    assert sb.check_index(folder) == []
+
+
+def test_a_subfolder_without_a_heading_is_found(tmp_path):
+    folder = brain(tmp_path, pages=("servers/report-server.md", "servers/lab/box-1.md"))
+    assert sb.check_index(folder) == [
+        "Folder servers/lab/ has no `## servers/lab` heading in index.md: add the heading and a `Holds:` line."]
+
+
+def test_a_page_line_under_the_parent_heading_but_in_a_subfolder_is_found(tmp_path):
+    index = GOOD_INDEX.replace("folder by folder.\n", "folder by folder.\n- [Box](servers/lab/box-1.md): a box.\n")
+    index += "\n## servers/lab\nHolds: lab boxes only.\n"
+    folder = brain(tmp_path, index, pages=("servers/report-server.md", "servers/lab/box-1.md"))
+    assert sb.check_index(folder) == [
+        "Line 8 of index.md is under `## servers` but points into servers/lab/: move the line under `## servers/lab`."]
+
+
+def test_a_heading_too_deep_is_found(tmp_path):
+    index = GOOD_INDEX + "\n## servers/a/b/c\nHolds: too deep.\n"
+    folder = brain(tmp_path, index)
+    for part in ("servers/a/b/c",):
+        (folder / part).mkdir(parents=True)
+    for part in ("servers/a", "servers/a/b"):
+        index += f"\n## {part}\nHolds: a level.\n"
+    (folder / sb.INDEX).write_text(index, encoding="utf-8")
+    assert sb.check_index(folder) == [
+        "`## servers/a/b/c` in index.md is more than 3 folders deep: move its pages one level up, a deep path is hard "
+        "to find."]
+
+
+def test_the_map_is_a_tree_with_holds_lines_and_counts(tmp_path):
+    folder = brain(tmp_path, NESTED_INDEX + "\n## apis\nHolds: how to call each service.\n",
+                   pages=("servers/report-server.md", "servers/lab/box-1.md"))
+    (folder / "apis").mkdir()
+    assert sb.brain_map(folder) == [
+        "- apis/ (0 pages): how to call each service.",
+        "- people/ (0 pages): who knows or owns what, and how to reach them.",
+        "- servers/ (1 pages): where things run and where files live.",
+        "  - servers/lab/ (1 pages): lab boxes only.",
+    ]
 
 
 def test_index_for_claude_with_no_index_says_what_to_fix(tmp_path):

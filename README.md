@@ -464,9 +464,8 @@ Good to know:
   `"new_guards": "off"`). No line yet: Claude asks you which at the start. Type `main, no push` or `branch, push`
   yourself; Claude adds only that line. From 0.3.3 Claude also asks in a git repo with no `.claude\gates.json`,
   and a push refused for a missing line says to ask you. The pasted `work_repos\CLAUDE.md` block says the same.
-- **Test rules (ticket-flow 0.2.34).** Before Claude commits code, the tests in `tests\e2e` run (if
-  that folder exists); red stops the commit, also when `git add` and `git commit` are joined in one
-  command (0.2.36), or when `git commit app.py` names the files (0.2.37). Claude can't delete a test file. No test command set
+- **Test rules (ticket-flow 0.2.34).** Claude can't delete a test file. From 0.3.7 a commit no longer runs
+  the tests in `tests\e2e`: run them yourself, only before shipping. No test command set
   yet: Claude finds it and gives you one line to type yourself, for example
   `python <plugin folder>\scripts\set_test_command.py "python -m pytest -q"`. It saves the command in
   the project's `.claude\gates.json`, which only you change.

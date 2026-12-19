@@ -3,11 +3,13 @@
 Local Flask page over the user's project notes: dashboard + CRUD, Ask Claude, Slack button.
 Runs on each colleague's own WORK laptop (Windows, Python 3.10). Built and tested on the Mac first.
 Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
+Notes for this project (requirements, plan, handoff): second brain, projects/work-assistant/.
 
 ## Run and test
 
 - Tests: `.venv/bin/python -m pytest` (Mac). All must pass before any commit.
   The second brain is off in tests unless a test is marked `real_brain` (`tests/conftest.py`).
+  Browser tests (`tests/e2e`) are left out of that run; run them by name (`pytest tests/e2e`) only before shipping.
 - App: `.venv/bin/python app.py` → http://127.0.0.1:5050. Restart it after every code change.
 - Ruff: `ruff check --select T201,LOG,G <files>` (ruff is global, not in `.venv`).
 - Setup check with real logins: `.venv/bin/python check_setup.py` (sends one tiny real Claude message).
@@ -17,7 +19,7 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   A skill that runs a script: add `--allowedTools "Bash(python3:*)"`, or `claude -p` refuses the command.
 - A Mac live try uses the real work folder (`settings.ini`). A made-up folder left in it gets a dashboard card at
   the next session start: move out the folder and its card after.
-  <!-- Retro 2026-12-09: the bring-in-repo try left a test card on the real dashboard; the first try was refused. -->
+<!-- Retro 2026-12-09: the bring-in-repo try left a test card on the real dashboard; the first try was refused. -->
 - Read a live try's log: add `--output-format stream-json --verbose > try.jsonl`, then
   `.venv/bin/python tools/live_try_log.py try.jsonl` (tool calls by agent, errors, replies).
 - Hook try without Claude (Claude may refuse before a hook fires): pipe the event JSON to
@@ -59,8 +61,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
   start from `ticket-flow/startup-note.md`, his `quick fix` opening the gate). No Flask.
 - `ticket-flow/scripts/glue.py`: a ticket's `script/src` -> one file in `script/standalone/`; `--check` runs
   `script/tests` on src and on the glued file (`glue_shim.py` loads it under every src module name).
-- `ticket-flow/`: the Claude Code plugin (3 ticket skills + flowchart + ui-standards + second-brain + bring-in-repo + writing-for-agents + handoff + grilling, grill-me,
-  domain-modeling + systematic-debugging, tdd, research + retro, wait-what, to-questionnaire, caveman, strict reviewer, `hooks/hooks.json`, the `plain-short` output style in `output-styles/`). Every
+- `ticket-flow/`: the Claude Code plugin (skills in `skills/`, agents in `agents/`, `hooks/hooks.json`, the `plain-short`
+  output style in `output-styles/`; `PACK` in `tools/check_pack.py` lists every file it must hold). Every
   hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`;
   `gate_ui.py` = ui-standards' pictures hand + page guards, its mock-up yes via `skills/ui-standards/scripts/mockup_yes.py`;
   `skills/flowchart/scripts/check_chart.py` = the 7 chart checks, run before a chart write by `gate_chart.py`;
@@ -72,8 +74,8 @@ Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
 - `mac-only/`: personal Mac things, outside the plugin: `skills/decide/` (/decide) and `PYTHON_UTILS/fan_out.py`. He
   installs them by hand (`~/.claude/skills/`, `~/PYTHON_UTILS/`). Tests: `tests/mac_only/`.
 - `work_repos_rules.md`: the block people paste into `work_repos\CLAUDE.md`. A change to the gate, or to what
-  Claude needs in every work_repos session, also goes here. Both READMEs get every ticket-flow change.
-  <!-- 2026-12-05: rules only a skill uses stay in the skill; the block is read in every session. -->
+  Claude needs in every work_repos session, also goes here. Rules only a skill uses stay in that skill: the block
+  is read in every session. Both READMEs get every ticket-flow change.
 - `check_setup.py`: setup checks; `SLACK_SCOPES` must match `slack-app-manifest.json` (a test enforces it).
 - `static/*.js`, `templates/index.html`: the page. The user doesn't write JS: keep it plain and commented.
 
@@ -83,10 +85,10 @@ Git: branch, push
 
 - PUBLIC repo: never commit tokens, real Slack workspace/user/channel IDs, or company URLs. Tests use made-up IDs.
 - Text or code copied from another project ships with its licence file: check this in the plan.
-  <!-- Retro 2026-12-05: a draw.io side file (Apache-2.0) reached review before anyone asked. -->
+<!-- Retro 2026-12-05: a draw.io side file (Apache-2.0) reached review before anyone asked. -->
 - Target = Windows PowerShell + Python 3.10: no 3.11+ syntax; paths via pathlib; README commands in PowerShell.
   Tests compare paths as `Path` objects or with `.as_posix()`, never as text with `/`.
-  <!-- Retro 2026-12-09: a test helper compared `dev/scratch.py` as text; it would fail on Windows only. -->
+<!-- Retro 2026-12-09: a test helper compared `dev/scratch.py` as text; it would fail on Windows only. -->
 - Tests never touch the network: Claude and Slack clients are always fakes passed in.
 - Every error a person can see is plain English and says what to do.
 - `settings.ini` = key=value lines, no [section]; it is gitignored. New settings go in `settings.ini.example` with a comment.
@@ -95,7 +97,7 @@ Git: branch, push
 - Slack: one app per person (Socket Mode spreads events across every connected copy of an app).
 - Ticket-flow behaviour that is mechanical (edit a file, check a branch or a path) goes in a hook with unit
   tests; skill text is only for judgment.
-  <!-- Retro 2026-12-05: .gitignore lines as skill text took 4 review rounds of edge cases; a hook ended it. -->
+<!-- Retro 2026-12-05: .gitignore lines as skill text took 4 review rounds of edge cases; a hook ended it. -->
 
 <!-- handoffs/ (gitignored) holds session handoffs and probe logs with real IDs: never commit it. -->
 <!-- The Stop hook in .claude/settings.local.json is Mac-only, so it lives in a gitignored file. -->
