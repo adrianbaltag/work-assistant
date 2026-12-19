@@ -4,35 +4,11 @@
       { "hooks": [ { "type": "command", "timeout": 30,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
-    "UserPromptSubmit": [
-      { "hooks": [ { "type": "command", "timeout": 30,
-          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
-    ],
     "PreToolUse": [
-      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|SubagentHandback|Bash|Agent|Task",
-        "hooks": [ { "type": "command", "timeout": 330,
-          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
-    ],
-    "PostToolUse": [
-      { "matcher": "Write|Edit|MultiEdit|Skill|SubagentHandback|Agent|Task",
-        "hooks": [ { "type": "command", "timeout": 330,
-          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
-    ],
-    "Stop": [
-      { "hooks": [ { "type": "command", "timeout": 330,
-          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
-    ],
-    "SessionEnd": [
-      { "hooks": [ { "type": "command", "timeout": 30,
-          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
-    ],
-    "SubagentStart": [
-      { "matcher": "code-reviewer|ticket-flow:code-reviewer",
+      { "matcher": "Bash",
         "hooks": [ { "type": "command", "timeout": 30,
-          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
-    ],
-    "SubagentStop": [
-      { "matcher": "code-reviewer|ticket-flow:code-reviewer|summary-checker|ticket-flow:summary-checker|summary-reader|ticket-flow:summary-reader",
+          "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] },
+      { "matcher": "Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [ { "type": "command", "timeout": 30,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ]

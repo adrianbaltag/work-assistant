@@ -1,0 +1,431 @@
+"""M4 of the brain-first redesign: the plugin runs four hooks (session start and three guards), and the gates leave.
+
+Every test builds a made-up brain, a made-up Work Assistant folder (its settings.ini) and, where it needs one, a
+made-up repo with real git in tmp_path. The hooks are sent their events through door.py's main, as Claude Code does.
+"""
+import io
+import json
+import subprocess
+import sys
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+PLUGIN = REPO / "ticket-flow"
+sys.path.insert(0, str(PLUGIN / "scripts"))
+
+import door  # noqa: E402
+import guards  # noqa: E402
+import session_start  # noqa: E402
+
+NOW = datetime(2026, 12, 19, 14, 30, tzinfo=timezone.utc)      # 09:30 in New York, on any laptop's clock
+STAMP = "12/19/2026 09:30 EST"
+
+INDEX = """# Second brain: index
+
+## paths
+Holds: folders and shares: what is in each one.
+- [Prod share | prod](paths/prod.md): the Z: share where the jobs run
+
+## session_handoffs
+Holds: one page per Claude session.
+{handoffs}
+"""
+
+HANDOFF = """# late-orders: handoff
+
+## Now working on
+M2 — email the report
+
+## Next up
+M3 — the hourly job
+
+## Last update
+- 2026-12-18 — M1 ticked, 6 tests pass
+- 2026-12-10 — plan approved
+
+## Parked
+Ask Dana about the old csv format
+"""
+
+REQUIREMENTS = """# late-orders — requirements
+
+## Milestones
+- [x] M1 — read the orders file · Done when: 6 tests pass
+- [ ] M2 — email the report · Done when: 3 tests pass
+- [ ] M3 — the hourly job · Done when: user check
+
+## The ticket, as pasted (never change)
+Please send the late orders every hour. - [ ] M9 — not a real milestone
+"""
+
+
+def handoff_line(day, hour):
+    return (f"- [Session handoff 12/{day:02d}/2026 {hour:02d}:00 EST](session_handoffs/"
+            f"handoff-12-{day:02d}-2026_{hour:02d}00_EST.md): 12/{day:02d}/2026 {hour:02d}:00 EST: session {day}")
+
+
+def git(folder, *args):
+    subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True)
+
+
+@pytest.fixture
+def setup(tmp_path):
+    """(home, brain, work_repos): a Work Assistant folder whose settings.ini names a made-up brain and work_repos."""
+    brain, work_repos, home = tmp_path / "brain", tmp_path / "work_repos", tmp_path / "wa"
+    for folder in (brain / "projects", work_repos, home):
+        folder.mkdir(parents=True)
+    (brain / "index.md").write_text(INDEX.format(handoffs=handoff_line(17, 22)), encoding="utf-8")
+    (home / "settings.ini").write_text(f"brain_folder={brain}\nwork_repos_folder={work_repos}\n", encoding="utf-8")
+    return home, brain, work_repos
+
+
+def make_repo(work_repos, name="late-orders"):
+    repo = work_repos / name
+    repo.mkdir()
+    git(repo, "init", "-q")
+    git(repo, "config", "user.email", "test@example.com")
+    git(repo, "config", "user.name", "Test")
+    (repo / "app.py").write_text("print('hi')\n", encoding="utf-8")
+    git(repo, "add", "app.py")
+    git(repo, "commit", "-q", "-m", "first")
+    return repo
+
+
+def brain_project(brain, name="late-orders"):
+    folder = brain / "projects" / name
+    folder.mkdir()
+    (folder / "overview.md").write_text("---\ntitle: Late orders\n---\n\n## Goal\nSend them.\n", encoding="utf-8")
+    (folder / "handoff.md").write_text(HANDOFF, encoding="utf-8")
+    (folder / "requirements.md").write_text(REQUIREMENTS, encoding="utf-8")
+    (folder / "decisions.md").write_text("# decisions\n", encoding="utf-8")
+    return folder
+
+
+def send(event, home, tmp_path):
+    """Send one hook event through door.py. Returns (exit code, the JSON answer or None, Claude's folder)."""
+    out, claude = io.StringIO(), tmp_path / "claude"
+    code = door.main(stdin=io.StringIO(json.dumps(event)), env={"CLAUDE_CONFIG_DIR": str(claude)},
+                     home=home, out=out, err=io.StringIO())
+    return code, (json.loads(out.getvalue()) if out.getvalue().strip() else None), claude
+
+
+def denied(answer):
+    inner = (answer or {}).get("hookSpecificOutput") or {}
+    return inner.get("permissionDecisionReason", "") if inner.get("permissionDecision") == "deny" else ""
+
+
+def bash(command, cwd="/tmp"):
+    return {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}
+
+
+# ---------- hooks.json ----------
+
+def test_hooks_json_runs_only_session_start_and_three_guards():
+    hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    assert set(hooks) == {"SessionStart", "PreToolUse"}
+    assert [group.get("matcher") for group in hooks["SessionStart"]] == [None]
+    assert sorted(group["matcher"] for group in hooks["PreToolUse"]) == ["Bash", "Write|Edit|MultiEdit|NotebookEdit"]
+    for groups in hooks.values():
+        for group in groups:
+            assert [hook["args"] for hook in group["hooks"]] == [["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"]]
+
+
+# ---------- session start ----------
+
+def test_session_start_hands_the_time_and_the_brain_index(setup, tmp_path):
+    home, brain, _ = setup
+    text = session_start.text(tmp_path, home, NOW)
+    assert f"Now: {STAMP}" in text
+    assert str(brain) in text
+    assert "- [Prod share | prod](paths/prod.md): the Z: share where the jobs run" in text
+    assert "session 17" in text
+
+
+def test_only_the_last_10_session_handoffs_are_handed(setup, tmp_path):
+    home, brain, _ = setup
+    lines = "\n".join(handoff_line(day, 10) for day in range(1, 13))
+    (brain / "index.md").write_text(INDEX.format(handoffs=lines), encoding="utf-8")
+    text = session_start.text(tmp_path, home, NOW)
+    assert "session 12" in text and "session 3" in text
+    assert "session 2:" not in text.replace("session 12", "")
+    assert "2 older handoffs" in text
+
+
+def test_a_long_index_is_handed_as_the_folder_map(setup, tmp_path):
+    home, brain, _ = setup
+    pages = "\n".join(f"- [Page {n}](paths/page-{n}.md): what page {n} holds, in a long line" for n in range(150))
+    (brain / "index.md").write_text(INDEX.format(handoffs=handoff_line(17, 22)).replace(
+        "- [Prod share", pages + "\n- [Prod share"), encoding="utf-8")
+    text = session_start.text(tmp_path, home, NOW)
+    assert "folder map" in text
+    assert "- paths/ (151 pages; over 20: split it into subfolders): folders and shares: what is in each one." in text
+    assert "page-7.md" not in text
+    assert "session 17" in text
+
+
+def test_session_start_lists_the_open_todos_numbered(setup, tmp_path):
+    home, brain, _ = setup
+    (brain / "todos.md").write_text("# To do\n\n- [ ] call the vendor\n- [x] send the report\n- [ ] (high) fix "
+                                    "the job\n", encoding="utf-8")
+    text = session_start.text(tmp_path, home, NOW)
+    assert "1. call the vendor\n2. (high) fix the job" in text
+    assert "send the report" not in text
+    assert "show the user this numbered To do list and ask which one to work on" in text
+
+
+def test_in_a_repo_session_start_hands_the_short_parts(setup):
+    home, brain, work_repos = setup
+    repo = make_repo(work_repos)
+    folder = brain_project(brain)
+    (folder / "handoff.md").write_text(HANDOFF, encoding="utf-8")       # newer than the commit: not behind
+    text = session_start.text(repo / "app.py", home, NOW).replace("\\", "/")
+    assert "projects/late-orders/" in text
+    assert "Now working on: M2 — email the report" in text
+    assert "Next up: M3 — the hourly job" in text
+    assert "Last update: 2026-12-18 — M1 ticked, 6 tests pass" in text
+    assert "- [ ] M2 — email the report · Done when: 3 tests pass\n- [ ] M3 — the hourly job" in text
+    assert "decisions.md" in text and "overview.md" in text
+    assert "Notes behind" not in text
+
+
+def test_the_short_parts_leave_out_the_rest_of_the_pages(setup):
+    home, brain, work_repos = setup
+    repo = make_repo(work_repos)
+    brain_project(brain)
+    text = session_start.text(repo, home, NOW)
+    assert "Ask Dana about the old csv format" not in text
+    assert "Please send the late orders" not in text
+    assert "M9" not in text
+    assert "M1 — read the orders file" not in text
+    assert "plan approved" not in text
+
+
+def test_a_repo_found_by_the_overview_repo_line(setup, tmp_path):
+    home, brain, _ = setup
+    repo = make_repo(tmp_path, "elsewhere")
+    folder = brain_project(brain, "orders-job")
+    (folder / "overview.md").write_text(f"---\ntitle: Orders\nrepo: {repo}\n---\n\n## Goal\nx\n", encoding="utf-8")
+    text = session_start.text(repo, home, NOW).replace("\\", "/")
+    assert "projects/orders-job/" in text
+    assert "Now working on: M2 — email the report" in text
+
+
+def test_in_a_repo_with_no_brain_folder_session_start_says_so(setup):
+    home, brain, work_repos = setup
+    repo = make_repo(work_repos)
+    text = session_start.text(repo, home, NOW).replace("\\", "/")
+    assert "The repo late-orders has no brain folder projects/late-orders/" in text
+    assert "Now working on" not in text
+
+
+def test_notes_behind_are_named_with_the_offer_and_nothing_is_refused(setup, tmp_path):
+    home, brain, work_repos = setup
+    folder = brain_project(brain)
+    old = datetime(2026, 1, 1).timestamp()
+    os.utime(folder / "handoff.md", (old, old))
+    repo = make_repo(work_repos)
+    text = session_start.text(repo, home, NOW)
+    assert "Notes behind: handoff.md is older than the newest commit" in text
+    assert "offer to write the missing Last update lines from the commits" in text
+    code, answer, _ = send({"hook_event_name": "SessionStart", "cwd": str(repo)}, home, tmp_path)
+    assert code == 0 and not denied(answer)
+    assert "Notes behind" in answer["hookSpecificOutput"]["additionalContext"]
+
+
+def test_what_the_check_says_about_this_repo_is_handed(setup):
+    home, brain, work_repos = setup
+    folder = brain_project(brain)
+    repo = make_repo(work_repos)
+    (repo / "tracking_log.md").write_text("old notes\n", encoding="utf-8")
+    make_repo(work_repos, "other-repo")              # the check names it too, but it is not this repo
+    text = session_start.text(repo, home, NOW)
+    assert "still holds tracking_log.md" in text
+    assert "other-repo" not in text
+    assert folder.is_dir()
+
+
+def test_outside_a_repo_no_project_part_is_handed(setup, tmp_path):
+    home, brain, _ = setup
+    brain_project(brain)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    text = session_start.text(plain, home, NOW)
+    assert "Now working on" not in text
+    assert "brain folder projects" not in text
+    assert f"Now: {STAMP}" in text
+
+
+def test_the_whole_text_stays_under_10000_characters(setup):
+    home, brain, work_repos = setup
+    pages = "\n".join(f"- [Page {n}](paths/page-{n}.md): " + "x" * 90 for n in range(300))
+    handoffs = "\n".join(handoff_line(day, hour) + " " + "y" * 300 for day in range(1, 29) for hour in (9, 21))
+    (brain / "index.md").write_text(INDEX.format(handoffs=handoffs).replace("- [Prod share", pages + "\n- [Prod"),
+                                    encoding="utf-8")
+    (brain / "todos.md").write_text("".join(f"- [ ] todo {n} " + "z" * 200 + "\n" for n in range(80)),
+                                    encoding="utf-8")
+    repo = make_repo(work_repos)
+    folder = brain_project(brain)
+    (folder / "handoff.md").write_text(HANDOFF.replace("M2 — email the report", "w" * 3000), encoding="utf-8")
+    text = session_start.text(repo, home, NOW)
+    assert len(text) < 10_000
+    assert text.startswith(f"Now: {STAMP}")
+
+
+def test_no_brain_folder_setting_makes_session_start_say_what_to_fix(setup, tmp_path):
+    home, _, _ = setup
+    (home / "settings.ini").write_text("work_repos_folder=x\n", encoding="utf-8")
+    text = session_start.text(tmp_path, home, NOW)
+    assert f"Now: {STAMP}" in text
+    assert "settings.ini has no brain_folder= line: add one" in text
+
+
+# ---------- the git guards ----------
+
+@pytest.mark.parametrize("command", [
+    "git push --force", "git push -f origin main", "git push --force-with-lease", "git push origin +main",
+    "git push -uf origin x", "git -C some/dir push -f", "cd x && git push --force"])
+def test_a_force_push_is_refused(command):
+    assert guards.force_push(command)
+
+
+@pytest.mark.parametrize("command", ["git push", "git push -u origin rebuild/brain-first", "git push origin main"])
+def test_a_plain_push_goes_through(command):
+    assert guards.force_push(command) == ""
+
+
+@pytest.mark.parametrize("command", [
+    "git add .", "git add -A", "git add --all", "git add *", "git commit -a -m x", "git commit -am 'save'",
+    "git add app.py && git add ."])
+def test_git_add_dot_and_add_all_are_refused(command):
+    assert guards.adds_all(command)
+
+
+@pytest.mark.parametrize("command", ["git add app.py tests/test_app.py", "git commit -m 'add all of it'",
+                                     "git add ./app.py"])
+def test_git_add_by_name_goes_through(command):
+    assert guards.adds_all(command) == ""
+
+
+@pytest.mark.parametrize("command", [
+    'git commit -m "never git push -f here"', "echo git push --force", "git commit -m 'git add .'",
+    "cat <<'EOF' > notes.txt\ngit push --force\ngit add .\nEOF", 'git commit -m "$(cat <<\'EOF\'\ngit add -A\nEOF\n)"'])
+def test_a_git_word_inside_a_message_or_heredoc_is_not_a_command(command):
+    assert guards.force_push(command) == ""
+    assert guards.adds_all(command) == ""
+
+
+# ---------- the secret guard ----------
+
+SECRET = "the vendor login: password: Summer2026!"
+
+
+def write(path, content):
+    return {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": "/tmp",
+            "tool_input": {"file_path": str(path), "content": content}}
+
+
+def edit(path, new):
+    return {"hook_event_name": "PreToolUse", "tool_name": "Edit", "cwd": "/tmp",
+            "tool_input": {"file_path": str(path), "old_string": "x", "new_string": new}}
+
+
+def test_a_secret_shaped_value_written_into_the_brain_is_refused(tmp_path):
+    brain = tmp_path / "brain"
+    assert guards.secret_in_brain(write(brain / "apis" / "vendor.md", SECRET), brain)
+    assert guards.secret_in_brain(edit(brain / "apis" / "vendor.md", SECRET), brain)
+    multi = {"hook_event_name": "PreToolUse", "tool_name": "MultiEdit", "tool_input": {
+        "file_path": str(brain / "x.md"), "edits": [{"old_string": "a", "new_string": "ok"},
+                                                     {"old_string": "b", "new_string": SECRET}]}}
+    assert guards.secret_in_brain(multi, brain)
+
+
+def test_the_same_value_outside_the_brain_goes_through(tmp_path):
+    brain = tmp_path / "brain"
+    assert guards.secret_in_brain(write(tmp_path / "repo" / "notes.md", SECRET), brain) == ""
+    assert guards.secret_in_brain(write(tmp_path / "brain-old" / "x.md", SECRET), brain) == ""
+    assert guards.secret_in_brain(bash(f"echo '{SECRET}' > {tmp_path / 'repo' / 'x.md'}"), brain) == ""
+
+
+@pytest.mark.parametrize("value", ["password: <ask the lead>", "password=$TOKEN", "token: ${VAULT_TOKEN}"])
+def test_a_placeholder_is_no_secret(tmp_path, value):
+    brain = tmp_path / "brain"
+    assert guards.secret_in_brain(write(brain / "apis" / "vendor.md", value), brain) == ""
+
+
+def test_a_shell_command_that_writes_a_secret_into_the_brain_is_refused(tmp_path):
+    brain = tmp_path / "brain"
+    assert guards.secret_in_brain(bash(f"echo '{SECRET}' >> {brain / 'apis' / 'vendor.md'}"), brain)
+    assert guards.secret_in_brain(bash(f"echo 'password: <ask>' >> {brain / 'apis' / 'vendor.md'}"), brain) == ""
+
+
+def test_a_shell_command_run_inside_the_brain_is_judged(tmp_path):
+    brain = tmp_path / "brain"
+    assert guards.secret_in_brain(bash(f"echo '{SECRET}' >> apis/vendor.md", cwd=str(brain)), brain)
+    assert guards.secret_in_brain(bash(f"echo '{SECRET}' >> x.md", cwd=str(brain / "apis")), brain)
+    assert guards.secret_in_brain(bash(f"echo '{SECRET}' >> x.md", cwd=str(tmp_path / "repo")), brain) == ""
+
+
+@pytest.mark.parametrize("spelling", ["$HOME/{rest}", "${{HOME}}/{rest}", '"$HOME/{rest}"', "$env:USERPROFILE\\{win}",
+                                      "%USERPROFILE%\\{win}"])
+def test_a_brain_path_written_with_the_home_variable_is_judged(spelling):
+    brain = Path.home() / "Desktop" / "_2nd_brain"
+    target = spelling.format(rest="Desktop/_2nd_brain/apis/x.md", win="Desktop\\_2nd_brain\\apis\\x.md")
+    assert guards.secret_in_brain(bash(f"echo '{SECRET}' >> {target}"), brain)
+    other = spelling.format(rest="Desktop/other/x.md", win="Desktop\\other\\x.md")
+    assert guards.secret_in_brain(bash(f"echo '{SECRET}' >> {other}"), brain) == ""
+
+
+def test_a_windows_path_and_capitals_still_name_the_brain():
+    brain = Path(r"C:\Users\me\Desktop\_2nd_brain")
+    assert guards.secret_in_brain(write(r"c:\users\ME\desktop\_2ND_BRAIN\apis\vendor.md", SECRET), brain)
+    assert guards.secret_in_brain(write("C:/Users/me/Desktop/_2nd_brain/apis/vendor.md", SECRET), brain)
+    assert guards.secret_in_brain(bash(f"Add-Content C:\\USERS\\me\\Desktop\\_2nd_brain\\x.md '{SECRET}'"), brain)
+    assert guards.secret_in_brain(write(r"C:\Users\me\Desktop\other\x.md", SECRET), brain) == ""
+
+
+# ---------- the door ----------
+
+def test_a_refusal_says_what_to_do_in_plain_english(setup, tmp_path):
+    home, brain, _ = setup
+    for event in (bash("git push --force"), bash("git add ."), write(brain / "apis" / "x.md", SECRET)):
+        code, answer, _ = send(event, home, tmp_path)
+        reason = denied(answer)
+        assert code == 0 and answer["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
+        assert reason.count(". ") <= 1 and reason.endswith(".")          # one sentence
+        assert any(word in reason for word in ("instead", "name the files", "push without"))
+    code, answer, _ = send(bash("git add app.py"), home, tmp_path)
+    assert code == 0 and answer is None
+
+
+def test_a_crash_in_a_hook_refuses_nothing_and_is_logged(setup, tmp_path):
+    home, _, _ = setup
+    code, answer, claude = send({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": ["x"]},
+                                home, tmp_path)
+    assert code == 0 and not denied(answer)
+    log = (claude / "state" / "ticket-flow-errors.log").read_text(encoding="utf-8")
+    assert "Traceback" in log and "PreToolUse" in log
+    code, answer, _ = send({"hook_event_name": "SessionStart", "cwd": 42}, home, tmp_path)
+    assert code == 0 and not denied(answer)
+
+
+def test_without_the_work_assistant_folder_the_guards_still_run(tmp_path):
+    out = io.StringIO()
+    code = door.main(stdin=io.StringIO(json.dumps(bash("git push -f"))), env={"CLAUDE_CONFIG_DIR": str(tmp_path)},
+                     home=None, out=out, err=io.StringIO())
+    assert code == 0 and denied(json.loads(out.getvalue()))
+
+
+def test_the_gates_and_the_old_hooks_are_gone_from_the_plugin():
+    gone = ["ticket-flow/scripts/gates", "work_repos_hooks.py", "handoff.py", "dashboard_inbox.py",
+            "ticket-flow/startup-note.md", "ticket-flow/skills/ui-standards/scripts/mockup_yes.py", "tests/gates",
+            *(f"ticket-flow/scripts/{name}.py" for name in ("swap_handoff", "his_yes", "set_test_command",
+                                                             "small_helpers", "doctor_due", "helper_checks",
+                                                             "statusline"))]
+    assert [name for name in gone if (REPO / name).exists()] == []
+    scripts = sorted(path.name for path in (PLUGIN / "scripts").glob("*.py"))
+    assert scripts == ["brain_save.py", "door.py", "glue.py", "glue_shim.py", "guards.py", "run_bring_in.py",
+                       "run_hook.py", "run_ticket_start.py", "session_start.py"]

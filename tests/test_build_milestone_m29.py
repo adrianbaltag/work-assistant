@@ -6,10 +6,7 @@ and the 3 faults of build-milestone (SH L702-709). Made-up tickets only.
     fault 2: the log line after a tick reads `<proof>, <review>` in the skill, the tick text and the stop reminder
     fault 3: a picked-up milestone runs the proof and a repair check again only when a finding is open
 """
-import work_repos_hooks as hooks
-from test_hooks_handoff import NOW, handoff_ticket
 from test_ticket_flow import PLUGIN, between, item, one_line, section, side_file, skill_text, table_row
-from test_work_repos_hooks import REQS, SESSION, begin, stop, tick
 
 
 def repair_check():
@@ -71,45 +68,12 @@ def test_flow_feedback_is_gone_everywhere_and_retro_is_named_at_the_close():
 
 # ---------- fault 1: after the last milestone, part 1 of the close, then stop ----------
 
-def test_the_last_tick_says_do_part_1_of_the_close_then_stop(tmp_path):
-    settings, work = handoff_ticket(tmp_path)
-    (work / "requirements.md").write_text(REQS.replace("- [ ] M3", "- [x] M3"), encoding="utf-8")
-    begin(settings, work)
-    said = hooks.after_edit({"session_id": SESSION, "cwd": str(work), "tool_name": "Edit",
-                             "tool_input": {"file_path": str(tick(work))}}, NOW)
-
-    last = one_line(said)
-    assert 'the last milestone: do part 1 of "Closing the ticket"' in last
-    assert "not a milestone" in last and last.index("part 1") < last.index("then STOP")
-
-
-def test_a_tick_that_is_not_the_last_says_nothing_about_the_close(tmp_path):
-    settings, work = handoff_ticket(tmp_path)
-    begin(settings, work)
-    said = hooks.after_edit({"session_id": SESSION, "cwd": str(work), "tool_name": "Edit",
-                             "tool_input": {"file_path": str(tick(work))}}, NOW)
-
-    assert "Closing the ticket" not in said and "then STOP" in said
-
 
 def test_the_skill_says_the_same_about_the_last_milestone():
     step_6 = one_line(section(skill_text("build-milestone"), "Step 6"))
 
     assert 'If that was the last milestone, do part 1 of "Closing the ticket" now' in step_6
     assert "not a milestone" in step_6 and "The hook's tick text says the same" in step_6
-
-
-# ---------- fault 2: one log line shape after a tick ----------
-
-def test_the_stop_reminder_asks_for_the_same_log_line_as_the_skill(tmp_path):
-    settings, work = handoff_ticket(tmp_path)
-    begin(settings, work)
-    tick(work)
-    _, message = stop(settings, work)
-
-    assert "`2026-10-23 — M2 ticked, <proof>, <review>`" in message
-    assert "`YYYY-MM-DD — M<n> ticked, <proof>, <review>`" in one_line(section(skill_text("build-milestone"), "Step 6"))
-    assert "ticked, <proof>, <review>" in hooks.TICKED
 
 
 # ---------- fault 3: a picked-up milestone runs proof + repair check only when a finding is open ----------

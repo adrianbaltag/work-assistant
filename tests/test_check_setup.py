@@ -460,7 +460,7 @@ def app_folder(tmp_path, version="0.1.0"):
     (here / "ticket-flow" / ".claude-plugin").mkdir(parents=True)
     (here / "ticket-flow" / ".claude-plugin" / "plugin.json").write_text(
         json.dumps({"name": "ticket-flow", "version": version}), encoding="utf-8")
-    (here / "work_repos_hooks.py").write_text("# the hooks\n", encoding="utf-8")
+    (here / "brain_projects.py").write_text("# the hooks\n", encoding="utf-8")
     return here
 
 

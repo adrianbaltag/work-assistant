@@ -37,8 +37,6 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
   does not fit between work_repos and the brain. Pure Python, no Flask. The dashboard reads it (git of all repos
   at once, 5 s per repo in all) and every button writes through it (`refuse_secret`: no secret-shaped text goes
   in; `card_stamp` = the version of overview.md + handoff.md for the 409 check).
-- `handoff.py`: the handoff file (`handoffs/HANDOFF.md`): its agreed shape, tick boxes, time stamp, `.gitignore` lines.
-  Pure Python, no Flask. The plugin's `scripts/swap_handoff.py` moves it, after a yes `scripts/his_yes.py` checked.
 - `prod_folder.py`: the PROD_SCRIPTS folder (found by its hidden tag file); ✓ Complete moves a repo there (the
   overview's `repo:` line then names it) and the brain folder to `completed_projects/`; Restore (`app.py`) moves both
   back, the repo only from a tagged folder.
@@ -61,29 +59,24 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 - `claude_chat.py`: Ask Claude; `plain_error` = the one place for Claude error wording.
 - `slack_inbox.py`: Slack rules (what glows, rows, catch-up, read check), no threads; `plain_error` for Slack.
 - `slack_live.py`: Slack background part (Socket Mode / backup polling, rate gate).
-- `project_note.py`: the old copy step (cards). The app no longer uses it; the old hooks and the skills' scripts
-  still import it until M5 deletes it.
+- `project_note.py`: the old copy step (cards). The app no longer uses it; the skills' scripts still import it until
+  M5 deletes it.
 - `second_brain.py`: the second brain (`brain_folder=` in settings.ini, its own place): starter folder, index check,
   secret shapes, `usage.log` + New York stamp; a project folder (it holds `overview.md`) has one index line and
   no heading (`project_folder_map`); `move_project_folder` (✓ Complete / Restore move
   `projects/NAME/` and its index line, all or nothing). Pure Python.
-- `dashboard_inbox.py`: the old Note / Blocker message files for Claude. The app no longer writes them (a Note is a
-  Last update line in the brain's handoff.md); only the old hooks read it, until M4 deletes it.
-- `work_repos_hooks.py`: the Claude Code hooks (dashboard sync, next step, the gate, milestone guard,
-  dashboard messages handed to Claude, the plan guards, the `reopen:` hand-off, the start-up note first at session
-  start from `ticket-flow/startup-note.md`, his `quick fix` opening the gate). No Flask.
 - `ticket-flow/scripts/glue.py`: a ticket's `script/src` -> one file in `script/standalone/`; `--check` runs
   `script/tests` on src and on the glued file (`glue_shim.py` loads it under every src module name).
 - `ticket-flow/`: the Claude Code plugin (skills in `skills/`, agents in `agents/`, `hooks/hooks.json`, the `plain-short`
-  output style in `output-styles/`; `PACK` in `tools/check_pack.py` lists every file it must hold). Every
-  hook runs `scripts/door.py`: one Python, the ticket half (`work_repos_hooks.py`) + the gates half (`scripts/gates/`;
-  `gate_ui.py` = ui-standards' pictures hand + page guards, its mock-up yes via `skills/ui-standards/scripts/mockup_yes.py`;
-  `skills/flowchart/scripts/check_chart.py` = the 7 chart checks, run before a chart write by `gate_chart.py`;
-  `scripts/helper_checks.py` = the summary helpers' stops (door, SubagentStop), read by `brain_save.py story`)
-  + the helpers half (`scripts/small_helpers.py`, every folder). Bump `version` in
+  output style in `output-styles/`; `PACK` in `tools/check_pack.py` lists every file it must hold). Four hooks, every
+  one runs `scripts/door.py`: SessionStart hands `scripts/session_start.py`'s text (time, brain index, To do, the
+  repo's brain folder in short); PreToolUse on Bash and on Write|Edit|MultiEdit|NotebookEdit runs `scripts/guards.py`
+  (force push, `git add .` / `commit -a`, a secret written into the brain). A crash refuses nothing and is logged in
+  `~/.claude/state/ticket-flow-errors.log`. `scripts/run_hook.py` finds the Work Assistant folder (it holds
+  `brain_projects.py`). `skills/flowchart/scripts/check_chart.py` = the 7 chart checks. Bump `version` in
   `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
   Small helpers: `skills/writing-for-agents/scripts/check_labels.py` (skill labels), `skills/retro/scripts/skill_runs.py`
-  (skill fixes), `scripts/doctor_due.py` (the /doctor reminder).
+  (skill fixes).
 - `mac-only/`: personal Mac things, outside the plugin: `skills/decide/` (/decide) and `PYTHON_UTILS/fan_out.py`. He
   installs them by hand (`~/.claude/skills/`, `~/PYTHON_UTILS/`). Tests: `tests/mac_only/`.
 - `work_repos_rules.md`: the block people paste into `work_repos\CLAUDE.md`. A change to the gate, or to what

@@ -1,0 +1,233 @@
+"""The three guards door.py runs before a tool call (redesign M4). Each returns "" = allowed, else one plain sentence
+that says what to do instead.
+
+    force_push(command)          a git push with --force, -f, --force-with-lease or +branch
+    adds_all(command)            git add . / -A / --all / *, and git commit -a: every file at once
+    secret_in_brain(event, brain)  a secret-shaped value a Write, an Edit or a shell command puts into the brain
+
+Only real commands count: a git word inside quotes or a heredoc (`git commit -m "no git push -f"`) is text, and
+`echo git push -f` runs echo. Moved from the old gate_git.py and gate_edit.py, same reading of a command.
+Standard library only, plus second_brain.find_secret (door.py puts the Work Assistant folder on the path).
+"""
+import os
+import posixpath
+import re
+import shlex
+from pathlib import Path
+
+FORCE_FLAGS = ("--force", "--force-with-lease", "--force-if-includes")
+ADD_ALL = {".", "./", "-A", "--all", "*"}
+GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
+COMMIT_VALUE_LETTERS = "mFcCt"  # a short commit flag whose value follows: -m <msg>, -F <file>, ...
+COMMIT_VALUE_OPTIONS = {"--message", "--file", "--reuse-message", "--reedit-message", "--template", "--author",
+                        "--date", "--fixup", "--squash", "--trailer", "--cleanup"}
+PREFIX_WORDS = {"sudo", "command", "exec", "time", "env", "nohup"}
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w-]+)\1")
+ASSIGNMENT = re.compile(r"^\w+=")
+SHELL_MARKS = ("&&", "||", ";", "|", "&", "\n")  # where one command line splits into the commands it runs
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+HOME_WORDS = ("~", "$home", "${home}", "$env:userprofile", "%userprofile%")   # the home folder in a command, casefolded
+
+FORCE_PUSH = ("A force push rewrites history, so it is refused: push without --force, -f or +branch, and if the "
+              "history must change, ask the user to do it by hand.")
+ADD_ALL_TEXT = ("Adding every file at once is refused, because a file with logins or data could slip in: name the "
+                "files one by one instead, for example git add app.py tests/test_app.py.")
+SECRET_TEXT = ("This puts {kind} into the second brain, so it is refused: write a placeholder such as <ask the lead> "
+               "or $TOKEN instead, and keep the real value in an environment variable.")
+
+
+# ---------- reading a command ----------
+
+def split_commands(command):
+    """One command line split into the commands it runs, at SHELL_MARKS outside quotes only.
+    A backslash outside single quotes escapes the next mark."""
+    parts, current, quote, i = [], [], None, 0
+    while i < len(command):
+        char = command[i]
+        if quote:
+            if char == "\\" and quote == '"' and i + 1 < len(command):
+                current.append(command[i:i + 2])
+                i += 2
+                continue
+            if char == quote:
+                quote = None
+            current.append(char)
+            i += 1
+            continue
+        if char in "'\"":
+            quote = char
+        elif char == "\\" and i + 1 < len(command):
+            current.append(command[i:i + 2])
+            i += 2
+            continue
+        mark = next((m for m in SHELL_MARKS if command.startswith(m, i)), None)
+        if mark:
+            parts.append("".join(current))
+            current = []
+            i += len(mark)
+            continue
+        current.append(char)
+        i += 1
+    parts.append("".join(current))
+    return [part for part in parts if part.strip()]
+
+
+def without_heredocs(command):
+    """The command with each heredoc's body taken out: its lines are text, not commands."""
+    kept, ending = [], None
+    for line in command.split("\n"):
+        if ending is not None:
+            if line.strip() == ending:
+                ending = None
+            continue
+        kept.append(line)
+        found = HEREDOC.search(line)
+        if found:
+            ending = found.group(2)
+    return "\n".join(kept)
+
+
+def words_of(part):
+    """The words of one command, quotes taken off. A quote left open: split at spaces."""
+    try:
+        return shlex.split(part)
+    except ValueError:
+        return part.split()
+
+
+def command_words(part):
+    """The words of one command, from the program it runs: `sudo`, `env` and `NAME=value` in front are dropped."""
+    words = words_of(part)
+    while words and (words[0] in PREFIX_WORDS or ASSIGNMENT.match(words[0])):
+        words = words[1:]
+    return words
+
+
+def git_call(part):
+    """(subcommand, its arguments) if this one command runs git, else None. `git -C x push` is a push."""
+    words = command_words(part)
+    if not words or Path(words[0].replace("\\", "/")).name.lower() not in ("git", "git.exe"):
+        return None
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        option = rest.pop(0)
+        if option in GIT_VALUE_OPTIONS and rest:
+            rest.pop(0)
+    return (rest[0], rest[1:]) if rest else None
+
+
+def chain_calls(command):
+    """Every git call in a command line, in order, as (subcommand, arguments). Heredoc bodies are left out."""
+    calls = (git_call(part) for part in split_commands(without_heredocs(command)))
+    return [call for call in calls if call]
+
+
+def is_short_flag(word):
+    return word.startswith("-") and not word.startswith("--") and len(word) > 1
+
+
+def is_force_push(args):
+    for word in args:
+        if word.split("=", 1)[0] in FORCE_FLAGS or (is_short_flag(word) and "f" in word[1:]):
+            return True
+        if word.startswith("+"):
+            return True
+    return False
+
+
+def adds_every_file(args):
+    """`git add` arguments that add every file: `.`, `-A`, `--all`, `*`."""
+    return any(word in ADD_ALL or (is_short_flag(word) and "A" in word[1:]) for word in args)
+
+
+def commits_all(args):
+    """`git commit -a`, `--all` or `-am`. The value after -m (the message) is never read as a flag."""
+    skip = False
+    for word in args:
+        if skip:
+            skip = False
+            continue
+        if word == "--all":
+            return True
+        if word.split("=", 1)[0] in COMMIT_VALUE_OPTIONS:
+            skip = "=" not in word
+            continue
+        if is_short_flag(word):
+            for position, letter in enumerate(word[1:], start=1):
+                if letter == "a":
+                    return True
+                if letter in COMMIT_VALUE_LETTERS:
+                    skip = position == len(word) - 1
+                    break
+    return False
+
+
+# ---------- the guards ----------
+
+def force_push(command):
+    for sub, args in chain_calls(command or ""):
+        if sub == "push" and is_force_push(args):
+            return FORCE_PUSH
+    return ""
+
+
+def adds_all(command):
+    for sub, args in chain_calls(command or ""):
+        if (sub == "add" and adds_every_file(args)) or (sub == "commit" and commits_all(args)):
+            return ADD_ALL_TEXT
+    return ""
+
+
+def same_path(text):
+    """A path in one spelling, so two ways to write it compare equal: / for \\, no capitals, no trailing /, ~ read."""
+    text = os.path.expanduser(str(text)).replace("\\", "/")
+    return posixpath.normpath(text).casefold().rstrip("/") if text else ""
+
+
+def written_text(event):
+    """(the file a write tool changes, the text it puts in), or (None, "") for another tool."""
+    tool, given = event.get("tool_name"), event.get("tool_input") or {}
+    if tool not in WRITE_TOOLS:
+        return None, ""
+    path = given.get("file_path") or given.get("notebook_path") or ""
+    if tool == "MultiEdit":
+        text = "\n".join(edit.get("new_string") or "" for edit in given.get("edits") or [])
+    else:
+        text = given.get("content") or given.get("new_string") or given.get("new_source") or ""
+    return path, text
+
+
+def inside(path, brain):
+    """Is this path the brain folder or inside it? A relative path is not judged (Claude's tools give full paths)."""
+    path, brain = same_path(path), same_path(brain)
+    return bool(path and brain) and (path == brain or path.startswith(brain + "/"))
+
+
+def names_folder(command, folder):
+    """Does the command name this folder, or a path inside it? Written in full, or from the home folder as ~/...,
+    $HOME/..., ${HOME}/..., $env:USERPROFILE\\... or %USERPROFILE%\\...; / or \\, any capitals.
+    `.../_2nd_brain-old` is another folder."""
+    text = command.replace("\\", "/").casefold()
+    full = same_path(folder)
+    spellings = {full}
+    home = same_path(Path.home())
+    if full.startswith(home + "/"):
+        spellings |= {start + full[len(home):] for start in HOME_WORDS}
+    return any(re.search(re.escape(name) + r"(?![^/\s'\"`;|&)])", text) for name in spellings if name)
+
+
+def secret_in_brain(event, brain):
+    """A secret-shaped value (second_brain.find_secret) going into the brain: by a write tool whose file is inside
+    it, or by a shell command that names the brain folder or runs inside it (its cwd). brain None = no brain set up:
+    nothing to guard."""
+    if not brain:
+        return ""
+    import second_brain
+    if event.get("tool_name") == "Bash":
+        command = (event.get("tool_input") or {}).get("command") or ""
+        judged = names_folder(command, brain) or inside(event.get("cwd") or "", brain)
+        kind = second_brain.find_secret(command) if judged else ""
+    else:
+        path, text = written_text(event)
+        kind = second_brain.find_secret(text) if path and inside(path, brain) else ""
+    return SECRET_TEXT.format(kind=kind) if kind else ""

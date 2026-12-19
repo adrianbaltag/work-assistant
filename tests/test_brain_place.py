@@ -5,17 +5,22 @@
 
 Folders are fake (tmp_path), all names are made up.
 """
-import io
-import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 import second_brain as sb
-import work_repos_hooks as hooks
-from test_work_repos_hooks import NOW, setup, settings_ini
 
 PASTE = "From a colleague's chat message:\n> the config files moved\n> to folder Y\n> on the report server\n> since today"
+
+
+def setup(tmp_path):
+    """settings dict + the projects folder, like settings.ini at work."""
+    projects = tmp_path / "projects"
+    projects.mkdir()
+    (tmp_path / "work_repos").mkdir(exist_ok=True)
+    return {"projects_folder": str(projects), "work_repos_folder": str(tmp_path / "work_repos"),
+            "brain_folder": str(tmp_path / "_2nd_brain")}, projects        # 0.2.16: the brain's own place
 
 
 def utc(text):
@@ -238,98 +243,6 @@ def brain_settings(tmp_path):
     return settings
 
 
-def start_in(settings, cwd):
-    return hooks.session_start({"cwd": str(cwd), "source": "startup"}, settings, NOW)[0]
-
-
-@pytest.mark.real_brain
-@pytest.mark.parametrize("where", ["elsewhere", "work_repos", "work_repos/DEMO-1"])
-def test_session_start_hands_the_index_in_every_folder(tmp_path, where):
-    settings = brain_settings(tmp_path)
-    (tmp_path / where).mkdir(parents=True, exist_ok=True)
-    context = start_in(settings, tmp_path / where)
-    assert "ticket-flow:second-brain" in context and "## projects" in context
-    assert (tmp_path / "_2nd_brain" / sb.INDEX).is_file()
-    assert not (tmp_path / "work_repos" / sb.BRAIN).exists()
-
-
-@pytest.mark.real_brain
-def test_session_start_with_no_brain_folder_line_says_what_to_add_in_every_folder(tmp_path):
-    settings, _ = setup(tmp_path)
-    del settings["brain_folder"]
-    (tmp_path / "elsewhere").mkdir()
-    for where in (tmp_path / "elsewhere", tmp_path / "work_repos"):
-        context = start_in(settings, where)
-        assert context.startswith("Second brain:") and "brain_folder=" in context
-    assert not (tmp_path / "work_repos" / sb.BRAIN).exists()
-
-
-@pytest.mark.real_brain
-def test_session_start_tells_about_new_folders_added_to_an_old_brain(tmp_path):
-    settings = brain_settings(tmp_path)
-    old_brain(tmp_path)
-    context = start_in(settings, tmp_path / "work_repos")
-    assert "projects, retro_issues, ui_references" in context
-    assert "projects, retro_issues" not in start_in(settings, tmp_path / "work_repos")
-
-
-@pytest.mark.real_brain
-def test_session_start_warns_about_a_brain_in_a_git_repo_and_still_hands_it(tmp_path):
-    settings = {**brain_settings(tmp_path), "brain_folder": str(tmp_path / "repo" / "_2nd_brain")}
-    (tmp_path / "repo" / ".git").mkdir(parents=True)
-    context = start_in(settings, tmp_path / "work_repos")
-    assert "git repo" in context and "## people" in context
-
-
-@pytest.mark.real_brain
-def test_session_start_with_no_work_repos_still_hands_the_brain(tmp_path):
-    (tmp_path / "elsewhere").mkdir()
-    settings = {"brain_folder": str(tmp_path / "_2nd_brain")}
-    assert "## people" in start_in(settings, tmp_path / "elsewhere")
-
-
-def gate(settings, path, content):
-    return hooks.gate({"tool_name": "Write", "tool_input": {"file_path": str(path), "content": content}}, settings)
-
-
-def test_the_gate_guards_the_brain_from_its_settings_line_even_without_work_repos(tmp_path):
-    secret = "token: xoxp-1234567890-0987654321-abcdefABCDEF"
-    settings = brain_settings(tmp_path)
-    assert "a token" in gate(settings, tmp_path / "_2nd_brain" / "apis" / "x.md", secret)
-    assert "a token" in gate({"brain_folder": settings["brain_folder"]}, tmp_path / "_2nd_brain" / "x.md", secret)
-    assert gate(settings, tmp_path / "work_repos" / sb.BRAIN / "x.md", secret) == ""   # the old place: no brain now
-
-
-def test_after_edit_checks_the_brain_named_in_settings(tmp_path, capsys):
-    settings = brain_settings(tmp_path)
-    sb.make_starter(tmp_path / "_2nd_brain")
-    (tmp_path / "_2nd_brain" / "loose.md").write_text("x", encoding="utf-8")
-    event = {"tool_input": {"file_path": str(tmp_path / "_2nd_brain" / "loose.md")}}
-    assert hooks.main(["after-edit"], io.StringIO(json.dumps(event)), settings_ini(tmp_path, settings), NOW) == 0
-    assert "loose.md sits loose" in capsys.readouterr().out
-
-
-def test_a_paste_gets_the_save_reminder_in_any_folder_with_a_brain(tmp_path, capsys):
-    settings = brain_settings(tmp_path)
-    sb.make_starter(tmp_path / "_2nd_brain")
-    event = {"cwd": str(tmp_path), "prompt": PASTE}
-    assert hooks.main(["prompt"], io.StringIO(json.dumps(event)), settings_ini(tmp_path, settings), NOW) == 0
-    assert "ticket-flow:second-brain" in capsys.readouterr().out
-
-
-def test_the_prompt_hook_without_settings_ini_still_gives_the_one_step_line(tmp_path, capsys):
-    event = {"cwd": str(tmp_path), "prompt": PASTE}
-    assert hooks.main(["prompt"], io.StringIO(json.dumps(event)), tmp_path / "missing.ini", NOW) == 0
-    out = capsys.readouterr().out
-    assert hooks.ONE_STEP in out and "second-brain" not in out
-
-
-def test_settings_example_has_the_brain_folder_line_with_a_comment():
-    lines = (hooks.Path(__file__).parent.parent / "settings.ini.example").read_text(encoding="utf-8").splitlines()
-    at = lines.index("brain_folder=")
-    assert lines[at - 1].startswith("#")
-
-
 # ---------- review round 1 (2026-12-13) ----------
 
 @pytest.mark.parametrize("where", ["work_repos", "."], ids=["work_repos itself", "the folder above it"])
@@ -339,17 +252,6 @@ def test_a_brain_folder_that_is_work_repos_or_above_it_is_refused(tmp_path, wher
     settings["brain_folder"] = str((tmp_path / where).resolve())
     folder, why = sb.brain_folder(settings)
     assert folder is None and "work_repos" in why and "brain_folder=" in why
-
-
-def test_the_gate_still_judges_a_ticket_file_that_also_sits_in_the_brain(tmp_path):
-    """A brain set inside a ticket folder: a clean write there still meets the ticket rules (no code before the yes)."""
-    settings, _ = setup(tmp_path)
-    work = tmp_path / "work_repos" / "DEMO-1"
-    work.mkdir()
-    (work / "ticket.md").write_text("A made-up ticket.\n", encoding="utf-8")
-    settings["brain_folder"] = str(work)
-    said = gate(settings, work / "main.py", "print('hi')\n")
-    assert "no creator's yes yet" in said and "secret" not in said     # the ticket rule judged it, not the brain
 
 
 def test_a_git_check_that_cannot_read_a_folder_logs_why(tmp_path, monkeypatch, caplog):
@@ -364,37 +266,6 @@ def test_a_git_check_that_cannot_read_a_folder_logs_why(tmp_path, monkeypatch, c
     with caplog.at_level("WARNING", logger="second_brain"):
         assert sb.in_git_repo(tmp_path / "_2nd_brain") == ""
     assert "git" in caplog.text
-
-
-def test_settings_brain_logs_why_there_is_no_brain(tmp_path, caplog):
-    with caplog.at_level("INFO", logger="work_repos_hooks"):
-        assert hooks.settings_brain(tmp_path / "missing.ini") is None
-    assert "missing.ini" in caplog.text
-
-
-def test_a_paste_with_a_locked_brain_logs_why_there_is_no_reminder(tmp_path, monkeypatch, caplog):
-    original = sb.Path.is_file
-
-    def denied(self, *args, **kwargs):
-        if sb.BRAIN in str(self):
-            raise PermissionError(13, "Permission denied", str(self))
-        return original(self, *args, **kwargs)
-    monkeypatch.setattr(sb.Path, "is_file", denied)
-    with caplog.at_level("WARNING", logger="work_repos_hooks"):
-        assert hooks.brain_reminder({"prompt": PASTE}, tmp_path / sb.BRAIN) == ""
-    assert "index.md" in caplog.text
-
-
-# ---------- review round 2 (2026-12-13) ----------
-
-def test_a_tick_in_a_ticket_that_also_sits_in_the_brain_still_gets_its_checklist(tmp_path):
-    """The brain check of an edit must never hide the tick checklist (brain_folder= set to a ticket folder)."""
-    from test_work_repos_hooks import SESSION, begin, tick, ticket
-    settings, work = ticket(tmp_path)
-    begin(settings, work)
-    said = hooks.after_edit({"session_id": SESSION, "tool_input": {"file_path": str(tick(work))}}, NOW,
-                            work)
-    assert "M2 ticked in requirements.md" in said
 
 
 # ---------- move_project_folder: ✓ Complete moves the project's folder, Restore moves it back (redesign M3b) ----------

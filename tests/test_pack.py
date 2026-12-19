@@ -62,13 +62,6 @@ def test_the_pack_holds_the_output_style():
     assert "output-styles/plain-short.md" in check_pack.PACK
 
 
-def test_the_pack_holds_the_startup_note_every_session_start_hands():
-    """Milestone 15: the session start reads the plugin's one copy (work_repos_hooks.STARTUP_NOTE)."""
-    import work_repos_hooks
-    assert work_repos_hooks.STARTUP_NOTE in check_pack.PACK
-    assert work_repos_hooks.STARTUP_NOTE in tracked()
-
-
 def test_the_handoff_skill_milestone_10_owed_is_in_the_pack_now():
     """It was owed by milestone 10 (xfail strict); 10 landed, so the mark went and the skill joined PACK."""
     assert "skills/handoff/SKILL.md" in check_pack.PACK
@@ -79,10 +72,13 @@ def test_nothing_is_owed_any_more():
     assert check_pack.OWED == {}
 
 
-def test_the_pack_list_names_every_script_git_tracks():
-    """A hook script added later and left off PACK would never be checked on a fresh install."""
-    scripts = {p for p in tracked() if re.fullmatch(r"scripts/(gates/)?[^/]+\.py", p)}
-    assert scripts - set(check_pack.PACK) == set()
+def test_the_pack_matches_what_git_tracks():
+    """Redesign M4: the hook files PACK lists are exactly the ones git tracks, both ways. A script added later and left
+    off PACK would never be checked on a fresh install; a PACK line for a deleted file would fail every install."""
+    hook_files = {p for p in tracked() if re.fullmatch(r"(scripts/[^/]+\.py|hooks/[^/]+)", p)}
+    listed = {p for p in check_pack.PACK if p.startswith(("scripts/", "hooks/"))}
+    assert hook_files == listed
+    assert {p for p in check_pack.PACK if p not in tracked()} == set()
 
 
 def test_the_pack_list_names_every_top_licence_file_git_tracks():

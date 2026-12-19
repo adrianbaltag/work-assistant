@@ -23,8 +23,23 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-import dashboard_inbox
 import notes
+
+# Claude's copy of a dashboard message starts with one of these (moved here from dashboard_inbox.py, which went in
+# redesign M4; this file goes in M5).
+LOG_WORDS = {"note": "Dashboard note:", "blocker": "Dashboard blocker:", "unblock": "Dashboard unblock"}
+
+
+def is_echo(said):
+    """True when a log entry (its text after the date) is Claude's copy of a dashboard message: it starts with one of
+    LOG_WORDS, capitals or not. "Dashboard unblocked the page" is not one: the word goes on."""
+    said = said.strip().casefold()
+    for words in LOG_WORDS.values():
+        words = words.casefold()
+        if said.startswith(words) and (words.endswith(":") or not said[len(words):][:1].isalnum()):
+            return True
+    return False
+
 
 TRACKING_LOG = "tracking_log.md"     # the old card file: read when the folder has no handoff yet
 HANDOFF = "handoffs/HANDOFF.md"      # the handoff (the handoff skill writes it): the card reads it first
@@ -326,7 +341,7 @@ def sync(projects_folder, work_folder, now):
                                    "source": SOURCE, "folder": str(work_folder), STAMP_FIELD: stamp})
     text = fill_goal(text, ticket_goal(work_folder))
     entries = [last_update(line, now) for line in log["last"]]
-    entries = [e for e in entries if not dashboard_inbox.is_echo(e[1])]      # the user's own line is there already
+    entries = [e for e in entries if not is_echo(e[1])]      # the user's own line is there already
     in_log = {" ".join(said.split()) for _, said in entries}      # their own History lines: never replaced
     for date, said in reversed(entries):      # each goes on top, so reversed keeps the file's order
         if not already_in_history(text, date, said):

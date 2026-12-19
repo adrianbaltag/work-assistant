@@ -9,15 +9,28 @@ import pytest
 
 import brain_projects
 import notes
-import handoff
 import second_brain
 import project_note as pn
-import work_repos_hooks as hooks
 from app import create_app
 from test_project_note import LOG, REQUIREMENTS, fields_of, history_of, projects, work_project
-from test_work_repos_hooks import REQS, SESSION, begin, setup, stop, tick
 
 NOW = datetime(2026, 10, 23, 9, 30)
+
+REQS = """## Milestones
+- [ ] M<n> — <what it delivers> · Done when: <proof>
+- [x] M1 — read the file · Done when: test_read passes
+- [ ] M2 — parse the alarm file · Done when: test_parse passes
+- [ ] M3 — email the report · Done when: user check — report arrives
+"""
+
+
+def setup(tmp_path):
+    """settings dict + the projects folder, like settings.ini at work."""
+    projects = tmp_path / "projects"
+    projects.mkdir()
+    (tmp_path / "work_repos").mkdir(exist_ok=True)
+    return {"projects_folder": str(projects), "work_repos_folder": str(tmp_path / "work_repos"),
+            "brain_folder": str(tmp_path / "_2nd_brain")}, projects        # 0.2.16: the brain's own place
 
 
 def synced_card(tmp_path, name="DEMO-42", **kwargs):
@@ -145,23 +158,6 @@ def stale_card(tmp_path, name="DEMO-42"):
     return work, card
 
 
-def test_session_start_syncs_a_card_that_is_behind(tmp_path):
-    settings, projects_folder = setup(tmp_path)
-    work, card = stale_card(tmp_path)
-    assert fields_of(card)["working_on"].startswith("M2")
-    hooks.session_start({"cwd": str(tmp_path), "source": "startup"}, settings, NOW)
-    assert fields_of(card)["working_on"].startswith("M7")
-
-
-def test_session_start_goes_on_when_one_folder_has_a_bad_log(tmp_path):
-    settings, _ = setup(tmp_path)
-    work_project(tmp_path, "DEMO-1", log="no headings\n")
-    work, card = stale_card(tmp_path, "DEMO-2")
-    notes.new_project(projects(tmp_path), "DEMO-1")
-    hooks.session_start({"cwd": str(tmp_path), "source": "startup"}, settings, NOW)
-    assert fields_of(card)["working_on"].startswith("M7")
-
-
 def test_the_dashboard_list_answers_without_a_work_repos_folder(tmp_path):
     """Since M3b the list is read from the second brain and git: no work_repos folder, or one that is away, is no
     reason to fail. (The copy step this section tested is gone.)"""
@@ -259,29 +255,7 @@ def test_a_log_that_is_not_utf8_is_a_plain_sync_error(tmp_path):
         pn.sync(projects(tmp_path), work, NOW)
 
 
-def test_the_stop_hook_says_what_to_do_about_a_log_that_is_not_utf8(tmp_path):
-    settings, _ = setup(tmp_path)
-    work, card = synced_card(tmp_path)
-    ansi_log(work)
-    code, message = stop(settings, work)
-    assert code == 2 and "UTF-8" in message
-
-
-def test_session_start_survives_a_log_that_is_not_utf8(tmp_path):
-    settings, _ = setup(tmp_path)
-    work, card = synced_card(tmp_path)
-    ansi_log(work)
-    context, _ = hooks.session_start({"cwd": str(work), "source": "startup", "session_id": SESSION}, settings, NOW)
-    assert context == handoff.NO_HANDOFF          # a broken log pauses the ticket: the Stop hook asks to fix it;
                                                   # only the handoff offer (flow on with no gates.json, must-fix 1)
-
-
-def test_the_milestone_check_survives_a_log_that_is_not_utf8(tmp_path):
-    settings, work = ticket_with_card(tmp_path)
-    begin(settings, work)
-    tick(work)
-    ansi_log(work)
-    assert hooks.milestone_check(work, {"session_id": SESSION}, NOW) == ""
 
 
 # ---------- 6. days ago ----------
@@ -360,22 +334,6 @@ def test_the_work_folders_hidden_files_do_not_count(tmp_path):
 
 # ---------- 7. the loop and the reminder ----------
 
-def test_one_bad_folder_does_not_stop_the_sync_loop(tmp_path, monkeypatch):
-    settings, _ = setup(tmp_path)
-    work_project(tmp_path, "DEMO-1")
-    _, card = stale_card(tmp_path, "DEMO-2")
-    notes.new_project(projects(tmp_path), "DEMO-1")
-    real = pn.needs_sync
-
-    def flaky(card_folder, work_folder):
-        if work_folder.name == "DEMO-1":
-            raise OSError("a drive that went away")
-        return real(card_folder, work_folder)
-
-    monkeypatch.setattr(pn, "needs_sync", flaky)
-    hooks.sync_all(str(projects(tmp_path)), str(tmp_path / "work_repos"), NOW)
-    assert fields_of(card)["working_on"].startswith("M7")
-
 
 def ticket_with_card(tmp_path):
     settings, projects_folder = setup(tmp_path)
@@ -385,11 +343,3 @@ def ticket_with_card(tmp_path):
     return settings, work
 
 
-def test_a_dropped_log_reminder_is_asked_again_at_the_next_reply(tmp_path):
-    settings, work = ticket_with_card(tmp_path)
-    begin(settings, work)
-    tick(work)
-    assert stop(settings, work, active=True) == (0, "")        # Claude Code was already holding the reply: dropped
-    code, message = stop(settings, work)
-    assert code == 2 and "M2 ticked" in message
-    assert stop(settings, work) == (0, "")                     # given once, not again

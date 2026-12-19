@@ -13,7 +13,6 @@ import pytest
 
 import notes
 import project_note as pn
-import work_repos_hooks as hooks
 from test_project_note import LOG, NOW, fields_of, projects, work_project
 
 PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
@@ -254,19 +253,6 @@ def test_no_skill_keeps_a_phase_line_up_to_date(name):
     assert "Phase" not in whole_skill(name)
 
 
-def test_every_skill_and_agent_the_hooks_name_is_in_the_plugin():
-    source = Path(hooks.__file__).read_text(encoding="utf-8")
-    named = set(re.findall(r"ticket-flow:([a-z-]+)", source))
-    have = set(SKILLS) | {"second-brain", "project-summary", "code-reviewer"}   # 0.2.4: + brain, 0.2.6: + summary
-    for name in have:
-        assert (PLUGIN / "skills" / name / "SKILL.md").is_file() or (PLUGIN / "agents" / f"{name}.md").is_file()
-
-    assert named == have                             # all six are named, and nothing that does not exist
-    for old in ("clear-requirements", "grill-me", "writing-plans", "/code-review low", "/close-out"):
-        assert old not in source
-    assert not re.search(r"git add \.(?!\w)", source)   # "add everything"; `git add .gitignore` names one file
-
-
 def fenced(text, holds):
     """The first fenced markdown example in a skill that holds these words."""
     return next(block for block in re.findall(r"```markdown\n(.*?)```", text, flags=re.S) if holds in block)
@@ -276,43 +262,6 @@ def ticket_with(tmp_path, requirements):
     work = work_project(tmp_path)
     (work / "requirements.md").write_text(requirements, encoding="utf-8")
     return work
-
-
-def test_the_gate_reads_the_status_lines_exactly_as_clear_ticket_writes_them(tmp_path):
-    clear = skill_text("clear-ticket") + side_file("clear-ticket", "at-requirements.md")   # the layout: M16
-    waiting = fenced(clear, "WAITING FOR CREATOR")
-    confirmed = waiting.replace("**Status:** WAITING FOR CREATOR (since YYYY-MM-DD)",
-                                re.sub(r"^ +", "", fenced(clear, "CONFIRMED BY CREATOR"), flags=re.M))
-    assert "WAITING" not in confirmed
-
-    work = ticket_with(tmp_path, waiting)
-    assert hooks.ticket_state(work) == "waiting"
-    (work / "requirements.md").write_text(confirmed, encoding="utf-8")
-    assert hooks.ticket_state(work) == "plan"
-
-
-def test_the_gate_reads_the_plan_and_the_end_exactly_as_the_skills_write_them(tmp_path):
-    plan, closing = skill_text("plan-milestones"), side_file("build-milestone", "CLOSING.md")
-    approved_line = "Plan approved by <engineer> (YYYY-MM-DD)"
-    assert f"`{approved_line}`" in plan
-    confirmed = "**Status:** CONFIRMED BY CREATOR (2026-11-15)\n\n## The creator's yes\nTold by Sam: go ahead.\n\n"
-    milestones = milestone_example(plan)
-    approved = milestones.replace("## Milestones\n", f"## Milestones\n{approved_line}\n")
-
-    work = ticket_with(tmp_path, confirmed + milestones)
-    assert hooks.ticket_state(work) == "plan"                    # a draft: the engineer did not approve it yet
-    (work / "requirements.md").write_text(confirmed + approved, encoding="utf-8")
-    assert hooks.ticket_state(work) == "build"
-    all_ticked = confirmed + approved.replace("- [ ]", "- [x]")
-    (work / "requirements.md").write_text(all_ticked, encoding="utf-8")
-    assert hooks.ticket_state(work) == "done"
-    closed = re.sub(r"^ +", "", fenced(closing, "## Closed"), flags=re.M)
-    (work / "requirements.md").write_text(all_ticked + "\n" + closed, encoding="utf-8")
-    assert hooks.ticket_state(work) == "closed"
-    as_in_the_skill = fenced(closing, "## Closed")                 # with the indent the example has inside its list
-    assert as_in_the_skill.startswith("   ## Closed")
-    (work / "requirements.md").write_text(all_ticked + "\n" + as_in_the_skill, encoding="utf-8")
-    assert hooks.ticket_state(work) == "closed"
 
 
 def test_a_ticket_planned_before_the_plugin_gets_its_approval_line_without_a_new_plan():
@@ -359,27 +308,6 @@ def test_after_the_creators_yes_the_card_is_active_again(tmp_path):
     card = notes.new_project(projects(tmp_path), "DEMO-42")
     pn.sync(projects(tmp_path), work, NOW)
     assert fields_of(card)["status"] == "active" and fields_of(card)["blocked_by"] == ""
-
-
-# ---------- decided 2026-11-15: a closed ticket stays closed, a new wish is a new ticket in its own folder ----------
-
-def test_every_skill_sends_a_new_wish_on_a_closed_ticket_to_a_new_folder():
-    """Else the hooks say "start with clear-ticket", clear-ticket says "already confirmed", and nobody can go on."""
-    clear_0 = section(skill_text("clear-ticket"), "Step 0")
-    closed_row = table_row(clear_0, "`requirements.md` has a `## Closed` section")
-    assert "own folder" in closed_row and "stop" in closed_row.lower()
-    assert clear_0.index(closed_row) < clear_0.index("| `**Status:** CONFIRMED BY CREATOR`")   # a closed file has both
-
-    # review finding 2026-11-15: plan-milestones had no such row, so a milestone could be added to a closed ticket
-    plan_0 = section(skill_text("plan-milestones"), "Step 0")
-    plan_row = table_row(plan_0, "`requirements.md` has a `## Closed` section")
-    assert "own folder" in plan_row and "stop" in plan_row.lower() and "No milestone" in plan_row
-    assert plan_0.index(plan_row) < plan_0.index("| `**Status:** CONFIRMED BY CREATOR`")       # a closed file has both
-
-    build = skill_text("build-milestone")
-    assert "own folder" in table_row(section(build, "Step 0"), "`requirements.md` has a `## Closed` section")
-    assert "own folder" in table_row(side_file("build-milestone", "CLOSING.md"), '"Yes, but can it also ..."')
-    assert "own folder" in hooks.STEPS["closed"]
 
 
 # ---------- decided 2026-11-16: a review that settles (two lists, repair checks, review-notes.md) ----------
@@ -1076,14 +1004,6 @@ def starter_gitignore():
     return re.search(r"`\.gitignore`:\s*```text\n(.*?)```", starter, flags=re.S).group(1)
 
 
-def test_the_starter_gitignore_keeps_the_handoff_out_of_git():
-    """M10: a new ticket folder ignores the handoff from its first commit (the same lines the hooks add)."""
-    import handoff
-    lines = starter_gitignore().splitlines()
-    heading = lines.index(handoff.IGNORE_HEADING)
-    assert lines[heading + 1:heading + 4] == list(handoff.IGNORES)
-
-
 def test_the_starter_gitignore_keeps_meetings_drafts_data_and_old_out_of_git():
     lines = starter_gitignore().splitlines()
     for ignored in NEW_IGNORES:
@@ -1141,11 +1061,6 @@ def test_older_ignore_lines_come_from_the_hook_not_from_a_written_rule():
     assert "Missing folder lines" not in RULE_BLOCK.read_text(encoding="utf-8")
     assert "session-start hook" in one_line(section(skill_text("clear-ticket"), "Step 0"))
     assert "only time an existing starter file changes" not in one_line(tidy_text())
-
-
-def test_a_new_local_git_adds_only_the_notes_in_the_top_folder():
-    """Else meeting notes in meetings/ (notes to the gate) are committed in a ticket with an old .gitignore."""
-    assert "the notes in the top folder" in hooks.NO_GIT
 
 
 def test_a_ticket_that_said_no_to_tidy_keeps_its_code_in_the_top_folder():
@@ -1211,14 +1126,6 @@ POINTED_AT = [
     ("plan-milestones", "Reopening the ticket"),
     ("plan-milestones", "Changing the plan later"),
 ]
-
-
-@pytest.mark.parametrize("name, heading", POINTED_AT)
-def test_a_section_other_files_point_at_is_still_a_heading_in_its_skill(name, heading):
-    pointers = Path(hooks.__file__).read_text(encoding="utf-8") + RULE_BLOCK.read_text(encoding="utf-8")
-    pointers += "".join(skill_text(other) for other in SKILLS) + tidy_text()
-    assert f'"{heading}"' in pointers or f'\\"{heading}\\"' in pointers    # the list above is still in use
-    assert re.search(rf"^## {re.escape(heading)}$", skill_text(name), flags=re.M)
 
 
 # The quoted phrases of the descriptions before 0.2.0: the words that make Claude pick the skill.
@@ -1365,7 +1272,7 @@ def test_closing_names_retro_as_the_one_way_to_give_flow_feedback():
     assert "in one line that `/retro` is the way to say what to change in this flow" in told
     assert told.rstrip().endswith("Stop.") and "?" not in told
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.3.11"
+    assert meta["version"] == "0.9.0"
 
 
 def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
@@ -1385,16 +1292,6 @@ def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
     assert "under one page" in docs
     assert "unchecked" in docs                                           # a no: the plan goes on, facts marked
     assert KEEP_SHORT in docs
-
-
-def test_the_shared_notes_and_the_word_list_are_no_card_and_no_ticket(tmp_path):
-    """Q7: a folder called docs would show as a card. The brain (0.2.4, was _docs) and GLOSSARY.md are left alone
-    by the dashboard and the gate's ticket rules."""
-    work_repos = tmp_path / "work_repos"
-    (work_repos / "_2nd_brain").mkdir(parents=True)
-    assert not pn.is_project_folder(work_repos / "_2nd_brain")
-    assert hooks.ticket_file(work_repos, work_repos / "_2nd_brain" / "libraries" / "requests.md") is None
-    assert hooks.ticket_file(work_repos, work_repos / "GLOSSARY.md") is None
 
 
 def test_files_later_sessions_read_are_written_short():
@@ -1558,216 +1455,20 @@ def test_both_readmes_list_every_skill_folder_and_credit_the_catalog():
 # One person's folder of lasting facts: brain_folder= in settings.ini (second_brain.py). The hooks make it, hand Claude
 # its index, remind Claude to save a pasted fact, keep secrets out and check the index after each edit.
 
-import io                                                               # noqa: E402
 import json                                                             # noqa: E402
-from pathlib import PureWindowsPath                                     # noqa: E402
 
-import second_brain as sb                                               # noqa: E402
-from test_work_repos_hooks import setup as hook_settings                  # noqa: E402
 
 SECRET = "token: xoxp-1234567890-0987654321-abcdefABCDEF"
 PASTE = "From a colleague's chat message:\n> the config files moved\n> to folder Y\n> on the report server\n> since today"
 
 
-def start_in(settings, cwd):
-    return hooks.session_start({"cwd": str(cwd), "source": "startup"}, settings, NOW)[0]
-
-
-@pytest.mark.real_brain
-def test_session_start_in_a_ticket_makes_the_brain_and_hands_claude_its_index(tmp_path):
-    settings, _ = hook_settings(tmp_path)
-    work = work_project(tmp_path)
-    context = start_in(settings, work)
-    brain = tmp_path / sb.BRAIN
-    assert (brain / sb.INDEX).is_file()
-    assert "ticket-flow:second-brain" in context
-    assert "## servers\nHolds: where things run and where files live." in context
-    assert "made it just now" in context                                 # the user hears it once, the first time
-    assert "made it just now" not in start_in(settings, work)
-
-
-@pytest.mark.real_brain
-def test_session_start_in_the_work_repos_folder_itself_hands_over_the_index(tmp_path):
-    settings, _ = hook_settings(tmp_path)
-    context = start_in(settings, tmp_path / "work_repos")
-    assert "ticket-flow:second-brain" in context and "## people" in context
-
-
-@pytest.mark.real_brain
-def test_session_start_inside_the_brain_folder_hands_over_the_index(tmp_path):
-    settings, _ = hook_settings(tmp_path)
-    start_in(settings, tmp_path / "work_repos")
-    assert "## people" in start_in(settings, tmp_path / sb.BRAIN / "servers")
-
-
-@pytest.mark.real_brain
-def test_session_start_outside_work_repos_hands_the_index_too(tmp_path):
-    """0.2.16 (setup rethink M5): the brain comes in every folder, from brain_folder= alone."""
-    settings, _ = hook_settings(tmp_path)
-    (tmp_path / "elsewhere").mkdir()
-    assert "## people" in start_in(settings, tmp_path / "elsewhere")
-    assert not (tmp_path / "work_repos" / sb.BRAIN).exists()
-    assert "## people" in start_in({**settings, "work_repos_folder": ""}, tmp_path / "work_repos")
-
-
-@pytest.mark.real_brain
-def test_session_start_reports_index_problems(tmp_path):
-    settings, _ = hook_settings(tmp_path)
-    start_in(settings, tmp_path / "work_repos")
-    (tmp_path / sb.BRAIN / "people" / "team-lead.md").write_text("x", encoding="utf-8")
-    context = start_in(settings, tmp_path / "work_repos")
-    assert "people/team-lead.md has no line in index.md" in context
-
-
-@pytest.mark.real_brain
-def test_session_start_offers_to_move_an_old_docs_folder_and_moves_nothing(tmp_path):
-    settings, _ = hook_settings(tmp_path)
-    old = tmp_path / "work_repos" / "_docs"
-    old.mkdir(parents=True)
-    (old / "requests.md").write_text("# requests 2.32\n", encoding="utf-8")
-    context = start_in(settings, tmp_path / "work_repos")
-    assert "_docs" in context and "libraries" in context and "Offer the user" in context
-    assert (old / "requests.md").is_file()
-
-
-@pytest.mark.real_brain
-def test_a_brain_that_cannot_be_made_is_one_plain_line_and_the_ticket_context_still_comes(tmp_path, monkeypatch):
-    settings, _ = hook_settings(tmp_path)
-    work = work_project(tmp_path, log=None, files=["ticket.md"])
-
-    def locked(_folder):
-        raise sb.BrainError("Couldn't make _2nd_brain/index.md: it is locked. Close it in other programs.")
-    monkeypatch.setattr(sb, "make_starter", locked)
-    context = start_in(settings, work)
-    assert "Couldn't make _2nd_brain/index.md" in context
-    assert "ticket-flow:clear-ticket" in context                          # the ticket's own next step is not lost
-
-
-@pytest.mark.real_brain
-def test_the_brain_comes_after_the_tickets_own_next_step(tmp_path):
-    """If Claude Code cuts the hook's text (10,000 characters), the ticket's own steps must survive."""
-    settings, _ = hook_settings(tmp_path)
-    work = work_project(tmp_path, log=None, files=["ticket.md"])
-    context = start_in(settings, work)
-    assert context.index("ticket-flow:clear-ticket") < context.index("Second brain:")
-
-
 # -- the gate keeps secrets out of the brain --
-
-def brain_write(settings, path, tool="Write", **tool_input):
-    return hooks.gate({"session_id": "s1", "tool_name": tool, "tool_input": {"file_path": str(path), **tool_input}},
-                      settings)
-
-
-def test_the_gate_stops_a_secret_written_into_the_brain(tmp_path):
-    settings, _ = hook_settings(tmp_path)
-    page = tmp_path / sb.BRAIN / "apis" / "reports-api.md"
-    reason = brain_write(settings, page, content=f"# Reports API\n- 2026-12-06: {SECRET}\n")
-    assert "Not written: apis/reports-api.md" in reason
-    assert "a token" in reason and "save the steps, not the" in reason
-    assert hooks.STOP_IS_FINAL in reason
-
-
-@pytest.mark.parametrize("tool, tool_input", [
-    ("Edit", {"old_string": "x", "new_string": SECRET}),
-    ("MultiEdit", {"edits": [{"old_string": "a", "new_string": "fine"}, {"old_string": "b", "new_string": SECRET}]}),
-    ("NotebookEdit", {"new_source": SECRET}),
-])
-def test_the_gate_reads_the_new_text_of_every_edit_tool(tmp_path, tool, tool_input):
-    settings, _ = hook_settings(tmp_path)
-    assert "a token" in brain_write(settings, tmp_path / sb.BRAIN / "apis" / "x.md", tool, **tool_input)
-
-
-def test_the_gate_lets_the_same_text_through_outside_the_brain_and_clean_text_inside(tmp_path):
-    settings, _ = hook_settings(tmp_path)
-    work = work_project(tmp_path)
-    assert brain_write(settings, work / "notes.md", content=SECRET) == ""                 # a ticket note: not the brain's job
-    assert brain_write(settings, tmp_path / "elsewhere.md", content=SECRET) == ""
-    page = tmp_path / sb.BRAIN / "apis" / "reports-api.md"
-    assert brain_write(settings, page, content="- 2026-12-06: the token is in SLACK_USER_TOKEN.\n") == ""
-
-
-def test_the_brain_is_found_by_the_files_own_path_on_windows_too():
-    root = r"C:\Users\demo\Desktop\_2nd_brain"
-    assert hooks.in_brain(root, r"C:\Users\demo\DESKTOP\_2nd_Brain\apis\x.md", PureWindowsPath)
-    assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\work_repos\DEMO-1\notes.md", PureWindowsPath)
-    assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\work_repos\_2nd_brain\x.md", PureWindowsPath)
-    assert not hooks.in_brain(root, r"C:\Users\demo\Desktop\_2nd_brain_old\x.md", PureWindowsPath)
-
-
-def test_main_gate_answers_a_secret_with_a_deny(tmp_path, capsys):
-    settings, _ = hook_settings(tmp_path)
-    ini = tmp_path / "settings.ini"
-    ini.write_text("".join(f"{k}={v}\n" for k, v in settings.items()), encoding="utf-8")
-    event = {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / sb.BRAIN / "x.md"),
-                                                  "content": SECRET}}
-    assert hooks.main(["gate"], io.StringIO(json.dumps(event)), ini, NOW) == 0
-    answer = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert answer["permissionDecision"] == "deny" and "a token" in answer["permissionDecisionReason"]
 
 
 # -- after an edit in the brain, the index is checked --
 
-def edited(path, brain=None):
-    return hooks.after_edit({"session_id": "s1", "tool_input": {"file_path": str(path)}}, NOW, brain)
-
-
-def test_after_an_edit_in_the_brain_a_missing_index_line_is_reported(tmp_path):
-    brain = tmp_path / sb.BRAIN
-    sb.make_starter(brain)
-    page = brain / "servers" / "report-server.md"
-    page.write_text("# Report server\n", encoding="utf-8")
-    said = edited(page, brain)
-    assert "servers/report-server.md has no line in index.md" in said and "fix" in said.casefold()
-    index = brain / sb.INDEX
-    index.write_text(index.read_text(encoding="utf-8").replace(
-        "Holds: where things run and where files live.\n",
-        "Holds: where things run and where files live.\n- [Report server](servers/report-server.md): what is on it.\n"),
-        encoding="utf-8")
-    assert edited(index, brain) == ""
-
-
-def test_after_an_edit_elsewhere_the_brain_is_not_checked(tmp_path):
-    work = work_project(tmp_path)
-    assert edited(work / "notes.md", tmp_path / sb.BRAIN) == ""
-
-
-def test_main_after_edit_hands_the_problems_to_claude(tmp_path, capsys):
-    settings, _ = hook_settings(tmp_path)
-    ini = tmp_path / "settings.ini"
-    ini.write_text("".join(f"{k}={v}\n" for k, v in settings.items()), encoding="utf-8")
-    sb.make_starter(tmp_path / sb.BRAIN)
-    (tmp_path / sb.BRAIN / "loose.md").write_text("x", encoding="utf-8")
-    event = {"tool_input": {"file_path": str(tmp_path / sb.BRAIN / "loose.md")}}
-    assert hooks.main(["after-edit"], io.StringIO(json.dumps(event)), ini, NOW) == 0
-    answer = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert answer["hookEventName"] == "PostToolUse" and "loose.md sits loose" in answer["additionalContext"]
-
 
 # -- a pasted prompt gets the save reminder --
-
-def prompted(cwd, text, brain=None):
-    return hooks.prompt({"cwd": str(cwd), "prompt": text}, NOW, brain)
-
-
-def test_a_paste_inside_work_repos_gets_the_save_reminder_and_a_short_prompt_does_not(tmp_path):
-    work = work_project(tmp_path)
-    brain = tmp_path / sb.BRAIN
-    sb.make_starter(brain)
-    said = prompted(work, PASTE, brain)
-    assert hooks.SAVE_REMINDER in said and hooks.ONE_STEP in said
-    assert "ticket-flow:second-brain" in hooks.SAVE_REMINDER and "Saved: " in hooks.SAVE_REMINDER
-    assert hooks.SAVE_REMINDER not in prompted(work, "build M2", brain)
-    assert hooks.SAVE_REMINDER in prompted(tmp_path / "work_repos", PASTE, brain)
-
-
-def test_a_paste_gets_the_save_reminder_outside_work_repos_too_and_none_without_a_brain(tmp_path):
-    """0.2.16 (setup rethink M5): the brain is used in every folder."""
-    (tmp_path / "elsewhere").mkdir()
-    sb.make_starter(tmp_path / sb.BRAIN)
-    assert hooks.SAVE_REMINDER in prompted(tmp_path / "elsewhere", PASTE, tmp_path / sb.BRAIN)
-    assert hooks.SAVE_REMINDER not in prompted(tmp_path / "elsewhere", PASTE, None)
-    assert hooks.SAVE_REMINDER not in prompted(tmp_path / "elsewhere", PASTE, tmp_path / "no_brain_yet")
 
 
 # -- the skill and the text that points at it --
@@ -1830,22 +1531,6 @@ def test_no_tracked_file_names_the_old_docs_folder_except_the_move_offer():
 
 
 # -- review round 1 (2026-12-06) --
-
-@pytest.mark.real_brain
-def test_a_brain_with_no_access_still_lets_the_ticket_context_through(tmp_path, monkeypatch):
-    settings, _ = hook_settings(tmp_path)
-    work = work_project(tmp_path, log=None, files=["ticket.md"])
-    original = Path.is_file
-
-    def denied(self):
-        if sb.BRAIN in str(self):
-            raise PermissionError(13, "Permission denied", str(self))
-        return original(self)
-    monkeypatch.setattr(Path, "is_file", denied)
-    context = start_in(settings, work)
-    assert "ticket-flow:clear-ticket" in context and "Second brain: Couldn't" in context
-    said = prompted(work, PASTE, tmp_path / sb.BRAIN)                   # the prompt hook goes on too
-    assert hooks.ONE_STEP in said and hooks.SAVE_REMINDER not in said
 
 
 def test_library_notes_are_the_engineers_own_and_a_new_version_is_added_not_written_over():
@@ -1980,9 +1665,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_3_11():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too
+def test_the_plugin_version_is_0_9_0():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.3.11"
+    assert meta["version"] == "0.9.0"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -2269,14 +1954,6 @@ def test_small_changes_of_one_reopen_go_in_one_fix_milestone():
     fix_step = one_line(item(side_file("plan-milestones", "REOPENING.md"), "5. "))
     assert "ONE fix milestone" in fix_step and "say why" in fix_step
     assert "touch different things" in fix_step
-
-
-def test_a_reopen_starts_from_the_three_parts_the_hook_hands():
-    """Agreed (c) 2026-12-12: the Status line, the newest Reopened part, the brain page; the whole file if needed."""
-    reopening = one_line(reopen_steps())
-    assert "Status line" in reopening and "newest `## Reopened` part" in reopening and "brain page" in reopening
-    assert "the whole `requirements.md`" in reopening and "not enough" in reopening
-    assert "reopen:" in hooks.REOPEN_HANDOFF
 
 
 def test_milestones_and_a_reopen_go_above_the_pasted_ticket():

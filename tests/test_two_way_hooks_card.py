@@ -10,7 +10,6 @@ import os
 
 import notes
 import project_note as pn
-import work_repos_hooks as hooks
 from test_project_note import LOG, NOW, PAUSED, fields_of, history_of, projects, work_project
 
 MINE = "Waiting for the lab key: Dana brings it Monday"
@@ -145,22 +144,3 @@ def test_import_missing_brings_the_card_back_with_the_users_blocker(tmp_path):
     assert kept(tmp_path / "projects" / "DEMO-42")
 
 
-def test_the_stop_hook_brings_the_card_back_with_the_users_blocker(tmp_path):
-    work = archived_by_the_hook(tmp_path)
-    settings = {"projects_folder": str(tmp_path / "projects"), "work_repos_folder": str(tmp_path / "work_repos")}
-
-    assert hooks.stop({"cwd": str(work), "stop_hook_active": False}, settings, NOW) == (0, "")
-
-    card = tmp_path / "projects" / "DEMO-42"
-    assert kept(card) and history_of(card)[0]["text"] == pn.BACK_FROM_PROD   # the log's line was synced before
-
-
-def test_a_whole_session_start_keeps_the_users_blocker(tmp_path):
-    """archive check, import and sync of all cards in one go, as the SessionStart hook runs them."""
-    work = work_project(tmp_path)
-    card = card_with_my_blocker(tmp_path)
-    settings = {"projects_folder": str(tmp_path / "projects"), "work_repos_folder": str(tmp_path / "work_repos")}
-
-    hooks.session_start({"cwd": str(work), "source": "startup"}, settings, NOW)
-
-    assert kept(card) and fields_of(card)["source"] == "work_repos"

@@ -3,11 +3,10 @@
 Ours + two parts of Matt Pocock's `code-review` (github.com/mattpocock/skills, MIT): the spec lines
 (asked but missing, built but not asked, built wrong, each with the requirement line quoted) as MUST FIX
 when they break a requirement, and three code smells as GOOD TO KNOW only. The VERDICT line stays the
-shape both readers want: gate_proof.verdict_in (the tick) and build_loop.VERDICT (the build loop).
+shape the reader wants: build_loop.VERDICT (the build loop). (The tick's reader, gate_proof, was removed in M4.)
 His yes to the text is a look-later line, not a test.
 """
 import re
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,9 +14,6 @@ PLUGIN = ROOT / "ticket-flow"
 REVIEWER = PLUGIN / "agents" / "code-reviewer.md"
 MATT_LICENCE = PLUGIN / "LICENSE-mattpocock-skills.txt"
 MATT_COMMIT = "dc4eb4d"  # the newest commit of github.com/mattpocock/skills, read 2026-12-14
-
-sys.path.insert(0, str(PLUGIN / "scripts" / "gates"))
-import gate_proof  # noqa: E402
 
 from tools import build_loop  # noqa: E402
 
@@ -82,7 +78,6 @@ def test_every_verdict_line_in_the_text_matches_both_readers():
     verdicts = set(re.findall(r"VERDICT: \w+", text()))
     assert verdicts == {"VERDICT: PASS", "VERDICT: FIX"}                # no third word neither reader knows
     for line in ("VERDICT: PASS", "VERDICT: FIX"):
-        assert gate_proof.verdict_in(f"MUST FIX\nnone\n\n{line}\n") == line.split()[1]
         assert build_loop.VERDICT.match(line)
     assert "Your last line must be exactly `VERDICT: PASS` or `VERDICT: FIX`." in text()
 

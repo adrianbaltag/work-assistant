@@ -12,7 +12,6 @@ import pytest
 import brain_projects
 import project_note as pn
 import second_brain
-import work_repos_hooks as hooks
 from tools import demo_ticket as demo
 
 NOW = datetime(2026, 12, 5, 10, 30)
@@ -28,22 +27,8 @@ def folders(tmp_path):
     return work_repos, brain
 
 
-@pytest.mark.parametrize("state", demo.STATES)
-def test_each_state_reads_back_as_that_state_through_the_hooks(folders, state):
-    work_repos, brain = folders
-    folder, _ = demo.make(work_repos, brain, state, NOW)
-    assert hooks.ticket_state(folder) == state
-
-
 def test_all_eight_hook_states_are_covered():
     assert set(demo.STATES) == {"new", "old", "waiting", "plan", "build", "done", "reopened", "closed"}
-
-
-def test_old_state_has_milestone_lines_so_claude_asks_all_four_questions(folders):
-    work_repos, brain = folders
-    folder, _ = demo.make(work_repos, brain, "old", NOW)
-    assert pn.folder_milestones(folder)
-    assert hooks.next_step(folder, "old").startswith(hooks.OLD_TICKET_BOTH.format(name=folder.name)[:60])
 
 
 def test_new_state_is_what_new_project_makes_only_ticket_md(folders):

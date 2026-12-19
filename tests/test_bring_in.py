@@ -350,7 +350,7 @@ def fake_home(tmp_path, venv="bin/python"):
     """A made-up Work Assistant folder: the hook file and (unless venv=None) its own Python."""
     home = tmp_path / "work-assistant"
     home.mkdir()
-    (home / "work_repos_hooks.py").write_text("# the hooks\n", encoding="utf-8")
+    (home / "brain_projects.py").write_text("# the hooks\n", encoding="utf-8")
     if venv:
         python = home / ".venv" / venv
         python.parent.mkdir(parents=True)

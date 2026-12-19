@@ -5,92 +5,41 @@ Decided 2026-11-21 (all A): the newest of `## Closed` / `## Reopened` decides; c
 built in a new session. Made-up IDs only.
 """
 import json
-from pathlib import Path
 
 import pytest
 
 import brain_projects
 import second_brain
-import work_repos_hooks as hooks
 from app import create_app
 from test_ticket_flow import PLUGIN, front_matter, section, side_file, skill_text, table_row
-from test_ticket_gate import ALL_TICKED, CLOSED, CONFIRMED, OLD, PLANNED, WAITING, ticket, write
-from test_work_repos_hooks import begin
+
+CONFIRMED = """# DEMO-42 — requirements
+
+**Status:** CONFIRMED BY CREATOR (2026-11-15)
+
+## The creator's yes
+Pasted:
+> Yes, go ahead.
+(Maria, Slack, 2026-11-15)
+"""
+
+MILESTONES = """
+## Milestones
+{approved}
+- [x] M1 — read the file · Done when: test_read passes
+- [ ] M2 — parse the alarm file · Done when: test_parse passes
+- [ ] M3 — email the report · Done when: user check — report arrives
+"""
+
+PLANNED = CONFIRMED + MILESTONES.format(approved="Plan approved by Sam (2026-11-15)\n")
+ALL_TICKED = PLANNED.replace("- [ ]", "- [x]")
+CLOSED = ALL_TICKED + "\n## Closed\n> Works, thanks.\n(Maria, Slack, 2026-11-20)\n"
 
 REOPENED = CLOSED + "\n## Reopened (2026-11-22): the report skips Sundays\n"
 FIX = "- [ ] M4 — Sundays counted · Done when: test_sundays passes\n"
 REOPENED_WITH_FIX = REOPENED + FIX                      # the fix milestone goes under the ## Reopened heading
 FIX_TICKED = REOPENED + FIX.replace("- [ ]", "- [x]")
 CLOSED_AGAIN = REOPENED + "\n## Closed\nClosed by Sam (2026-11-25): fixed.\n"
-REPO = Path(hooks.__file__).parent
-
-
-# ---------- where a ticket stands: the newest of ## Closed / ## Reopened decides ----------
-
-@pytest.mark.parametrize("reqs, state", [
-    (REOPENED, "reopened"),                                 # every milestone ticked: the fix needs a new milestone
-    (FIX_TICKED, "done"),                                   # the fix is built: time to close again
-    (REOPENED_WITH_FIX, "build"),                           # the fix milestone is the open one
-    (CLOSED_AGAIN, "closed"),                               # closed again: a second ## Closed under the reopen
-    (CLOSED.replace("## Closed", "## Reopened: too early\n\n## Closed"), "closed"),     # order in the file decides
-    (CLOSED + "\n   ## Reopened\n", "reopened"),            # copied with an indent
-    (CLOSED + "\n## Reopened: 2026-11-22\n", "reopened"),
-    (CLOSED + "\n## Reopened questions\nNone.\n", "closed"),     # another heading that only starts the same
-    (CLOSED + "\n<!-- ## Reopened -->\n", "closed"),        # a commented-out line does not count
-    # closed wins at every stage (a dropped ticket can end anywhere)
-    (WAITING + "\n## Closed\nClosed by Sam (2026-11-21): dropped.\n", "closed"),
-    (CONFIRMED + "\n## Closed\nClosed by Sam (2026-11-21): dropped.\n", "closed"),
-    (PLANNED + "\n## Closed\nClosed by Sam (2026-11-21): dropped.\n", "closed"),
-    (OLD + "\n## Closed\nClosed by Sam (2026-11-21): dropped.\n", "closed"),
-    # reopened before the creator's yes: back where it stood
-    (WAITING + "\n## Closed\nDropped.\n\n## Reopened (2026-11-22): back on\n", "waiting"),
-    (PLANNED + "\n## Closed\nDropped.\n\n## Reopened (2026-11-22): back on\n", "build"),
-])
-def test_the_newest_of_closed_and_reopened_decides(tmp_path, reqs, state):
-    _, work = ticket(tmp_path, reqs)
-    assert hooks.ticket_state(work) == state
-
-
-@pytest.mark.parametrize("reqs, closed", [
-    (CLOSED, True), (REOPENED, False), (CLOSED_AGAIN, True), (PLANNED, False), (ALL_TICKED, False),
-    (WAITING + "\n## Closed\nDropped.\n", True), ("", False),
-])
-def test_is_closed_is_the_one_answer_for_the_hooks_and_the_dashboard(reqs, closed):
-    assert hooks.is_closed(reqs) is closed
-
-
-# ---------- the gate after a reopen ----------
-
-def test_a_reopened_ticket_takes_the_fix_milestone_first_then_code(tmp_path):
-    settings, work = ticket(tmp_path, REOPENED)
-    begin(settings, work)
-    stopped = write(settings, work / "report.py")
-    assert "Not written" in stopped and "ticket-flow:plan-milestones" in stopped     # add the fix milestone first
-    assert "Closing the ticket" not in stopped                    # review 2026-11-21: nothing was fixed yet
-    context, _ = begin(settings, work)
-    assert "Reopening the ticket" in context and "Closing the ticket" not in context
-    assert write(settings, work / "PLAN.md") == "" and write(settings, work / "requirements.md") == ""
-
-    (work / "requirements.md").write_text(REOPENED_WITH_FIX, encoding="utf-8")
-    assert write(settings, work / "report.py") == ""                                  # open milestone: code
-
-
-def test_a_closed_ticket_says_how_to_reopen_it(tmp_path):
-    settings, work = ticket(tmp_path, CLOSED)
-    stopped = write(settings, work / "report.py")
-    assert "reopen: <what broke>" in stopped and "Reopening the ticket" in stopped
-    assert "new ticket" in stopped and "own folder" in stopped           # a new wish still gets its own folder
-    assert "stays closed" not in stopped
-
-    (work / ".git").mkdir()
-    context, _ = begin(settings, work)
-    assert "reopen: <what broke>" in context and "ticket-flow:plan-milestones" in context
-    assert "stays closed" not in context
-
-
-def test_a_dashboard_note_on_a_closed_ticket_mentions_the_reopen():
-    note = hooks.HOW["closed"]
-    assert "reopen: <what broke>" in note and "new ticket" in note
 
 
 # ---------- the dashboard: a reopened ticket is in progress again ----------
@@ -154,26 +103,6 @@ def test_plan_milestones_sends_a_reopened_ticket_with_no_fix_milestone_to_the_fi
     assert "already written, logged and committed" in row
 
 
-def test_the_reopen_is_logged_and_committed_before_the_fix_milestone_and_every_pointer_names_that_step():
-    """Review rounds 3 and 4, 2026-11-21: with the log and commit AFTER the milestone question, a later session
-    came in at the milestone step and either wrote "ticket reopened" twice or never. Now the reopen is logged and
-    committed first, and the fix-milestone step only adds the milestone ("Plan changed")."""
-    import re
-    reopening = side_file("plan-milestones", "REOPENING.md")
-    fix_step = re.search(r"^(\d+)\. \*\*The fix milestone\.\*\*", reopening, re.M)
-    step = f"step {fix_step.group(1)}"
-    assert reopening.index("ticket reopened: <what broke>") < fix_step.start()
-    assert reopening.index('git commit -m "Ticket reopened"') < fix_step.start()
-    milestone_part = " ".join(reopening[fix_step.start():].split())
-    assert '`git commit -m "Plan changed"`' in milestone_part and "commit of step" not in milestone_part
-    assert "ticket reopened" not in milestone_part.split("Tell the engineer")[0]
-
-    assert step in hooks.STEPS["reopened"]
-    assert step in table_row(section(skill_text("build-milestone"), "Step 0"), "`requirements.md` has a `## Closed` section")
-    assert step in table_row(section(skill_text("plan-milestones"), "Step 0"),
-                             "Milestone lines, a `Plan approved by` line, every milestone ticked")
-
-
 def test_build_milestone_closes_the_ticket_at_any_stage_when_the_engineer_says_so():
     step_0 = section(skill_text("build-milestone"), "Step 0")
     done_row = table_row(step_0, "The engineer says the ticket is done")
@@ -226,24 +155,6 @@ def test_plan_milestones_says_how_to_reopen():
 
 # ---------- the words for people ----------
 
-def rule_block():
-    text = (REPO / "work_repos_rules.md").read_text(encoding="utf-8")
-    return " ".join(text[text.index("```markdown"):text.rindex("```")].split())
-
-
-def test_the_rule_block_says_how_to_close_and_reopen():
-    rules = rule_block()
-    assert "reopen: <what broke>" in rules and "## Reopened" in rules
-    assert "this ticket is done" in rules and "at any stage" in rules
-    assert "stays closed" not in rules
-
-
-@pytest.mark.parametrize("readme", ["README.md", "ticket-flow/README.md"])
-def test_no_readme_says_a_closed_ticket_stays_closed(readme):
-    text = " ".join((REPO / readme).read_text(encoding="utf-8").split())
-    assert "stays closed" not in text and "A closed ticket stays closed" not in text
-    assert "reopen: <what broke>" in text
-
 
 def test_the_plugin_version_is_bumped_for_g4():
     """The Mac's copy of the plugin is keyed by version: every plugin change needs a new one."""
@@ -258,26 +169,11 @@ def test_the_plugin_version_is_bumped_for_g4():
 READING_IS_FINE = "Reading the ticket and answering questions about it is always fine: only writing is limited."
 
 
-def test_the_hook_says_reading_a_closed_ticket_is_fine_at_session_start_and_at_a_stop(tmp_path):
-    settings, work = ticket(tmp_path, CLOSED)
-    assert READING_IS_FINE in write(settings, work / "report.py")       # the gate's stop
-    (work / ".git").mkdir()
-    context, _ = begin(settings, work)
-    assert READING_IS_FINE in context                                    # session start
-
-
 @pytest.mark.parametrize("name", ["clear-ticket", "plan-milestones", "build-milestone"])
 def test_every_skill_says_reading_a_closed_ticket_is_fine(name):
     row = " ".join(table_row(section(skill_text(name), "Step 0"), "`requirements.md` has a `## Closed` section").split())
     assert READING_IS_FINE in row
     assert row.index("stop") < row.index(READING_IS_FINE)               # the stop is for writing, said right after it
-
-
-def test_the_rule_block_and_both_readmes_say_reading_a_closed_ticket_is_fine():
-    assert "reading it is always fine" in rule_block()
-    for readme in ("README.md", "ticket-flow/README.md"):
-        text = " ".join((REPO / readme).read_text(encoding="utf-8").split())
-        assert "| The ticket is closed | notes only, reading is always fine" in text
 
 
 def test_the_plugin_version_is_bumped_for_the_new_build_rules():

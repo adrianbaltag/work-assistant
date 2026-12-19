@@ -16,10 +16,8 @@ import claude_chat
 import notes
 import project_note as pn
 import second_brain
-import work_repos_hooks as hooks
 from app import create_app
-from test_project_note import history_of, projects, work_project
-from test_work_repos_hooks import NOW, REQS, SESSION, begin, setup, tick
+from test_project_note import NOW, history_of, projects, work_project
 
 NOTE = "---\ntitle: Demo\nstatus: active\n---\nbody text\n\n## History\n- 2026-10-01 · you · first\n"
 CP1252_NOTE = "---\ntitle: Café\n---\nbody\n".encode("cp1252")
@@ -139,21 +137,6 @@ def test_create_writes_the_goal_with_the_safe_save(tmp_path, monkeypatch):
         pn.create(projects(tmp_path), work, "T", "a goal", NOW)
     note = projects(tmp_path) / "DEMO-43" / "note.md"
     assert len(calls) == 2 and "a goal" not in note.read_text(encoding="utf-8")
-
-
-# ---------- sync review 1: a milestone whose log was fine is not asked about again ----------
-
-def test_a_milestone_already_in_the_log_is_not_asked_about_again_the_next_day(tmp_path):
-    settings, projects_folder = setup(tmp_path)
-    work = work_project(tmp_path)
-    (work / "requirements.md").write_text(REQS, encoding="utf-8")
-    pn.create(projects_folder, work, "", "", NOW)
-    begin(settings, work)
-    tick(work)
-    (work / "tracking_log.md").write_text(log_text(f"{NOW:%Y-%m-%d} — M2 ticked, test_parse passes"), encoding="utf-8")
-    event = {"cwd": str(work), "stop_hook_active": False, "session_id": SESSION}
-    assert hooks.stop(event, settings, NOW) == (0, "")                         # the log is fine: nothing to ask
-    assert hooks.stop(event, settings, NOW + timedelta(days=1)) == (0, "")     # past midnight: still nothing
 
 
 # ---------- sync review 2 (the user's choice): a log entry that grows replaces its History line ----------

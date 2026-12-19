@@ -12,15 +12,11 @@ from pathlib import Path
 
 import pytest
 
-import dashboard_inbox as inbox
 import notes
 import project_note as pn
-import work_repos_hooks as hooks
-from test_project_note import history_of, projects, work_project
+from test_project_note import NOW, history_of, projects, work_project
 from test_review_fixes import claude_lines, log_text, write_log
 from test_ticket_flow import between, section, side_file, skill_text, table_row, whole_skill
-from test_two_way_hooks import BLOCKER, NOTE, TODAY, ask, send, write_in_log
-from test_work_repos_hooks import NOW, begin, ticket
 
 DAY = "2026-10-22"
 REPO = Path(__file__).parent.parent
@@ -98,117 +94,12 @@ def test_a_changed_entry_never_touches_another_day_or_a_line_you_typed(tmp_path)
 
 # ---------- one dashboard message = one History line, the user's ----------
 
-def echo_line(kind, text=""):
-    """The log line the hooks tell Claude to write for a dashboard message of this kind."""
-    return hooks.LOG_ENTRY[kind].format(today=DAY).replace("<text>", text)
-
-
-@pytest.mark.parametrize("kind, text", [("note", NOTE), ("blocker", BLOCKER), ("unblock", "")])
-def test_claudes_log_line_for_a_dashboard_message_is_not_copied_to_the_card(tmp_path, kind, text):
-    work, card = synced_card(tmp_path, f"{DAY} — M1 ticked")
-    write_log(work, f"{DAY} — M1 ticked\n{echo_line(kind, text)}")
-    sync(tmp_path, work)
-    assert claude_lines(card) == ["M1 ticked"]
-
-
-def test_the_whole_line_stays_off_the_card_also_with_claudes_own_words_on_it(tmp_path):
-    _, card = synced_card(tmp_path, f"{echo_line('note', NOTE)}. I will do it in M3\nand tell Dana on Monday")
-    assert claude_lines(card) == []
-
-
-def test_claudes_own_dated_line_next_to_it_still_reaches_the_card(tmp_path):
-    _, card = synced_card(tmp_path, f"{echo_line('note', NOTE)}\n{DAY} — Moved the csv export into M3")
-    assert claude_lines(card) == ["Moved the csv export into M3"]
-
 
 @pytest.mark.parametrize("said", ["Answered the Dashboard note: Friday is fine",
                                   "Dashboard unblocked the export page", "Dashboard notes are now sorted by day"])
 def test_a_line_that_only_looks_like_a_dashboard_message_is_copied(tmp_path, said):
     _, card = synced_card(tmp_path, f"{DAY} — {said}")
     assert claude_lines(card) == [said]
-
-
-@pytest.mark.parametrize("said", ["dashboard NOTE: Dana wants the csv by Friday", "DASHBOARD BLOCKER: no lab key",
-                                  "DASHBOARD UNBLOCK", "dashboard unblock."])
-def test_claudes_copy_in_other_capitals_stays_off_the_card_too(tmp_path, said):
-    assert inbox.is_echo(said)
-    _, card = synced_card(tmp_path, f"{DAY} — M1 ticked\n{DAY} — {said}")
-    assert claude_lines(card) == ["M1 ticked"]
-
-
-def test_a_dashboard_line_already_on_the_card_stays_as_it_is(tmp_path):
-    """Cards synced before this change have Claude's copy in the History: it is kept, and never doubled."""
-    work = work_project(tmp_path, log=log_text(echo_line("note", NOTE)))
-    card = notes.new_project(projects(tmp_path), "DEMO-42")
-    note = card / "note.md"
-    note.write_text(notes.add_history(note.read_text(encoding="utf-8"), f"Dashboard note: {NOTE}", DAY, who=pn.WHO),
-                    encoding="utf-8")
-    sync(tmp_path, work)
-    assert claude_lines(card) == [f"Dashboard note: {NOTE}"]
-
-
-def test_the_sync_and_the_hooks_share_the_words_of_the_log_line():
-    for kind in inbox.KINDS:
-        assert hooks.LOG_ENTRY[kind].startswith("{today} — " + inbox.LOG_WORDS[kind])
-        assert inbox.is_echo(echo_line(kind, "any words").split(" — ", 1)[1])
-    assert not inbox.is_echo("M2 ticked") and not inbox.is_echo("")
-
-
-def test_claude_is_told_the_line_holds_only_the_users_words(tmp_path):
-    settings, work = ticket(tmp_path)
-    send(work)
-    said = ask(work)
-    assert "only the user's words" in said and "its own dated line" in said
-    for template in (hooks.WRITE_NOW, hooks.WRITE_LATER, hooks.NOT_LOGGED):
-        assert "only the user's words" in template and "its own dated line" in template
-
-
-def test_the_hand_over_says_the_line_holds_only_the_users_words(tmp_path):
-    """Since 18c this rule travels with the message, not in the rule block."""
-    settings, work = ticket(tmp_path)
-    send(work)
-    said = " ".join(ask(work).split())
-    assert "only the user's words" in said and "its own dated line" in said
-
-
-# ---------- the user's answer to "stop, or work around it?" is written down and followed ----------
-
-def test_claude_is_told_to_write_the_users_answer_to_a_blocker_into_the_log(tmp_path):
-    settings, work = ticket(tmp_path)
-    send(work, "blocker", BLOCKER)
-    said = ask(work)
-    assert 'ask ONCE: "stop, or work on what the blocker does not touch?"' in said
-    assert f"`{TODAY} — Blocker answer: stop`" in said and f"`{TODAY} — Blocker answer: work on <what>`" in said
-    assert "the next session follows it" in said
-
-
-def test_a_standing_blocker_with_an_answer_in_the_log_is_followed_and_not_asked_again(tmp_path):
-    settings, work = ticket(tmp_path)
-    send(work, "blocker", BLOCKER)
-    begin(settings, work)
-    write_in_log(work, f"{TODAY} — Dashboard blocker: {BLOCKER}")
-    standing, _ = begin(settings, work)
-    assert "Standing fact, not a new message" in standing
-    assert "already holds the user's answer" in standing and "`Blocker answer:` line" in standing
-    assert "follow that answer and do not ask again" in standing and "ONE line" in standing
-    assert "Your blocker is still on. You said:" in standing
-    assert "until the user says otherwise or sends an Unblock" in standing
-    assert "No answer there yet" in standing and "ask once" in standing
-    assert f"`{TODAY} — Blocker answer: stop`" in standing
-
-
-def test_the_blocker_answer_line_reaches_the_card_as_claudes_line(tmp_path):
-    _, card = synced_card(tmp_path, f"{echo_line('blocker', BLOCKER)}\n{DAY} — Blocker answer: work on the report page")
-    assert claude_lines(card) == ["Blocker answer: work on the report page"]
-
-
-def test_the_blocker_hand_over_has_the_blocker_answer_line(tmp_path):
-    """Since 18c this rule travels with the message, not in the rule block."""
-    settings, work = ticket(tmp_path)
-    send(work, "blocker", BLOCKER)
-    said = " ".join(ask(work).split())
-    assert f"`{TODAY} — Blocker answer: stop`" in said and f"`{TODAY} — Blocker answer: work on <what>`" in said
-    assert "does not ask again" in said
 
 
 # ---------- wording: the page hint, and the three skills ----------
@@ -256,7 +147,3 @@ def test_the_plan_is_shown_as_short_bullets_before_the_yes():
             < step_7.index('"Do you approve this plan?"'))
 
 
-def test_a_new_session_can_also_be_a_clear():
-    for name in ("clear-ticket", "plan-milestones", "build-milestone"):
-        assert "new session (or `/clear`)" in skill_text(name)
-    assert "(or `/clear`)" in hooks.FINISHED and "(or `/clear`)" in hooks.LOCKED_CAN
