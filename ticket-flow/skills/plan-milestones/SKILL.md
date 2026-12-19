@@ -1,6 +1,6 @@
 ---
 name: plan-milestones
-description: Turns a ticket the creator has confirmed into milestones, each small enough for one session and each with a proof. Use after clear-ticket is done (requirements.md says CONFIRMED BY CREATOR), whenever the user says "plan the milestones", "plan this ticket", "what do we build first", or asks to split, add or change a milestone. Also when the engineer says "reopen" or that something in a closed ticket broke. Use it before any code. Writes the milestone lines into requirements.md and short steps into PLAN.md; no code, no tests.
+description: Turns a ticket the creator has confirmed into milestones, each small enough for one session and each with a proof. Use after clear-ticket is done (requirements.md says CONFIRMED BY CREATOR), whenever the user says "plan the milestones", "plan this ticket", "what do we build first", or asks to split, add or change a milestone. Also when the engineer says "reopen" or that something in a closed ticket broke. Use it before any code. Writes the milestone lines into requirements.md and short steps into plan.md; no code, no tests.
 argument-hint: <nothing, or the change you want in the plan>
 ---
 
@@ -20,8 +20,12 @@ Python developer would do anyway.
 - Talk in plain, simple words. Ask ONE question per message, then wait, unless a step says
   ONE message.
 - Only plan. No code and no tests in this session. Building starts in a new session (or `/clear`).
-  A hook holds this line: until the plan is approved, only notes (`.md` files, charts in `docs/diagrams/`, look-up `.sql`
-  in `queries/`) and `PLAN.md` can be written in the ticket folder.
+  So until the plan is approved, only notes (the brain folder's pages, charts in `docs/diagrams/`,
+  look-up `.sql` in `queries/`) can be written.
+- **Where the notes are.** The repo holds code only. `requirements.md`, `plan.md`, `handoff.md` and
+  `review-notes.md` are pages in the project's brain folder, `projects/<TICKET-KEY>/`, the one the
+  repo's `CLAUDE.md` names. Edit them in place there, and never add them to a repo commit. Why: the
+  dashboard reads the brain, and each fact has one home.
 - Plan version 1 only: what is inside the fence in `requirements.md`. "Later" is not planned.
 - Never fill a gap with a guess. A gap is a question for the engineer or a senior colleague.
 - The plan never changes what the creator agreed to. If it has to, the creator must say yes
@@ -55,8 +59,8 @@ Then look for milestone lines in `requirements.md`:
 | What you find | Go to |
 |---|---|
 | No milestone lines | Step 1 |
-| Milestone lines from before this skill: there is no `Plan approved by` line, and at least one milestone is ticked or the file has no `## The contract for version 1` section | The plan was made, and used, before this skill. Say the price, as in Step 7, and how many milestones are already ticked. Ask once: "Do you approve these milestones as the plan?" If the folder had no Status line either, this question, with its price, was part of the ONE message that `ticket-flow:clear-ticket` asked (its Step 0). Take that answer, if the engineer gave one, only in the same session, and only when the creator's yes in that message was clear (a yes, and no "but"): then do not ask it a second time. Otherwise ask it here, as usual. Yes: add the `Plan approved by` line (Step 7, item 1) right above the first milestone line, and change nothing else in the file: boxes already ticked stay ticked. If the folder has `.git`, commit it by name, as in Step 7, item 3: `git add requirements.md`, the same `git status` check, then `git commit -m "Plan approved"`. Never push. Then say that building the first open milestone starts in a new session (or `/clear`). No: it is a draft, the next row. |
-| Milestone lines, but no `Plan approved by` line | The plan is a draft. Read it and `PLAN.md`, then go to Step 6. |
+| Milestone lines from before this skill: there is no `Plan approved by` line, and at least one milestone is ticked or the file has no `## The contract for version 1` section | The plan was made, and used, before this skill. Say the price, as in Step 7, and how many milestones are already ticked. Ask once: "Do you approve these milestones as the plan?" If the folder had no Status line either, this question, with its price, was part of the ONE message that `ticket-flow:clear-ticket` asked (its Step 0). Take that answer, if the engineer gave one, only in the same session, and only when the creator's yes in that message was clear (a yes, and no "but"): then do not ask it a second time. Otherwise ask it here, as usual. Yes: add the `Plan approved by` line (Step 7, item 1) right above the first milestone line, and change nothing else in the file: boxes already ticked stay ticked. Then say that building the first open milestone starts in a new session (or `/clear`). No: it is a draft, the next row. |
+| Milestone lines, but no `Plan approved by` line | The plan is a draft. Read it and `plan.md`, then go to Step 6. |
 | Milestone lines, a `Plan approved by` line, every milestone ticked, the newest of `## Closed` and `## Reopened` is `## Reopened`, and no milestone line under it | The ticket was reopened in an earlier session (already written, logged and committed) and its fix milestone is missing. Go to "Reopening the ticket", step 5. |
 | Milestone lines and a `Plan approved by` line | The plan is done. Say so, and say that building the first open milestone starts in a new session (or `/clear`). If the engineer wants to change the plan, see "Changing the plan later". |
 
@@ -126,7 +130,7 @@ The approach uses a library or tool new to this ticket: read `DOCS.md`, next to 
 ## Step 4: cut it into milestones
 
 Write the lines in `requirements.md` under a `## Milestones` heading, above
-`## The ticket, as pasted (never change)`: the pasted ticket stays the last part, and the hooks
+`## The ticket, as pasted (never change)`: the pasted ticket stays the last part, and other tools
 read only what is above it. Change nothing above `## Milestones`: the creator agreed to it.
 
 Each line has exactly this form. Other tools read it, and the dashboard card shows
@@ -162,8 +166,8 @@ Rules for the lines:
   at>`, for something only a person can confirm. Both together is fine. A user check line
   says what the engineer looks at and what it is held against, never the answer itself (not
   "the report has 12 rows"): in the build session the engineer says what they see first.
-- **No `<angle brackets>` left, and exactly this shape.** A hook refuses a new or changed open
-  line in another shape: a `—` after the ID, a `· Done when:` with a proof after it, no `<...>`
+- **No `<angle brackets>` left, and exactly this shape.** An open line in another shape breaks
+  the dashboard: a `—` after the ID, a `· Done when:` with a proof after it, no `<...>`
   (the dashboard reads a line with `<...>` as template text).
 - **M1 is one real sample**, when the work reads anything the engineer did not make (a file
   from another team, a database, a web service). M1 checks that the login or the access works
@@ -180,14 +184,14 @@ Rules for the lines:
 1. A dry-run milestone before any milestone that changes something. Its line says `dry run`.
    It lists what it would do and changes nothing. Its proof includes a `user check` of that list.
 2. For the milestone that makes real changes: the steps to undo them, on an `Undo:` line in its
-   `### M<n>` section of `PLAN.md`.
+   `### M<n>` section of `plan.md`.
 3. The name of the person who approved the change, from `requirements.md`, on one line under
    `## Milestones`: `Change approved by: <name> (<where>, <date>)`. No name yet: that is an open
    question, and the plan waits for it.
 
-A hook checks these three before the `Plan approved by` line goes in.
+Check these three before the `Plan approved by` line goes in.
 
-## Step 5: the steps, in PLAN.md
+## Step 5: the steps, in plan.md
 
 First the script folders, once the language is known. A new Python script:
 
@@ -204,8 +208,8 @@ With `script/src/`, the milestone that ships the script ends with the glue, run 
 that runs the ticket's tests: `"${CLAUDE_SKILL_DIR}/../../scripts/glue.py" "<ticket folder>" --check`
 writes the one file in `script/standalone/` and runs the same tests on it (both counts match).
 
-The rules for `PLAN.md`: `at-plan.md`, next to this file (the hook hands it at the first
-`PLAN.md` edit). An example section:
+The rules for `plan.md`: `at-plan.md`, next to this file: read it before the first
+`plan.md` edit. An example section:
 
 ```markdown
 ### M2 — build the late orders report
@@ -241,12 +245,12 @@ Go through these yourself and fix what you find before you show the plan.
 ## Step 7: the engineer approves
 
 Show the plan in chat as a short summary, one bullet per milestone: one plain sentence for
-what it delivers, then its proof as a count. No test names in chat: say they are in `PLAN.md`.
+what it delivers, then its proof as a count. No test names in chat: say they are in `plan.md`.
 
-`- M2: build the tidy script. Proof: 19 tests (names in PLAN.md).`
+`- M2: build the tidy script. Proof: 19 tests (names in plan.md).`
 `- M3: you run it on last month's file. Proof: your check.`
 
-`PLAN.md` and the milestone lines in `requirements.md` stay full: the summary is only what the
+`plan.md` and the milestone lines in `requirements.md` stay full: the summary is only what the
 engineer reads before the yes. Then say the price, in one line, before you ask for the yes:
 
 `<N> milestones = <N> sessions, <R> reviews`
@@ -261,18 +265,13 @@ On their yes, in this order:
 
 1. In `requirements.md`, add one line right under the `## Milestones` heading:
    `Plan approved by <engineer> (YYYY-MM-DD)`
-2. In `handoffs/HANDOFF.md`: put the first milestone under `## Now working on` and the second
+2. In `handoff.md`: put the first milestone under `## Now working on` and the second
    under `## Next up`, each as its ID and short name. Add under `## Last update`:
    `YYYY-MM-DD — plan approved, <N> milestones`.
-3. If the folder has `.git`:
-   - Add the files you wrote, by name: `git add requirements.md PLAN.md`.
-   - Run `git status`. If it shows `.gitignore`, `CLAUDE.md` or an older `ticket.md` as new or
-     changed, add them by name too. The first skill made them and nothing has committed them
-     yet. Left out, the first build session would stop on them as leftover changes.
-   - `git commit -m "Plan — <N> milestones"`. Never push.
-
-   Never add everything at once: a data file or a file with logins could be lying in the
-   folder. No `.git`: skip this step.
+3. If the repo has `.git` and `git status` shows `.gitignore` or `CLAUDE.md` as new or changed,
+   commit them by name: `git add CLAUDE.md .gitignore`, then `git commit -m "Ticket set up"`.
+   The first skill made them and nothing has committed them yet: left out, the first build
+   session would stop on them as leftover changes. Never push.
 4. Tell the engineer: the plan is done, and building M1 starts in a new session (or `/clear`). Then stop. Do
    not start building here.
 

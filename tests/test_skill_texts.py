@@ -135,34 +135,34 @@ def test_domain_modeling_ships_the_decision_format():
     assert not (folder / "ADR-FORMAT.md").exists()
     assert "[DECISION-FORMAT.md](./DECISION-FORMAT.md)" in read("domain-modeling")
     decisions = read("domain-modeling", "DECISION-FORMAT.md")
-    assert "docs/decisions/" in decisions
+    assert "the project's brain folder, `decisions/`" in decisions      # redesign M5: decisions are brain pages
     assert "decision record" in decisions.lower()
 
 
 def test_domain_modeling_uses_the_agreed_example_file():
-    # The file tree in SKILL.md shows docs/decisions/0001-csv-not-database.md, one folder per line.
+    # The file tree in SKILL.md shows projects/NAME/decisions/0001-csv-not-database.md (redesign M5: in the brain).
     text = read("domain-modeling")
-    assert "│   └── decisions/" in text
+    assert "        └── decisions/" in text and "_2nd_brain/" in text
     assert "0001-csv-not-database.md" in text
 
 
 def test_domain_modeling_glossary_place_line():
-    text = read("domain-modeling")
-    place = [line for line in text.splitlines() if "work_repos_folder=" in line]
-    assert len(place) == 1
-    line = place[0]
-    assert "top of that folder" in line
-    assert "repo's own `GLOSSARY.md`" in line
-    assert "only if" in line
+    """Redesign M5 (Q17): one GLOSSARY.md at the top of the brain; decision records in the project's brain folder."""
+    text = " ".join(read("domain-modeling").split())
+    assert "`GLOSSARY.md` sits at the top of the brain, for every project." in text
+    assert "Decision records go in the project's brain folder, `decisions/`." in text
+    assert "work_repos_folder=" not in text and "docs/decisions" not in text
 
 
 def test_domain_modeling_keeps_names_out():
     assert read("domain-modeling").count("Never put people's names or IDs in the glossary.") == 1
 
 
-def test_domain_modeling_keeps_the_glossary_map_part():
-    assert "GLOSSARY-MAP.md" in read("domain-modeling")
-    assert "GLOSSARY-MAP.md" in read("domain-modeling", "GLOSSARY-FORMAT.md")
+def test_domain_modeling_has_one_glossary_and_no_map():
+    """Redesign M5: one glossary at the top of the brain, so the per-repo GLOSSARY-MAP.md part went."""
+    assert "GLOSSARY-MAP.md" not in read("domain-modeling")
+    assert "GLOSSARY-MAP.md" not in read("domain-modeling", "GLOSSARY-FORMAT.md")
+    assert "One `GLOSSARY.md` at the top of the second brain" in read("domain-modeling", "GLOSSARY-FORMAT.md")
 
 
 def test_grill_with_docs_is_not_shipped():
@@ -278,9 +278,11 @@ def test_tdd_examples_are_python():
 # research = ours as it is; only the credit line changes (SH L438, L981).
 
 def test_research_is_ours_as_it_is():
+    # Redesign M5: the note is a brain page in libraries/, saved with brain_save.py (was: docs/research/, auto memory).
     lines = his_lines(read("research"), set())
-    assert len(lines) == 36
-    assert fingerprint(lines) == "2f67ad58f2c1a3d52f72b49a8f0c8ea5efd8823350c7e68f1777476346cb79ff"
+    assert len(lines) == 45
+    assert fingerprint(lines) == "ba213a5d56d4245dfff8d40c1e8b6c468af5f152e841983cce46f854340517be"
+    assert "libraries/" in read("research") and "docs/research/" not in read("research")
 
 
 # --- milestone 21: best of both, part 2 (retro, wait-what, to-questionnaire, caveman) -------------
@@ -490,7 +492,7 @@ UI_FLOW = [
     "ui_references/",
     "a reference for colours, fonts and spacing, never a copy",
     "design-system/mockup-<page>.html",
-    'scripts/mockup_yes.py" ask',
+    "**Ask, in chat.**",                                 # redesign M5: mockup_yes.py went, the yes is asked in chat
     "same layout, colours, fonts, sizes and spacing",
     "only the data differs",
     "scripts/compare_mockup.py",
@@ -549,7 +551,7 @@ RETRO_SKILL_FIXES = [
     '"${CLAUDE_SKILL_DIR}/scripts/skill_runs.py" report',
     "one-time, or every time?",
     "<!-- 2026-12-14 fix: the time stamp was missing -->",
-    "keeps every safety rule, deny rule and gate",
+    "keeps every safety rule, deny rule and guard",      # redesign M5: the gates went
 ]
 
 

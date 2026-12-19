@@ -171,10 +171,10 @@ echo $ANTHROPIC_BASE_URL
 You can skip both. The app works without them.
 
 - **Slack button:** README.md, "Part 1, Step 5".
-- **Cards that follow your work_repos folders, and the ticket flow:** README.md, "Sync with work_repos",
-  then "Set it up (once)". It installs one Claude Code plugin, `ticket-flow`, from this folder.
-  Without it, **+ New project** still makes the card and the folder, but the card never fills in
-  with your progress.
+- **The ticket flow for your work_repos folders:** README.md, "Sync with work_repos",
+  then "Set it up (once)". It installs one Claude Code plugin, `ticket-flow` 1.0.0, from this folder.
+  Without it, **+ New project** still makes the project and the folder; the dashboard reads the
+  brain and git either way.
 
 ---
 
@@ -290,8 +290,9 @@ was changed on your laptop. Don't delete anything. Ask for help.
 You need `work_repos_folder=` in `settings.ini` and the ticket-flow plugin installed (Part 1, Step 5).
 
 1. **Dashboard:** click **+ New project**. Tick **Work project**. Type the ID (for example `ABC-123`),
-   a title, and paste the Jira description. The app makes the card and the folder
-   `work_repos\ABC-123\`, with a `ticket.md` inside.
+   a title, and paste the Jira description. The app makes the project's brain folder
+   (`projects\ABC-123\` in your second brain, the description in its `requirements.md`) and the
+   folder `work_repos\ABC-123\` for the code.
 2. **Start Claude inside that folder.** Use the project folder itself, never all of `work_repos`:
 
    Windows:
@@ -310,21 +311,22 @@ You need `work_repos_folder=` in `settings.ini` and the ticket-flow plugin insta
 
    (In VS Code: File → Open Folder → the project folder, then start Claude.)
 3. **First sessions: make the ticket clear.** Type `clear this ticket`. Claude sets the folder up,
-   reads `ticket.md`, and asks you four questions, one at a time. "I don't know" is a good answer.
+   reads `requirements.md` in the brain folder, and asks you four questions, one at a time. "I don't know" is a good answer.
    Then it writes the questions for the ticket's creator. Send them, and come back with the reply
    (paste it, or say it in your own words). This goes on until the creator says a clear yes.
-   Until then Claude can only write notes in the folder: no plan, no code.
+   Until then: no plan, no code.
 4. **Next session: the plan.** Type `/clear`, then `plan the milestones`. Claude writes the
-   milestones (M1, M2, …) in `requirements.md` and short steps in `PLAN.md`. You approve the plan.
-   It also offers local git once. Say yes.
+   milestones (M1, M2, …) in `requirements.md` and short steps in `plan.md`, both in the brain
+   folder. You approve the plan.
 5. **Every session after that: one milestone.** Type `build the next milestone`. Claude writes the
-   test first, then the code, proves it, has it reviewed by a strict reviewer, ticks it, updates
-   `tracking_log.md`, then stops. The dashboard card updates by itself.
+   test first, then the code, proves it, has it reviewed by a strict reviewer, ticks it, commits
+   the code, adds the dated line to `handoff.md` in the brain, then stops. The dashboard shows it
+   at once: it reads the brain and git.
 6. **After the last milestone:** Claude writes a short message for the creator. Their yes closes
    the ticket. A new wish later on is a new ticket: start again at step 1, with a new ID.
 7. **Finished?** Once the ticket is closed, its dashboard row shows a green **✓ Complete**: click it
-   to move the card to the Completed tab. Moving the folder out of `work_repos` also moves the card
-   there, the next time Claude starts.
+   to move the project to the Completed tab: the repo goes to your folder for completed projects and
+   the brain folder to `completed_projects\`.
 
 ---
 

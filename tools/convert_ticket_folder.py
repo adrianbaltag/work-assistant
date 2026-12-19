@@ -3,7 +3,7 @@
     .venv/bin/python tools/convert_ticket_folder.py <ticket folder>
 
 1. tracking_log.md  ->  handoffs/HANDOFF.md (the agreed handoff shape; the dashboard card reads the same text).
-2. ticket.md        ->  the last part of requirements.md (under project_note.TICKET_HEADING).
+2. ticket.md        ->  the last part of requirements.md (under brain_projects.TICKET_HEADING).
 3. The two old files move to <folder>/old/. Nothing is ever deleted.
 
 Run it a second time and nothing changes. The new files are written first and the old ones moved after,
@@ -19,14 +19,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # run as a script: find notes.py etc.
 
+import brain_projects as bp     # noqa: E402
 import notes            # noqa: E402
-import project_note as pn   # noqa: E402
 import second_brain     # noqa: E402
 
 log = logging.getLogger("convert_ticket_folder")
 log.addHandler(logging.NullHandler())       # the plain errors are printed by main(); the log is for whoever sets it up
 
 OLD_FOLDER = "old"
+TRACKING_LOG = "tracking_log.md"     # the old files this tool reads ...
+TICKET = "ticket.md"
+HANDOFF = "handoffs/HANDOFF.md"      # ... and the in-repo handoff it writes (tools/move_to_brain.py takes it on)
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 
 
@@ -49,7 +52,7 @@ def read_text(path):
 def read_sections(text):
     """{"now": [lines], "next": [lines], "last": [lines]}: the lines under each of the log's three headings.
 
-    The same rules as project_note.read_tracking_log: comments are not content, only "# " and "## " lines are
+    The same rules the old card copy step had: comments are not content, only "# " and "## " lines are
     headings, and a heading that comes twice starts the section again. Lines are kept as they are (only the
     spaces at the end go, and the blank lines at the start and the end of a section).
     """
@@ -57,14 +60,14 @@ def read_sections(text):
     found, key = {}, None
     for line in text.splitlines():
         if re.match(r"#{1,2}\s", line):
-            key = pn.SECTIONS.get(line.lstrip("#").strip().lower())      # None for headings we don't use
+            key = bp.SECTIONS.get(line.lstrip("#").strip().lower())      # None for headings we don't use
             if key:
                 found[key] = []
         elif key:
             found[key].append(line.rstrip())
-    missing = [pn.HEADINGS[k] for k in pn.HEADINGS if k not in found]
+    missing = [bp.HEADINGS[k] for k in bp.HEADINGS if k not in found]
     if missing:
-        raise ConvertError(f"{pn.TRACKING_LOG} has no {', '.join(missing)} heading. Put the headings back "
+        raise ConvertError(f"{TRACKING_LOG} has no {', '.join(missing)} heading. Put the headings back "
                            "(Now working on, Next up, Last update), then try again.")
     return {k: trimmed(lines) for k, lines in found.items()}
 
@@ -87,7 +90,7 @@ def next_up_lines(lines):
     Tick boxes already there are kept as they are. Plain lines become ONE open box: the non-empty lines joined
     by one space, which is how the card has always read them. No text = no box.
     """
-    if any(pn.BOX.fullmatch(line.strip()) for line in lines):
+    if any(bp.BOX.fullmatch(line.strip()) for line in lines):
         return lines
     text = " ".join(line.strip() for line in lines if line.strip())
     return [f"- [ ] {text}"] if text else []
@@ -125,9 +128,9 @@ def requirements_with_ticket(existing, name, ticket_text):
 
     Returns None when the file already has the ticket part: it stays as it is.
     """
-    if existing is not None and pn.TICKET_HEADING in existing:
+    if existing is not None and bp.TICKET_HEADING in existing:
         return None
-    part = pn.TICKET_HEADING + "\n" + ticket_part(ticket_text)
+    part = bp.TICKET_HEADING + "\n" + ticket_part(ticket_text)
     if existing is None:
         return f"# {name}\n\n{part}"
     base = existing if existing.endswith("\n") or not existing else existing + "\n"
@@ -171,13 +174,13 @@ def convert(folder, now):
     folder = Path(folder)
     if not folder.is_dir():
         raise ConvertError(f"The folder {folder} does not exist. Check the path, then try again.")
-    log_file, ticket_file = folder / pn.TRACKING_LOG, folder / pn.TICKET
-    handoff_file, req_file = folder / pn.HANDOFF, folder / pn.REQUIREMENTS
+    log_file, ticket_file = folder / TRACKING_LOG, folder / TICKET
+    handoff_file, req_file = folder / HANDOFF, folder / bp.REQUIREMENTS
     todo = [f for f in (log_file, ticket_file) if f.is_file()]
     if not todo:
         return []
     if log_file.is_file() and handoff_file.is_file():
-        raise ConvertError(f"{pn.HANDOFF} is already there, and so is {pn.TRACKING_LOG}. Nothing was changed: "
+        raise ConvertError(f"{HANDOFF} is already there, and so is {TRACKING_LOG}. Nothing was changed: "
                            f"decide which one is right, move the other one out of the folder, then try again.")
 
     # Read and check everything first, so a bad file stops us before anything is written.
@@ -196,13 +199,13 @@ def convert(folder, now):
         if new_req is not None:
             write_file(req_file, new_req)
             written.append((req_file, old_req))
-            done.append(f"{'Added the ticket to' if old_req is not None else 'Made'} {pn.REQUIREMENTS}"
+            done.append(f"{'Added the ticket to' if old_req is not None else 'Made'} {bp.REQUIREMENTS}"
                         f"{'' if old_req is not None else ' with the ticket'}")
         if handoff is not None:
             handoff_file.parent.mkdir(exist_ok=True)
             write_file(handoff_file, handoff)
             written.append((handoff_file, None))
-            done.append(f"Wrote {pn.HANDOFF} from {pn.TRACKING_LOG}")
+            done.append(f"Wrote {HANDOFF} from {TRACKING_LOG}")
     except (OSError, ValueError) as err:
         log.error("Writing the new files in %s failed: %s", folder, err)
         undo(written)
@@ -245,7 +248,7 @@ def main(argv=None, now=None):
     except ConvertError as err:
         print(err, file=sys.stderr)
         return 1
-    print("\n".join(done) if done else f"Nothing to convert in {args.folder}: no {pn.TRACKING_LOG} or {pn.TICKET}.")
+    print("\n".join(done) if done else f"Nothing to convert in {args.folder}: no {TRACKING_LOG} or {TICKET}.")
     return 0
 
 

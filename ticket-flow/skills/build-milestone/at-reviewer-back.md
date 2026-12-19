@@ -1,8 +1,8 @@
 # A review came back
 
 **Write it down first.** As soon as a review comes back,
-before you tell or ask the engineer anything, put what it found in `review-notes.md`, beside
-`requirements.md` (make the file if it is not there). A later session goes on from it, so a
+before you tell or ask the engineer anything, put what it found in `review-notes.md`, the page beside
+`requirements.md` in the project's brain folder (make it if it is not there). A later session goes on from it, so a
 break loses nothing. One block per milestone, also when the review found nothing (its shape:
 Step 5 of the build-milestone skill).
 
@@ -14,7 +14,7 @@ Step 5 of the build-milestone skill).
   needs no new review (Step 5's table) leaves it when the milestone's test files pass.
 - A list with nothing in it says `none`.
 
-No finding gets its own line in `handoffs/HANDOFF.md`. The log gets one line, at the tick
+No finding gets its own line in `handoff.md`. The log gets one line, at the tick
 (Step 6 of the skill). Never drop a finding silently.
 
 **The stop rule.** One round is: the repairs, then one repair check. So a milestone gets three reviews at most:

@@ -1,9 +1,9 @@
 <!-- Based on github.com/mattpocock/skills (skills/engineering/domain-modeling, its decisions format file, commit dc4eb4d), MIT: see ticket-flow/LICENSE-mattpocock-skills.txt. Ours: renamed, and decision records named so. -->
 # Decision record format
 
-Decision records live in `docs/decisions/` and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.
+Decision records live in the project's brain folder, `decisions/` and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.
 
-Create the `docs/decisions/` directory lazily: only when the first decision record is needed.
+Create the `decisions/` folder lazily: only when the first decision record is needed.
 
 ## Template
 
@@ -28,7 +28,7 @@ The code says _what_ the app does, and stays the source of truth for it. A decis
 
 ## Numbering
 
-Scan `docs/decisions/` for the highest existing number and increment by one.
+Scan the project's `decisions/` for the highest existing number and increment by one.
 
 ## When to offer a decision record
 

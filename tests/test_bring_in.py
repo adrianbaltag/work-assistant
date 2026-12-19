@@ -8,10 +8,7 @@ from pathlib import Path, PureWindowsPath
 import pytest
 
 import bring_in
-import notes
-import project_note
-from test_completed import card
-from test_ticket_flow import front_matter
+import second_brain as sb
 from test_ticket_flow_hooks import copied_plugin, pointer
 
 PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
@@ -62,10 +59,10 @@ def test_the_whole_folder_moves_into_work_repos_untracked_files_too(repo, work_r
 
 # ---------- the stops: a plain message, nothing moved ----------
 
-def stopped(folder, work_repos, projects=""):
+def stopped(folder, work_repos):
     """The message bring_in stops with."""
     with pytest.raises(bring_in.Stop) as stop:
-        bring_in.bring_in(folder, work_repos, projects)
+        bring_in.bring_in(folder, work_repos)
     return str(stop.value)
 
 
@@ -156,77 +153,7 @@ def test_any_other_failed_move_stops_with_the_reason(repo, work_repos, monkeypat
     assert "Input/output error" in message and "Nothing was moved" in message
 
 
-# ---------- review 2026-12-09: a name on the Completed tab, a session standing in the folder ----------
-# An archived card never comes back by itself (project_note.import_missing skips it), so the folder would sit in
-# work_repos without a card. Restore is the way back. A card archived because its folder left work_repos does return.
-
-NOW = datetime(2026, 12, 9, 10, 0)
-
-
-def archived_card(tmp_path, name, said):
-    """A made-up projects folder with one card on the Completed tab. said = the History line that put it there."""
-    projects = tmp_path / "projects"
-    projects.mkdir(exist_ok=True)
-    notes.archive_project(projects, card(projects, name), NOW, said=said)
-    return projects
-
-
-@pytest.mark.parametrize("said", [notes.COMPLETED, project_note.COMPLETED_CLOSED, project_note.MARKED_DONE])
-def test_a_name_on_the_completed_tab_stops_and_points_to_restore(said, repo, work_repos, tmp_path):
-    projects = archived_card(tmp_path, "old_report", said)              # capitals don't count
-
-    message = stopped(repo, work_repos, projects)
-
-    assert "Completed tab" in message and "Restore" in message and "Nothing was moved" in message
-    assert files_in(repo) == [".git/HEAD", "dev/scratch.py", "report.py"]
-    assert list(work_repos.iterdir()) == []
-
-
-def test_a_card_archived_because_its_folder_left_work_repos_does_not_stop(repo, work_repos, tmp_path):
-    projects = archived_card(tmp_path, "OLD_REPORT", project_note.MOVED_TO_PROD)
-
-    assert bring_in.bring_in(repo, work_repos, projects) == work_repos / "OLD_REPORT"
-
-
-def test_a_card_restored_to_the_dashboard_does_not_stop(repo, work_repos, tmp_path):
-    projects = archived_card(tmp_path, "OLD_REPORT", notes.COMPLETED)
-    card(projects, "OLD_REPORT")                                         # Restore brought it back
-
-    assert bring_in.bring_in(repo, work_repos, projects) == work_repos / "OLD_REPORT"
-
-
-def test_a_completed_card_not_saved_as_utf8_stops_and_says_how_to_save_it(repo, work_repos, tmp_path):
-    """Recheck 2026-12-09: the advice was "close note.md", which changes nothing for a file in another encoding."""
-    projects = archived_card(tmp_path, "OLD_REPORT", notes.COMPLETED)
-    note = projects / "_archive" / "OLD_REPORT" / "note.md"
-    note.write_bytes(b"\xff\xfe not utf-8")
-
-    message = stopped(repo, work_repos, projects)
-
-    assert str(note) in message and "Nothing was moved" in message
-    assert "UTF-8" in message and "Save As" in message
-    assert "Close" not in message and "reload this page" not in message
-    assert repo.is_dir()
-
-
-def test_a_completed_card_open_in_another_program_stops_and_says_close_it(repo, work_repos, tmp_path, monkeypatch):
-    projects = archived_card(tmp_path, "OLD_REPORT", notes.COMPLETED)
-    note = projects / "_archive" / "OLD_REPORT" / "note.md"
-    read_text = Path.read_text
-
-    def locked(self, *args, **kwargs):
-        if self == note:
-            raise PermissionError(13, "Permission denied", str(self))
-        return read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", locked)
-
-    message = stopped(repo, work_repos, projects)
-
-    assert str(note) in message and "Nothing was moved" in message
-    assert "Close" in message and "UTF-8" not in message
-    assert repo.is_dir()
-
+# ---------- review 2026-12-09: a session standing in the folder, a folder that can't be listed ----------
 
 def unlistable(monkeypatch, folder):
     """Make one folder refuse to be listed, as a folder without read access does."""
@@ -238,19 +165,6 @@ def unlistable(monkeypatch, folder):
         return iterdir(self)
 
     monkeypatch.setattr(Path, "iterdir", locked)
-
-
-def test_a_completed_tab_that_cannot_be_listed_stops_in_plain_words(repo, work_repos, tmp_path, monkeypatch, capsys):
-    """Recheck 2 2026-12-09: this error left bring_in as a Python traceback, not as a plain message."""
-    projects = archived_card(tmp_path, "OLD_REPORT", notes.COMPLETED)
-    unlistable(monkeypatch, projects / "_archive")
-
-    message = stopped(repo, work_repos, projects)
-
-    assert str(projects / "_archive") in message and "Nothing was moved" in message and "try again" in message
-    assert files_in(repo) == [".git/HEAD", "dev/scratch.py", "report.py"]
-    assert bring_in.main([str(repo)], settings_path=settings_file(tmp_path, work_repos, projects)) == 1
-    assert "Traceback" not in capsys.readouterr().err
 
 
 def test_a_work_repos_that_cannot_be_listed_stops_in_plain_words(repo, work_repos, monkeypatch):
@@ -281,9 +195,11 @@ def test_a_session_standing_next_to_the_folder_does_not_stop(repo, work_repos, m
 
 # ---------- the command: python bring_in.py "<folder>" ----------
 
-def settings_file(tmp_path, work_repos, projects=None):
+def settings_file(tmp_path, work_repos):
+    """settings.ini in a made-up Work Assistant folder, naming work_repos and a starter brain next to it."""
+    sb.make_starter(tmp_path / "brain")
     path = tmp_path / "settings.ini"
-    path.write_text(f"projects_folder={projects or tmp_path}\nwork_repos_folder={work_repos}\n", encoding="utf-8")
+    path.write_text(f"work_repos_folder={work_repos}\nbrain_folder={tmp_path / 'brain'}\n", encoding="utf-8")
     return path
 
 
@@ -293,6 +209,39 @@ def test_the_command_moves_the_folder_and_says_the_new_place(repo, work_repos, t
     assert code == 0
     assert str(work_repos / "OLD_REPORT") in capsys.readouterr().out
     assert (work_repos / "OLD_REPORT" / "dev" / "scratch.py").is_file()
+
+
+def test_bring_in_makes_the_brain_folder_after_the_move(repo, work_repos, tmp_path, capsys):
+    """Redesign M5: a folder that came in gets its ticket start: the brain folder projects/<its name>/ and the repo's
+    CLAUDE.md with the line that names it. Its own files are never touched."""
+    code = bring_in.main([str(repo)], settings_path=settings_file(tmp_path, work_repos))
+
+    assert code == 0
+    moved = work_repos / "OLD_REPORT"
+    folder = tmp_path / "brain" / "projects" / "OLD_REPORT"
+    assert sorted(path.name for path in folder.iterdir()) == ["handoff.md", "overview.md"]
+    assert "\nrepo:\n" in (folder / "overview.md").read_text(encoding="utf-8")     # = work_repos/OLD_REPORT
+    assert "Notes: second brain, projects/OLD_REPORT/" in (moved / "CLAUDE.md").read_text(encoding="utf-8")
+    assert (moved / "report.py").read_text(encoding="utf-8") == "x = 1\n"
+    out = capsys.readouterr().out
+    assert out.index("Moved, every file with it.") < out.index("Second brain: made projects/OLD_REPORT/")
+
+
+def test_a_join_makes_the_brain_folder_under_the_tickets_name(repo, ticket, work_repos, tmp_path, capsys):
+    assert bring_in.main([str(repo), "--into", "1"], settings_path=settings_file(tmp_path, work_repos)) == 0
+    assert (tmp_path / "brain" / "projects" / "ABC-123" / "handoff.md").is_file()
+
+
+def test_a_ticket_start_that_fails_after_the_move_says_the_folder_is_in(repo, work_repos, tmp_path, capsys):
+    (repo.parent / "OLD REPORT").mkdir()                   # a space: not a name the brain takes
+    folder = repo.parent / "OLD REPORT"
+
+    assert bring_in.main([str(folder)], settings_path=settings_file(tmp_path, work_repos)) == 1
+
+    assert (work_repos / "OLD REPORT").is_dir()
+    said = capsys.readouterr()
+    assert "Moved" in said.out
+    assert "is in work_repos now, but its ticket start stopped" in said.err and "run_ticket_start.py" in said.err
 
 
 def test_the_command_says_a_stop_in_plain_words_and_returns_1(repo, work_repos, tmp_path, capsys):
@@ -306,20 +255,10 @@ def test_the_command_says_a_stop_in_plain_words_and_returns_1(repo, work_repos, 
     assert repo.is_dir()
 
 
-def test_the_command_stops_for_a_name_on_the_completed_tab(repo, work_repos, tmp_path, capsys):
-    path = tmp_path / "settings.ini"
-    projects = archived_card(tmp_path, "OLD_REPORT", notes.COMPLETED)
-    path.write_text(f"projects_folder={projects}\nwork_repos_folder={work_repos}\n", encoding="utf-8")
-
-    assert bring_in.main([str(repo)], settings_path=path) == 1
-    assert "Restore" in capsys.readouterr().err
-    assert repo.is_dir()
-
-
 @pytest.mark.parametrize("work_repos_line", ["", "work_repos_folder=\n"])
 def test_the_command_without_a_work_repos_setting_moves_nothing(work_repos_line, repo, tmp_path, capsys):
     path = tmp_path / "settings.ini"
-    path.write_text(f"projects_folder={tmp_path}\n{work_repos_line}", encoding="utf-8")
+    path.write_text(work_repos_line, encoding="utf-8")
 
     assert bring_in.main([str(repo)], settings_path=path) == 1
     assert "work_repos_folder=" in capsys.readouterr().err
@@ -428,6 +367,16 @@ REPO = PLUGIN.parent
 SKILL = PLUGIN / "skills" / "bring-in-repo" / "SKILL.md"
 
 
+def front_matter(text):
+    """The `key: value` lines between the first two `---` lines, as a dict, plus the body below them."""
+    _, head, body = text.split("---\n", 2)
+    fields = {}
+    for line in head.splitlines():
+        key, _, value = line.partition(":")
+        fields[key.strip()] = value.strip()
+    return fields, body
+
+
 def skill():
     meta, body = front_matter(SKILL.read_text(encoding="utf-8"))
     return meta, " ".join(body.split())
@@ -436,7 +385,7 @@ def skill():
 def test_the_skill_is_picked_when_the_user_says_bring_in():
     meta, body = skill()
     assert meta["name"] == "bring-in-repo"
-    assert '"bring in <folder path>"' in meta["description"]
+    assert '"bring in" and a folder path' in meta["description"]     # no <folder path> tag (label check)
     assert len(meta["description"]) <= 1024 and "Use when" in meta["description"]
     assert "old notes folder" in meta["description"]        # that one is the second-brain skill's: say so
     assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 500
@@ -595,12 +544,6 @@ def test_the_join_counts_a_name_both_have_whatever_its_capitals(repo, ticket, wo
 
     assert "CLAUDE.md" in joined.kept_in_backup
     assert sorted(p.name for p in joined.folder.iterdir() if p.name.casefold() == "claude.md") == ["claude.md"]
-
-
-def test_the_joined_folder_has_one_card_that_reads_the_tickets_handoff(repo, ticket, work_repos):
-    joined = bring_in.join(repo, work_repos, 1)
-
-    assert project_note.card_file(joined.folder) == joined.folder / "handoffs" / "HANDOFF.md"
 
 
 def join_stopped(repo, work_repos, number):

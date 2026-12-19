@@ -4,7 +4,7 @@ description: Step-by-step way to find and fix a bug. Use for any bug, failing te
 ---
 <!-- Best of both, 2026-12-14. Backbone: github.com/mattpocock/skills (skills/engineering/diagnosing-bugs, commit dc4eb4d), MIT: see LICENSE-mattpocock-skills.txt at the plugin's top. -->
 <!-- Kept from obra/superpowers (MIT, (c) 2025 Jesse Vincent, LICENSE-superpowers.txt): stop after 3 failed fixes, compare with working code, trace a bad value back to its source. -->
-<!-- Ours: plain English, Python examples, no bash helper script, never touches live systems. Left out on purpose: the "excuses" table and capitals. A step Claude keeps skipping gets a hook check. -->
+<!-- Ours: plain English, Python examples, no bash helper script, never touches live systems. Left out on purpose: the "excuses" table and capitals. A step Claude keeps skipping gets a test or a script check. -->
 <!-- Taken from his, 2026-12-12 (setup rethink, row 5): debugger before logs, tighten the loop, fuzz and old-vs-new loops, the cause in the commit message. -->
 
 # Systematic debugging

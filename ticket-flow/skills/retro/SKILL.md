@@ -62,10 +62,11 @@ Never type a time stamp yourself: the script makes every one.
 
 ## Skill fixes
 
-`skill_runs.py` (in `scripts/` here) logs each skill run; the Stop hook asks you to record each one.
+`skill_runs.py` (in `scripts/` here) keeps each skill run. Nothing logs a run by itself any more, so when the user
+corrects a skill's work, log the run first: `log <skill> --session manual --project <working folder>`.
 
 - The user corrects a skill's work: `note <skill> "<what was corrected>"` right away. No correction: `clean <skill>`.
 - After a note, ask "one-time, or every time?" and record `answer <skill> one-time|every-time`.
 - Every time: show the one line for that skill and where it goes. After the user's OK, add it with a dated
   comment beside it, like `<!-- 2026-12-14 fix: the time stamp was missing -->`, then `fixed <skill> "<the line>"`.
-- A fix is one line and keeps every safety rule, deny rule and gate. A bigger fix is a normal retro finding.
+- A fix is one line and keeps every safety rule, deny rule and guard. A bigger fix is a normal retro finding.

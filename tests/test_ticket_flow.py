@@ -11,9 +11,7 @@ from pathlib import Path
 
 import pytest
 
-import notes
-import project_note as pn
-from test_project_note import LOG, NOW, fields_of, projects, work_project
+import brain_projects as bp
 
 PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
 SKILLS = ["clear-ticket", "plan-milestones", "build-milestone"]
@@ -67,8 +65,8 @@ def test_skill_file_keeps_inside_the_claude_code_limits(name):
 def test_the_dashboard_can_read_the_milestone_example_in_plan_milestones():
     example = milestone_example(skill_text("plan-milestones"))
 
-    names = pn.milestone_names(example)
-    ticked = pn.read_milestones(example)
+    names = bp.milestone_names(example)
+    ticked = bp.read_milestones(example)
 
     assert list(names) == ["M1", "M2", "M3"]                     # was M1-M4 until 2026-11-16: see "earn its place" below
     assert names["M1"] == "look at one real export file"
@@ -81,7 +79,7 @@ def test_the_milestone_template_line_is_not_taken_for_a_real_milestone():
     template = "- [ ] M1 — <what it delivers> · Done when: <proof>"
 
     assert template in skill_text("plan-milestones")
-    assert pn.read_milestones(template) == {}
+    assert bp.read_milestones(template) == {}
 
 
 @pytest.mark.parametrize("name", SKILLS)
@@ -178,19 +176,19 @@ def test_the_checks_before_building_are_only_for_an_open_milestone():
     assert last_table_row < only_then < first_check
 
 
-def test_every_edit_the_skills_make_outside_a_milestone_is_committed():
-    """Else the next session finds its own files as "leftover changes" and stops. (Closing, Part 1 only changes
-    the handoff, which is out of git since M10: test_sending_the_result_to_the_creator_makes_no_commit.)"""
+def test_an_edit_of_the_notes_outside_a_milestone_makes_no_repo_commit():
+    """Redesign M5: the notes are brain pages, so a new milestone or a plan change leaves the repo alone."""
     closing = side_file("build-milestone", "CLOSING.md")
 
-    assert "git commit" in table_row(closing, '"It does not do X", and X is in the contract')
-    assert "git commit" in side_file("plan-milestones", "PLAN-CHANGES.md")
+    assert "git commit" not in table_row(closing, '"It does not do X", and X is in the contract')
+    changes = side_file("plan-milestones", "PLAN-CHANGES.md")
+    assert "git commit" not in changes and "no commit" in changes
 
 
-@pytest.mark.parametrize("name", ["ticket.md", ".gitignore", "CLAUDE.md"])
+@pytest.mark.parametrize("name", [".gitignore", "CLAUDE.md"])
 def test_the_plan_commit_takes_the_files_the_first_skill_made(name):
     """clear-ticket writes these and commits nothing. Left out, the first build session stops on them."""
-    commit_step = between(section(skill_text("plan-milestones"), "Step 7"), "3. If the folder has `.git`", "4. Tell the engineer")
+    commit_step = between(section(skill_text("plan-milestones"), "Step 7"), "3. If the repo has `.git`", "4. Tell the engineer")
 
     assert "git status" in commit_step               # it looks at what is new or changed, it does not guess
     assert f"`{name}`" in commit_step
@@ -209,16 +207,15 @@ def test_a_milestone_that_is_built_but_not_reviewed_is_not_built_again():
     assert "waiting for review" in section(build, "Step 5")                       # ...is written at both stops
 
 
-def test_the_dashboard_can_read_the_goal_from_the_ticket_file_clear_ticket_writes(tmp_path):
+def test_the_pasted_ticket_clear_ticket_writes_is_the_part_the_dashboard_never_reads():
+    """Redesign M5: requirements.md is a brain page; its pasted ticket sits under TICKET_HEADING, at the end, so
+    brain_projects never takes the creator's text for a milestone line."""
     text = skill_text("clear-ticket")
     layout = next(block for block in re.findall(r"```markdown\n(.*?)```", text, flags=re.S)
-                  if pn.TICKET_HEADING in block)          # M12b: the pasted ticket is the end of requirements.md
+                  if bp.TICKET_HEADING in block)
     assert "<the pasted text, unchanged>" in layout
-    (tmp_path / pn.REQUIREMENTS).write_text("# DEMO-1\n\n" + layout.replace("<the pasted text, unchanged>",
-                                                                             "Report the late orders."),
-                                            encoding="utf-8")
-
-    assert pn.ticket_goal(tmp_path) == "Report the late orders."
+    headings = [line.strip() for line in layout.splitlines() if line.strip().startswith("## ")]
+    assert headings[-1] == bp.TICKET_HEADING                     # the last part: nothing of ours comes after it
 
 
 # ---------- the 2 findings left open on 2026-11-15: a milestone that waits for its review ----------
@@ -287,27 +284,20 @@ def pending_lines():
     return [t.replace("YYYY-MM-DD", "2026-11-15").replace("<name>", "Maria").replace("<N>", "3") for t in templates]
 
 
-def test_every_waiting_line_the_skills_write_shows_on_the_card_as_pending_with_its_reason(tmp_path):
+def test_every_waiting_line_the_skills_write_shows_on_the_dashboard_as_pending_with_its_reason():
+    """Redesign M5: the dashboard reads `## Now working on` of the brain's handoff.md (brain_projects.status_from)."""
     lines = pending_lines()
-    assert [pn.status_from(line) for line in lines] == [
+    assert [bp.status_from(line) for line in lines] == [
         ("pending", "waiting for Maria to answer 3 questions."),
         ("pending", "waiting for Maria to confirm the result."),
         ("pending", "waiting for Maria to confirm the real issue."),
     ]
-    work = work_project(tmp_path, log=LOG.replace("M2 — parse the alarm file\nand write its tests.", lines[0]))
-    card = notes.new_project(projects(tmp_path), "DEMO-42")
-    pn.sync(projects(tmp_path), work, NOW)
-    assert fields_of(card)["status"] == "pending"
-    assert fields_of(card)["blocked_by"] == "waiting for Maria to answer 3 questions."      # the card's "Blocked by"
 
 
-def test_after_the_creators_yes_the_card_is_active_again(tmp_path):
+def test_after_the_creators_yes_the_project_is_active_again():
     after_yes = "Plan the milestones"
     assert f"`{after_yes}`" in skill_text("clear-ticket")
-    work = work_project(tmp_path, log=LOG.replace("M2 — parse the alarm file\nand write its tests.", after_yes))
-    card = notes.new_project(projects(tmp_path), "DEMO-42")
-    pn.sync(projects(tmp_path), work, NOW)
-    assert fields_of(card)["status"] == "active" and fields_of(card)["blocked_by"] == ""
+    assert bp.status_from(after_yes) == ("active", "")
 
 
 # ---------- decided 2026-11-16: a review that settles (two lists, repair checks, review-notes.md) ----------
@@ -454,7 +444,7 @@ def test_what_is_not_fixed_goes_to_review_notes_and_the_log_gets_one_line():
     assert any("4 notes in review-notes.md" in line for line in log_lines)
     assert any("must fix not fixed" in line and "review-notes.md" in line for line in log_lines)
     for line in log_lines:                                       # the hook still sees each one as today's tick line
-        date, text = pn.last_update(line, NOW)
+        date, text = bp.last_update(line)
         assert date and re.search(r"\bM\d\b.*\b(ticked|done)\b", text, re.I)
 
 
@@ -466,11 +456,13 @@ def test_the_tick_waits_for_must_fix_findings_only():
     assert "every finding is fixed or logged" not in opening
 
 
-def test_the_milestone_commit_takes_the_review_notes():
-    """Else the next session finds review-notes.md as a leftover change and stops."""
-    commit_step = between(section(skill_text("build-milestone"), "Step 6"), "4. If the folder has `.git`", "5. If that was the last milestone")
+def test_the_milestone_commit_holds_code_only_and_the_dated_line_comes_after_it():
+    """Redesign M5: review-notes.md and the other notes are brain pages; the handoff line names the commit."""
+    step_6 = section(skill_text("build-milestone"), "Step 6")
+    commit_step = between(step_6, "3. If the folder has `.git`", "4. After the commit")
 
-    assert "`review-notes.md`" in commit_step
+    assert "code only" in commit_step and "`review-notes.md`" not in commit_step
+    assert "ticked (<commit>)" in between(step_6, "4. After the commit", "5. If that was the last milestone")
 
 
 def test_the_common_mistakes_follow_the_new_review():
@@ -480,7 +472,7 @@ def test_the_common_mistakes_follow_the_new_review():
     assert "`review-notes.md`" in said_no and "the log" not in said_no
     assert "repair checks" in table_row(mistakes, "Running the full review again after a repair, or in a new session")
     assert '"must fix"' in table_row(mistakes, 'Holding the tick for a "good to know" note')
-    assert "`review-notes.md`" in table_row(mistakes, "Committing every file in the folder at once")
+    assert "never in the commit" in table_row(mistakes, "Committing every file in the folder at once")
 
 
 # ---------- review of the new review, 2026-11-16: each test below failed before its fix ----------
@@ -531,17 +523,16 @@ def test_the_number_of_repair_checks_is_written_down_as_soon_as_one_comes_back()
 
 
 def test_the_rule_block_for_the_work_folder_follows_the_skills():
-    """work_repos_rules.md is pasted into the work folder's CLAUDE.md: it must not say an older rule."""
+    """Redesign M5: the block read in every work_repos session holds the ticket order, the milestone line's shape and
+    where the notes are (the brain folder). Every other rule lives in the skill that uses it."""
     rules = " ".join((PLUGIN.parent / "work_repos_rules.md").read_text(encoding="utf-8").split())
-
-    assert "listed in tracking_log.md" not in rules              # the review: only a "must fix" holds the tick
-    assert 'every "must fix" is fixed, or is in review-notes.md with the user\'s reason' in rules
-    assert "review-notes.md if it is there" in rules             # the milestone commit takes it
-    assert "confirms in chat" not in rules                       # a user check: the user's own answer, not a yes
-    assert "in their own words" in rules and "Never say the expected answer first" in rules
-    assert "Too big → split" not in rules                        # a split must earn its place
-    assert "only when its code truly does not fit one session" in rules
-    assert "No branches in a ticket folder" in rules and "main line" in rules
+    block = rules[rules.index("```markdown"):]
+    assert block.index("clear-ticket") < block.index("plan-milestones") < block.index("build-milestone")
+    assert "ONE milestone per session" in block
+    assert "`- [ ] M1 — <what it delivers> · Done when: <proof>`" in block
+    assert "`projects/<NAME>/`" in block and "second brain" in block and "code only" in block
+    for gone in ("tracking_log.md", "handoffs/HANDOFF.md", "quick fix", "PLAN.md", "A hook"):
+        assert gone not in block, gone
 
 
 # ---------- review round 2 of the new review, 2026-11-16: the test below failed before its fix ----------
@@ -692,14 +683,6 @@ def test_after_two_repair_checks_the_engineer_is_asked_before_any_further_one():
     assert ask_first in between(repairs, "**The repair check.**", "- With `.git`:")   # a session with no break...
     assert ask_first in picked_up_part()                                             # ...reads the same as a picked-up one
     assert "whatever is open" in between(repairs, "One round is:", "**Picked up from an earlier session.**")
-
-
-def test_the_rule_block_holds_the_tick_until_every_finding_has_an_answer():
-    """Else a review that passed with notes is ticked before the engineer got to pick."""
-    rules = " ".join((PLUGIN.parent / "work_repos_rules.md").read_text(encoding="utf-8").split())
-
-    assert "answered every finding" in rules
-    assert '"No answer yet"' in rules and '"Open"' in rules      # the same two lists Step 6 of build-milestone reads
 
 
 def test_a_clean_milestone_closes_after_two_rounds_with_no_question():
@@ -979,19 +962,18 @@ def test_after_two_rounds_the_findings_and_the_round_question_come_in_one_messag
     assert "2 or more" in ask and "same message" in ask
 
 
-def test_the_approval_of_an_old_plan_is_committed_by_name():
-    """Else the first build session finds requirements.md as a leftover change and stops."""
+def test_the_approval_of_an_old_plan_makes_no_repo_commit():
+    """Redesign M5: requirements.md is a brain page, so the approval line leaves the repo alone."""
     row = table_row(section(skill_text("plan-milestones"), "Step 0"), "Milestone lines from before this skill")
 
-    assert "`git add requirements.md`" in row and "git commit" in row and "Never push" in row
-    assert "Step 7, item 3" in row                               # the same way the plan commit does it
-    assert row.index("add the `Plan approved by` line") < row.index("git commit") < row.index("starts in a new session")
+    assert "git commit" not in row
+    assert row.index("add the `Plan approved by` line") < row.index("starts in a new session")
 
 
 # ---------- folder layout v2 (decided 2026-12-05) ----------
 
 RULE_BLOCK = PLUGIN.parent / "work_repos_rules.md"
-NEW_IGNORES = ["meetings/", "drafts/", "data/", "old/"]
+NEW_IGNORES = ["data/", "old/"]          # redesign M5: meetings/ and drafts/ are brain folders
 FOLDERS = ["`script/`", "`queries/`", "`meetings/`", "`drafts/`", "`data/`"]
 
 
@@ -1017,8 +999,8 @@ def test_a_new_ticket_gets_the_five_folders():
 
 
 def test_messages_for_people_are_saved_in_drafts():
-    assert "in `drafts/`" in one_line(section(skill_text("clear-ticket"), "Step 5"))
-    assert "message in `drafts/`" in one_line(side_file("build-milestone", "CLOSING.md"))
+    assert "in the brain folder's `drafts/`" in one_line(section(skill_text("clear-ticket"), "Step 5"))
+    assert "message in the brain folder's `drafts/`" in one_line(side_file("build-milestone", "CLOSING.md"))
 
 
 def test_both_pointers_in_plan_milestones_find_the_tidy_steps():
@@ -1030,13 +1012,6 @@ def test_both_pointers_in_plan_milestones_find_the_tidy_steps():
     assert "`TIDY.md`" in row
 
 
-def test_the_rule_block_points_at_the_tidy_heading_plan_milestones_really_has():
-    """The rule block loads in every session, so it is what notices an old ticket that is already building."""
-    block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
-    assert '(ticket-flow:plan-milestones, "Code in the top folder")' in block
-    assert "**Code in the top folder**" in skill_text("plan-milestones")
-
-
 def test_the_reviewer_checks_the_folder_layout():
     check = line_starting(reviewer_text(), "- Folder layout:")
     assert "`script/`" in check and "`queries/`" in check and "`Layout: old`" in check
@@ -1045,7 +1020,7 @@ def test_the_reviewer_checks_the_folder_layout():
 def test_tidy_renumbers_an_open_milestone_in_every_file_that_names_it():
     """Review finding 2026-12-05: build-milestone finds a milestone's steps in PLAN.md by its ID."""
     step_5 = one_line(item(tidy_text(), "5. "))
-    for file in ("`requirements.md`", "`PLAN.md`", "`handoffs/HANDOFF.md`", "`review-notes.md`"):
+    for file in ("`requirements.md`", "`plan.md`", "`handoff.md`", "`review-notes.md`"):
         assert file in step_5
 
 
@@ -1059,14 +1034,13 @@ def test_tidy_says_where_it_goes_when_no_milestone_is_open():
 def test_older_ignore_lines_come_from_the_hook_not_from_a_written_rule():
     """Decided 2026-12-05 (hook + B): a written rule kept growing edge cases. An old CLAUDE.md is left alone."""
     assert "Missing folder lines" not in RULE_BLOCK.read_text(encoding="utf-8")
-    assert "session-start hook" in one_line(section(skill_text("clear-ticket"), "Step 0"))
+    assert "hook" not in one_line(section(skill_text("clear-ticket"), "Step 0"))   # M5: no hook fills old lines
     assert "only time an existing starter file changes" not in one_line(tidy_text())
 
 
 def test_a_ticket_that_said_no_to_tidy_keeps_its_code_in_the_top_folder():
-    """Review finding 2026-12-05: the rule block and plan-milestones say script/, so both name the exception."""
-    block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
-    assert "`Layout: old`" in block[block.index("- Ticket folders:"):block.index("- Milestone line:")]
+    """Review finding 2026-12-05: plan-milestones says script/, so it names the exception (the rule block no longer
+    lists the folders, redesign M5)."""
     new_code = one_line(between(skill_text("plan-milestones"), "New code and its tests go in", "**Code in the top folder**"))
     assert "`Layout: old`" in new_code
 
@@ -1075,8 +1049,6 @@ def test_a_yes_to_tidy_is_not_offered_again():
     """Review finding 2026-12-05: a no leaves a Layout: old line, a yes leaves the Tidy milestone line."""
     offer = one_line(between(tidy_text(), "## Offer it once", "One message"))
     assert "no Tidy milestone" in offer
-    block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
-    assert "no Tidy milestone yet" in block[block.index("- Ticket folders:"):block.index("- Milestone line:")]
 
 
 def test_a_no_to_tidy_is_committed_on_the_main_line_only():
@@ -1086,13 +1058,10 @@ def test_a_no_to_tidy_is_committed_on_the_main_line_only():
     assert "`main` or `master`" in no and "On another branch: do not commit" in no
 
 
-def test_the_folder_list_lives_in_the_rule_block_not_in_a_tickets_claude_md():
-    """Decided 2026-12-05 (1B): one place for every ticket, and no CLAUDE.md can clash with `Layout: old`."""
-    starter = fenced(side_file("clear-ticket", "STARTER-FILES.md"), "# <TICKET-KEY>\n\n- What was agreed")
+def test_the_folder_list_is_not_in_a_tickets_claude_md():
+    """Decided 2026-12-05 (1B): no CLAUDE.md can clash with `Layout: old`. The list is in clear-ticket ("Folder layout")."""
+    starter = fenced(side_file("clear-ticket", "STARTER-FILES.md"), "# <TICKET-KEY>\n\nNotes: second brain")
     assert "script/" not in starter
-    block = one_line(RULE_BLOCK.read_text(encoding="utf-8"))
-    folders = block[block.index("- Ticket folders:"):block.index("- Milestone line:")]
-    assert "`cd script`" in folders and "python -m pytest" in folders and "`Layout: old`" in folders
 
 
 def test_a_no_to_tidy_commits_only_claude_md():
@@ -1148,17 +1117,6 @@ def test_a_shorter_description_keeps_every_trigger_phrase(name):
 def rule_block_text():
     text = RULE_BLOCK.read_text(encoding="utf-8")
     return " ".join(text[text.index("```markdown"):text.rindex("```")].split())
-
-
-def test_the_rule_block_says_how_to_say_it_again():
-    """Once, in the rule block: every skill would need it, and the block is read in every work_repos session."""
-    block = rule_block_text()
-    assert "The user says they don't understand: say it a new way" in block
-    assert "where we are in one line" in block and "one small example" in block and "the one thing you need" in block
-    header = " ".join(RULE_BLOCK.read_text(encoding="utf-8").split("```markdown")[0].split())
-    assert "no \"they don't understand\" line" in header                     # an older paste is pasted over
-    for name in SKILLS:
-        assert "they don't understand" not in whole_skill(name)      # said once, in the block
 
 
 BAD_TEST_SIGNS = ["Breaks when the code is rearranged", "own functions \"was called\"",
@@ -1272,7 +1230,7 @@ def test_closing_names_retro_as_the_one_way_to_give_flow_feedback():
     assert "in one line that `/retro` is the way to say what to change in this flow" in told
     assert told.rstrip().endswith("Stop.") and "?" not in told
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.9.0"
+    assert meta["version"] == "1.0.0"
 
 
 def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
@@ -1425,15 +1383,6 @@ def test_no_readme_block_opens_another_block_inside_it(readme):
     fences((PLUGIN.parent / readme).read_text(encoding="utf-8"))
 
 
-def test_the_status_line_steps_are_not_in_the_block_people_paste_into_claude_md():
-    main = (PLUGIN.parent / "README.md").read_text(encoding="utf-8")
-    for _, body in fences(main):
-        assert not any(line.startswith("### The status line") for line in body)
-    assert "### The status line" in main
-    step_8 = main[main.index("**8. Add these lines to `work_repos\\CLAUDE.md`:**"):main.index("**9. Trust the folder once.**")]
-    assert "statusline.py" not in step_8 and "## Dashboard sync" in step_8
-
-
 def test_both_readmes_list_every_skill_folder_and_credit_the_catalog():
     """Review 2026-12-05: both READMEs get every ticket-flow change (CLAUDE.md). The list comes from the
     folders, so a new skill fails here until both tables have its row."""
@@ -1512,11 +1461,6 @@ def test_library_notes_go_into_the_brain():
     docs = one_line(side_file("plan-milestones", "DOCS.md"))
     assert "`libraries/<name>.md` in the engineer's second brain" in docs
     assert "index.md" in docs
-
-
-def test_the_rule_block_sends_lasting_facts_to_the_brain_not_auto_memory():
-    block = one_line((PLUGIN.parent / "work_repos_rules.md").read_text(encoding="utf-8"))
-    assert "ticket-flow:second-brain" in block and "auto memory" in block
 
 
 def test_no_tracked_file_names_the_old_docs_folder_except_the_move_offer():
@@ -1600,7 +1544,7 @@ def test_the_brain_skill_gives_every_brain_save_action_exactly_as_the_script_tak
     """Each usage line at the top of brain_save.py, word for word, so the skill can't drift from the script."""
     script = (PLUGIN / "scripts" / "brain_save.py").read_text(encoding="utf-8")
     usage = [line.split("brain_save.py ", 1)[1] for line in script.splitlines() if line.startswith("    brain_save.py ")]
-    assert len(usage) == 12                         # move, holds, map (nested folders); 0.2.31: open-item add and close (M13); 0.2.54: story ask, save (M24)
+    assert len(usage) == 10                         # move, holds, map (nested folders); 0.2.54: story save (M24); redesign M5: todo add came, open-item and story ask went
     text = skill_text("second-brain")
     for line in usage:
         assert line in text, line
@@ -1618,7 +1562,7 @@ def test_save_what_we_learned_lists_the_new_facts_first_and_saves_after_a_yes():
 
 def test_learn_my_tools_makes_one_utils_page_per_tool_after_a_yes():
     meta, _ = front_matter(skill_text("second-brain"))
-    assert '"learn my tools from <folder>"' in meta["description"]
+    assert '"learn my tools from" a folder' in meta["description"]     # redesign M5: no <folder> tag (label check)
     part = brain_section("Learn my tools")
     assert "one page per tool" in part and "utils/" in part and "--from-code" in part
     assert "ONE list" in part and "wait for the user's yes" in part.casefold()
@@ -1665,9 +1609,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_0_9_0():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too
+def test_the_plugin_version_is_1_0_0():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "0.9.0"
+    assert meta["version"] == "1.0.0"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -1690,8 +1634,10 @@ def test_closing_writes_the_summary_after_the_commit_and_before_the_last_message
 
 def test_the_summary_goes_into_the_brain_with_an_index_line_and_the_brain_skill_says_so():
     text = one_line(skill_text("project-summary"))
-    assert "completed_projects/<name>.md" in text and "index.md" in text
-    assert "Saved: summary of <name>, in completed_projects/<name>.md" in text
+    # Redesign M5: the story is story.md in the finished project's brain folder, which already has its index line.
+    assert "completed_projects/<name>/" in text and "index line" in text
+    assert "Saved: summary of <name>, in completed_projects/<name>/story.md" in text
+    assert "<brain_save.py> story ask" not in text           # the yes is asked in chat now
     assert "project-summary" in skill_text("second-brain") and "completed_projects" in skill_text("second-brain")
 
 
@@ -1830,8 +1776,8 @@ def test_no_skill_adds_the_handoff_to_git(name):
 def test_the_build_skills_commit_step_leaves_the_handoff_out():
     """Step 6 lists the files to add in a sentence, not in one command: check the sentence too."""
     skill = " ".join(skill_text("build-milestone").split())
-    step = skill[skill.index("commit only what was looked at"):skill.index("Never add everything at once")]
-    assert "HANDOFF" not in step and "`requirements.md` and `PLAN.md`" in step
+    step = skill[skill.index("commit the code that was looked at"):skill.index("Never add everything at once")]
+    assert "handoff.md" not in step and "code only" in step       # M5: the notes are brain pages
 
 
 def test_sending_the_result_to_the_creator_makes_no_commit():
@@ -1839,12 +1785,6 @@ def test_sending_the_result_to_the_creator_makes_no_commit():
     closing = side_file("build-milestone", "CLOSING.md")
     part_1 = closing[closing.index("**Part 1: show the creator.**"):closing.index("**Part 2: the reply.**")]
     assert "git" not in part_1 and "Then stop." in part_1
-
-
-def test_the_rule_block_names_the_notes_it_commits_and_leaves_the_handoff_out():
-    block = " ".join((PLUGIN.parent / "work_repos_rules.md").read_text(encoding="utf-8").split())
-    commit = block[block.index("if the folder has .git: `git add`"):block.index("Never push.")]
-    assert "requirements.md and PLAN.md" in commit and "the md files" not in commit
 
 
 # ---------- setup rethink M27: clear-ticket (GOAL L101-104) ----------
@@ -1943,10 +1883,11 @@ def test_a_reopen_asks_fault_or_new_wish_every_time_before_anything_is_written()
     assert ask < reopening.index("## Reopened (<date>): <what broke>")
 
 
-def test_a_reopen_keeps_its_two_commits_in_order():
-    """His words 2026-12-12: "as today, 2 commits"."""
+def test_a_reopen_is_logged_before_the_fix_milestone_and_makes_no_repo_commit():
+    """His words 2026-12-12 were "as today, 2 commits"; redesign M5: the notes are brain pages, so no commit."""
     reopening = side_file("plan-milestones", "REOPENING.md")
-    assert reopening.index('git commit -m "Ticket reopened"') < reopening.index('git commit -m "Plan changed"')
+    assert reopening.index("**Log the reopen now**") < reopening.index("**The fix milestone.**")
+    assert "git commit" not in reopening
 
 
 def test_small_changes_of_one_reopen_go_in_one_fix_milestone():

@@ -3,7 +3,7 @@
 - Test first for application and library logic: write a failing test, watch it
   fail, then write the least code that passes. Docs, config, one-off scripts and
   styling are exempt from test first: verify those by running them and say how.
-- How to write each test: the `tdd` skill.
+- How to write each test: the `ticket-flow:tdd` skill.
 - Unit tests: many, on fake data. Run them after every change.
 - Code that writes or deletes files: also test a missing folder and a locked file.
 - End-to-end tests: a few, main paths only, in `tests/e2e`. Run them only before

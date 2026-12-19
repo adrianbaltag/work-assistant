@@ -15,8 +15,8 @@ One milestone, one session: test first, code, proof, an independent review, the 
 - **ONE milestone per session.** When it is ticked, stop. The next one starts in a new
   session. Why: a fresh session reads the plan again instead of trusting its memory, each
   review covers one small piece, and the dashboard card stays true.
-  A hook holds this line: code can be written only with an approved plan and an open
-  milestone; after the tick only notes (`.md`, charts in `docs/diagrams/`, `.sql` in `queries/`) in this session.
+  So code is written only with an approved plan and an open milestone; after the tick, only notes
+  (`.md`, charts in `docs/diagrams/`, `.sql` in `queries/`) in this session.
 - **No code without a failing test first.**
 - **No "done" and no tick without fresh proof.** If you did not run the check in this message,
   you cannot say it passes.
@@ -36,10 +36,19 @@ One milestone, one session: test first, code, proof, an independent review, the 
   (logging, code checks such as ruff, style) still count.
 - The ticket's `CLAUDE.md`, and `MY_DEFAULTS.md` if there is one in the project folder or the
   folder above it, say how this team lays out, runs and logs its code. Follow them.
+- **Where the notes are.** The repo holds code only. `requirements.md`, `plan.md`, `handoff.md` and
+  `review-notes.md` are pages in the project's brain folder, `projects/<TICKET-KEY>/`, the one the
+  repo's `CLAUDE.md` names. Edit them in place there, and never add them to a repo commit. Why: the
+  dashboard reads the brain, and each fact has one home.
 
 ## Step 0: where are we?
 
-Read `requirements.md`, `PLAN.md` and `handoffs/HANDOFF.md`. Take the first row that fits.
+Read `requirements.md`, `plan.md` and `handoff.md`. Take the first row that fits.
+
+**Notes behind.** Session start says "Notes behind" when `handoff.md` is older than the repo's
+newest commit (or you see that yourself in `git log`). Offer once to write the missing
+`## Last update` lines from those commits (`git log --format="%h %ad %s" --date=short`), one line
+per commit, and write them only after the engineer's yes. Nothing waits for it: a no, and you go on.
 
 | What you find | Do this |
 |---|---|
@@ -48,9 +57,9 @@ Read `requirements.md`, `PLAN.md` and `handoffs/HANDOFF.md`. Take the first row 
 | Status is not `CONFIRMED BY CREATOR` | Stop. The next step is the `ticket-flow:clear-ticket` skill. |
 | No milestone lines, or no `Plan approved by` line | Stop. The next step is the `ticket-flow:plan-milestones` skill. |
 | A milestone was already ticked in this session | Stop. Tell the engineer to start a new session (or `/clear`) for the next one. |
-| Every milestone is ticked, and `## Now working on` in `handoffs/HANDOFF.md` says `waiting for <name> to confirm the result` | The result is already with the creator. Go to "Closing the ticket", Part 2, and ask the engineer for the reply. |
+| Every milestone is ticked, and `## Now working on` in `handoff.md` says `waiting for <name> to confirm the result` | The result is already with the creator. Go to "Closing the ticket", Part 2, and ask the engineer for the reply. |
 | Every milestone is ticked | Nothing was sent yet. Go to "Closing the ticket", Part 1. |
-| The first open milestone is already built: the newest line under `## Last update` in `handoffs/HANDOFF.md` says `M<n> built, tests pass, waiting for review`, or `review-notes.md` has a block for it | Do not build it again. If `review-notes.md` has a block for this milestone, the full review is done: go to "Picked up from an earlier session" in `REPAIR-CHECK.md`, next to this file. It says when the proof runs again. No block: the full review never ran, so go to Step 3 and get the whole proof again (run the suite, and ask for a user check again if "Done when" has one; an earlier session's proof does not count), then go to Step 4. The files to review: with `.git`, the changed files in the folder; without it, the files listed in `.claude/review-files.txt`. |
+| The first open milestone is already built: the newest line under `## Last update` in `handoff.md` says `M<n> built, tests pass, waiting for review`, or `review-notes.md` has a block for it | Do not build it again. If `review-notes.md` has a block for this milestone, the full review is done: go to "Picked up from an earlier session" in `REPAIR-CHECK.md`, next to this file. It says when the proof runs again. No block: the full review never ran, so go to Step 3 and get the whole proof again (run the suite, and ask for a user check again if "Done when" has one; an earlier session's proof does not count), then go to Step 4. The files to review: with `.git`, the changed files in the folder; without it, the files listed in `.claude/review-files.txt`. |
 | There is an open milestone | Take the FIRST open one. Tell the engineer which one it is and what its "Done when" says. |
 
 **The branch.** Whichever row you took, unless it told you to stop: if the folder has `.git`,
@@ -68,10 +77,13 @@ things before you start. In every other row, skip them.
 - **Leftover changes.** If the folder has `.git`, run `git status`. Changed files from before
   this session would get mixed into this milestone's review. Tell the engineer what is there
   and ask what to do with it. Do not start until that is settled.
-- **Too big?** Read the milestone's section in `PLAN.md`. Only if it truly will not fit in one
+- **Too big?** Read the milestone's section in `plan.md`. Only if it truly will not fit in one
   session, stop and split it (M3a, M3b) by the rules in `ticket-flow:plan-milestones`. The
   engineer approves the split. Then build the first half.
-- **The log.** If `## Now working on` in `handoffs/HANDOFF.md` names another milestone, or still
+- **Code in the top folder** (an old ticket), with no `Layout:` line in `CLAUDE.md` and no Tidy
+  milestone yet: offer the Tidy milestone once, by `ticket-flow:plan-milestones`, "Code in the
+  top folder". Why: new code would land beside the old, in the wrong layout.
+- **The log.** If `## Now working on` in `handoff.md` names another milestone, or still
   says the ticket waits for the creator to confirm the result, fix it: it names the milestone
   you are about to build.
 
@@ -87,13 +99,14 @@ If a "check only" milestone turns out to need code, it is a code milestone. All 
 
 ## Step 2: test first, one behaviour at a time
 
-Follow the milestone's steps in `PLAN.md`. The rules for tests: `at-test-file.md`, next to this file
-(the hook hands it at the first test file edit).
+Follow the milestone's steps in `plan.md`. Where a new file goes: `at-new-folder.md` in
+`ticket-flow:clear-ticket`. The rules for tests: `at-test-file.md`, next to this file.
+Read it before your first test file edit.
 
-Python logging: follow the laptop's rules, which a hook hands at your first `.py` write
+Python logging: before your first `.py` write, read the laptop's rules
 (`at-python-personal.md` or `at-python-work.md`, by `machine=` in `settings.ini`).
 
-1. **Write one test** for one behaviour, with the name from `PLAN.md` and the exact values
+1. **Write one test** for one behaviour, with the name from `plan.md` and the exact values
    from `requirements.md`. Use the real code and small made-up sample data. Fake only the
    outside world (database, API, email, clock), never your own functions.
 2. **Run it and watch it fail.** It must fail because the behaviour is missing, not because
@@ -195,7 +208,7 @@ everything the milestone changed. A review after it only checks the repairs (Ste
      this milestone.
 2. **Start a fresh `ticket-flow:code-reviewer` agent.** Give it only these:
    - the path of the diff file, or the list of changed files from `.claude/review-files.txt`
-   - the milestone ID, and the paths of `PLAN.md` and `requirements.md`
+   - the milestone ID, and the paths of `plan.md` and `requirements.md`
 
    Never give it your reasoning, a description of what you built, a note that the tests pass,
    or a hint about what to skip. It must judge from the code alone.
@@ -208,7 +221,7 @@ everything the milestone changed. A review after it only checks the repairs (Ste
 
 If the reviewer cannot be started (the plugin's agent is missing, an error, no budget left):
 do not review your own code and call that a review. The milestone stays open. Add under
-`## Last update` in `handoffs/HANDOFF.md`:
+`## Last update` in `handoff.md`:
 `YYYY-MM-DD — M<n> built, tests pass, waiting for review: <why it could not run>`.
 Tell the engineer, and stop.
 
@@ -229,8 +242,8 @@ The reviewer sorts by how risky the job is. So the same weak spot can be a "must
 job that changes a live system, and "good to know" in a job that only reads. Never move a
 finding to the other list yourself.
 
-**Write it down first.** The rules: `at-reviewer-back.md`, next to this file (the hook hands
-it when a review comes back). The block in `review-notes.md` has this shape:
+**Write it down first.** The rules: `at-reviewer-back.md`, next to this file. Read it
+when a review comes back. The block in `review-notes.md` has this shape:
 
    ```markdown
    # Review notes
@@ -266,7 +279,7 @@ Then tell the engineer about all of them in ONE message, numbered. The "must fix
 first, under their own heading. Then the "good to know" ones. For each one:
 
 - first sentence: what it is about, the code, the plan, or the paperwork (`requirements.md`,
-  `PLAN.md`, the log). Why: a finding about a missing `RISKY:` line once read as doubt about
+  `plan.md`, the log). Why: a finding about a missing `RISKY:` line once read as doubt about
   the code the engineer chose
 - what is wrong, in plain words, and where
 - why it matters: what would happen to a real person using this
@@ -295,8 +308,8 @@ and checks the whole milestone: see "Picked up from an earlier session" in `REPA
 
 1. If the folder has `.git`, first stage the files the last review looked at, by name:
    `git add <file> <file> ...` (never a data file or a file with logins, never everything
-   at once). After a repair check, those are the files its repairs touched. Stage
-   `review-notes.md` too. From here on, a plain `git diff` shows only the repairs.
+   at once). After a repair check, those are the files its repairs touched. From here on, a
+   plain `git diff` shows only the repairs.
 2. Take the picked findings one at a time:
    - Write a test that shows the problem, and watch it fail. If it passes, it does not show
      the problem yet. If the problem cannot be shown in a test, tell the engineer and ask
@@ -317,7 +330,7 @@ next to this file. It holds the repair check, what comes back, a pointer to the 
 at most) and "Picked up from an earlier session".
 
 If the session ends with the milestone still open, add under `## Last update` in
-`handoffs/HANDOFF.md`:
+`handoff.md`:
 `YYYY-MM-DD — M<n> built, tests pass, waiting for review: <N> findings open in review-notes.md`.
 The block already holds every finding, so nothing else has to be saved.
 
@@ -333,21 +346,12 @@ In this order:
    with nothing open), run this milestone's test files once more (the last milestone: also the
    whole suite and the browser tests).
 2. Tick it in `requirements.md`: `- [x] M<n> — ...`. This one line only.
-3. In `handoffs/HANDOFF.md`, add ONE line under `## Last update`:
-   `YYYY-MM-DD — M<n> ticked, <proof>, <review>`. The last part says how the review ended,
-   and how many findings of this milestone are under "Left as it is" in `review-notes.md`:
-   - `2026-11-18 — M2 ticked, 6 tests pass, review passed after 1 fix round`
-   - `2026-11-18 — M1 ticked, 23 tests pass, review passed, 4 notes in review-notes.md`
-   - `2026-11-18 — M3 ticked, 9 tests pass, review: 1 must fix not fixed, 2 notes in review-notes.md`
-
-   For a check-only milestone the last part is `no code, no review`.
-   Put the next open milestone under `## Now working on` and the one after it under
-   `## Next up`.
-4. If the folder has `.git`, commit only what was looked at:
+3. If the folder has `.git`, commit the code that was looked at. The commit holds code only:
+   the notes are brain pages.
    - Delete `.claude/review.diff`.
-   - Add by name the files that were in a review, and `requirements.md` and `PLAN.md`. Also `review-notes.md` if there, new charts in `docs/diagrams/`, new `.sql` in `queries/`, and
-     `CLAUDE.md` if you changed it: `git add <file> ...`. Never add everything at once. A new test file made for a
-     small "good to know" fix (Step 5) goes in too.
+   - Add by name the files that were in a review. Also new charts in `docs/diagrams/`, new
+     `.sql` in `queries/`, and `CLAUDE.md` if you changed it: `git add <file> ...`. Never add
+     everything at once. A new test file made for a small "good to know" fix (Step 5) goes in too.
    - Run `git status`. Any other new or changed file was not reviewed, so do not add it. Tell
      the engineer which file it is and ask: does it belong to this milestone (then it goes
      through the review first), or should git leave it alone (then add a line for it to
@@ -357,8 +361,19 @@ In this order:
 
    If the folder has no `.git`, delete `.claude/review-files.txt`, so the next milestone
    starts its own list.
+4. After the commit, in `handoff.md`, add ONE line under `## Last update`:
+   `YYYY-MM-DD — M<n> ticked (<commit>), <proof>, <review>`. Why after: the line names the
+   commit, so the notes are never behind the code. The last part says how the review ended,
+   and how many findings of this milestone are under "Left as it is" in `review-notes.md`:
+   - `2026-11-18 — M2 ticked (a1b2c3d), 6 tests pass, review passed after 1 fix round`
+   - `2026-11-18 — M1 ticked (d4e5f6a), 23 tests pass, review passed, 4 notes in review-notes.md`
+   - `2026-11-18 — M3 ticked (b7c8d9e), 9 tests pass, review: 1 must fix not fixed, 2 notes in review-notes.md`
+
+   For a check-only milestone the last part is `no code, no review`.
+   Put the next open milestone under `## Now working on` and the one after it under
+   `## Next up`.
 5. If that was the last milestone, do part 1 of "Closing the ticket" now: the message for the
-   creator, a draft, not a milestone. The hook's tick text says the same.
+   creator, a draft, not a milestone.
 6. Tell the engineer what was done and what comes next. Then STOP. The next milestone starts
    in a new session (or `/clear`).
 
@@ -396,6 +411,6 @@ Part 2 (the reply) and "Close the ticket".
 | Making a branch for a milestone | No branches in a ticket folder. Commit on the main line. |
 | Finding the folder on another branch, and switching back or merging by yourself | Say which branch and what is on it, and ask. The engineer decides. |
 | Running the engineer's own planning, review or closing skill as well | The plugin decides the steps. Their rules for how code is written still count. |
-| Committing every file in the folder at once | Only the reviewed files and the ticket's md files (`review-notes.md` too), by name |
+| Committing every file in the folder at once | Only the reviewed files, by name. The notes are brain pages: never in the commit. |
 | Taking a new wish for a fault in version 1 | Check it against the contract |
 | Writing "confirmed, no but" when nobody asked | Only what happened. A check goes in the file only if you asked it and the engineer answered. |

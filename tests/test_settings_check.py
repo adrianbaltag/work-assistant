@@ -13,7 +13,6 @@ import pytest
 import app as app_module
 import check_setup
 import notes
-import project_note as pn
 
 ROOT = Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 11, 18, 9, 30)
@@ -181,45 +180,3 @@ def projects(tmp_path):
     return tmp_path / "projects"
 
 
-def test_import_of_a_lowercase_ticket_folder_fills_jira_in_capitals(tmp_path, projects):
-    work_folder(tmp_path, "abc-123")
-    assert pn.import_missing(projects, tmp_path / "work_repos", NOW) == ["abc-123"]
-    assert card_fields(tmp_path, "abc-123")["jira"] == "ABC-123"
-    assert [f.name for f in (tmp_path / "work_repos").iterdir()] == ["abc-123"]     # nothing renamed
-    assert [f.name for f in projects.iterdir()] == ["abc-123"]
-
-
-def test_import_of_a_mixed_case_ticket_folder_fills_jira_in_capitals(tmp_path, projects):
-    work_folder(tmp_path, "Net5g-42")
-    pn.import_missing(projects, tmp_path / "work_repos", NOW)
-    assert card_fields(tmp_path, "Net5g-42")["jira"] == "NET5G-42"
-
-
-def test_import_of_a_capital_ticket_folder_still_fills_jira(tmp_path, projects):
-    work_folder(tmp_path, "ABC-123")
-    pn.import_missing(projects, tmp_path / "work_repos", NOW)
-    assert card_fields(tmp_path, "ABC-123")["jira"] == "ABC-123"
-
-
-@pytest.mark.parametrize("name", ["my_idea", "abc123", "abc-", "123-abc"])
-def test_import_of_a_folder_that_is_not_a_ticket_leaves_jira_empty(tmp_path, projects, name):
-    work_folder(tmp_path, name)
-    pn.import_missing(projects, tmp_path / "work_repos", NOW)
-    assert card_fields(tmp_path, name)["jira"] == ""
-
-
-def test_a_card_already_imported_in_lowercase_gets_jira_when_create_runs_again(tmp_path, projects):
-    folder = work_folder(tmp_path, "abc-123")
-    notes.new_project(projects, "abc-123")                 # what the old import made: jira: empty
-    assert card_fields(tmp_path, "abc-123")["jira"] == ""
-    assert pn.create(projects, folder, "", "", NOW)[1] == "exists"
-    assert card_fields(tmp_path, "abc-123")["jira"] == "ABC-123"
-
-
-def test_create_never_changes_a_jira_value_someone_typed(tmp_path, projects):
-    folder = work_folder(tmp_path, "abc-123")
-    card = notes.new_project(projects, "abc-123")
-    note = card / notes.NOTE_FILE
-    note.write_text(notes.set_fields(note.read_text(encoding="utf-8"), {"jira": "OTHER-9"}), encoding="utf-8")
-    pn.create(projects, folder, "", "", NOW)
-    assert card_fields(tmp_path, "abc-123")["jira"] == "OTHER-9"

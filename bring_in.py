@@ -6,7 +6,9 @@ Two ways, both all or nothing:
   ticket folder steps aside as a backup next to work_repos, the repo moves in under the ticket's name (one rename),
   and the ticket's notes are copied in. A name both have stays the repo's; the notes' one is only in the backup.
   He deletes the backup himself.
-No file in the moved folder is read, written or renamed. The ticket-flow skill bring-in-repo runs this through
+After the move or the join, the folder gets its ticket start (ticket_start.py, key = its name in work_repos): the
+brain folder projects/<name>/ and the missing starter files (CLAUDE.md, .gitignore), never over a file that is there.
+No other file in the moved folder is read, written or renamed. The ticket-flow skill bring-in-repo runs this through
 ticket-flow/scripts/run_bring_in.py. Pure Python, no Flask.
 """
 import argparse
@@ -19,7 +21,7 @@ from pathlib import Path
 
 import notes
 import prod_folder
-import project_note
+import ticket_start
 
 log = logging.getLogger(__name__)
 
@@ -40,37 +42,13 @@ def taken(work_repos, name):
     return None
 
 
-def on_completed_tab(projects_folder, name):
-    """True when this name has a card on the Completed tab that stays there: no card on the dashboard, and the
-    archived one was not put away because its folder left work_repos (that one comes back by itself).
-    Raises Stop when that card's note.md can't be read."""
-    if not str(projects_folder).strip() or notes.find_project(projects_folder, name):
-        return False
-    archived = project_note.newest_archived(projects_folder, name)
-    if archived is None:
-        return False
-    note = archived / notes.NOTE_FILE
-    try:
-        return project_note.last_event(note) != project_note.MOVED_TO_PROD
-    except UnicodeDecodeError as err:
-        raise Stop(f"{note} isn't saved as UTF-8, so its card can't be checked. {NOTHING_MOVED} Open it in "
-                   "Notepad, choose File > Save As, set Encoding to UTF-8, save, then try again.") from err
-    except OSError as err:
-        raise Stop(f"Could not read {note} ({err.strerror or err}), so its card can't be checked. "
-                   f"{NOTHING_MOVED} Close it if it is open in another program, then try again.") from err
-
-
-def check(folder, work_repos, projects_folder):
+def check(folder, work_repos):
     """Raises Stop when this folder must not move in under its own name. Both paths are whole (resolved)."""
     check_folder(folder, work_repos)
     there = taken(work_repos, folder.name)
     if there is not None:
         raise Stop(f"{there.name} is already in {work_repos}. {NOTHING_MOVED} "
                    "Rename one of the two folders, then try again.")
-    if on_completed_tab(projects_folder, folder.name):
-        raise Stop(f"{folder.name} has a card on the dashboard's Completed tab, and a card there does not come "
-                   f"back by itself. {NOTHING_MOVED} Click Restore on that card first: it also brings the "
-                   "folder back when Complete moved it. Then ask again if the folder is still outside work_repos.")
 
 
 def check_folder(folder, work_repos):
@@ -97,14 +75,11 @@ def not_standing_in(folder):
                    f"it. {NOTHING_MOVED} Open Claude in your work_repos folder and ask again.")
 
 
-def bring_in(folder, work_repos, projects_folder=""):
-    """Move folder into work_repos under its own name. Returns the new place. Raises Stop, with nothing moved.
-
-    projects_folder: the dashboard's cards ("" = no check for a card on the Completed tab).
-    """
+def bring_in(folder, work_repos):
+    """Move folder into work_repos under its own name. Returns the new place. Raises Stop, with nothing moved."""
     try:
         folder, work_repos = Path(folder).expanduser().resolve(), Path(work_repos).resolve()
-        check(folder, work_repos, projects_folder)
+        check(folder, work_repos)
     except OSError as err:                      # a folder that can't be listed, say: never a traceback
         raise Stop(f"Could not check {err.filename or folder} ({err.strerror or err}). {NOTHING_MOVED} "
                    "Make sure you can open that folder, then try again.") from err
@@ -134,7 +109,7 @@ def move_stop(err, folder, work_repos):
 def choices(work_repos):
     """The project folders in work_repos, in list order: no _ or . names, no files, not the PROD_SCRIPTS folder."""
     return [folder for folder in sorted(Path(work_repos).iterdir(), key=notes.by_name)
-            if project_note.is_project_folder(folder) and not prod_folder.has_tag(folder)]
+            if folder.is_dir() and not folder.name.startswith(("_", ".")) and not prod_folder.has_tag(folder)]
 
 
 def numbered_list(work_repos):
@@ -269,16 +244,30 @@ def main(argv, settings_path=notes.SETTINGS_FILE):
     try:
         if args.list:
             print(numbered_list(work_repos))
-        elif args.into is not None:
-            say_joined(join(args.folder, work_repos, args.into))
+            return 0
+        if args.into is not None:
+            joined = join(args.folder, work_repos, args.into)
+            say_joined(joined)
+            new_place = joined.folder
         else:
-            new_place = bring_in(args.folder, work_repos, settings.get("projects_folder", "").strip())
+            new_place = bring_in(args.folder, work_repos)
             print(f"Moved, every file with it. The folder is now at: {new_place}")
     except Stop as stop:
         return fail(str(stop))
     except OSError as err:          # --list on a work_repos that can't be listed
         return fail(f"Could not list {work_repos} ({err.strerror or err}). Check settings.ini "
                     "work_repos_folder=, then try again.")
+    return start_ticket(new_place, Path(settings_path).parent)
+
+
+def start_ticket(folder, home):
+    """The ticket start for a folder that just came in. Returns 0, or 1 when it stopped (the folder stays in)."""
+    try:
+        print("\n".join(ticket_start.start(folder, folder.name, home=home)))
+    except ticket_start.Stop as stop:
+        log.warning("Bring in: %s came in, but its ticket start stopped: %s", folder, stop)
+        return fail(f"{folder.name} is in work_repos now, but its ticket start stopped: {stop} Fix that, then run "
+                    f'run_ticket_start.py "{folder}" --key <a key of letters, digits and - only>.')
     return 0
 
 

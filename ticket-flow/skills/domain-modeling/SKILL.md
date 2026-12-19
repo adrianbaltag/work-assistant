@@ -2,7 +2,7 @@
 name: domain-modeling
 description: Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing a decision record.
 ---
-<!-- Based on github.com/mattpocock/skills (skills/engineering/domain-modeling, commit dc4eb4d), MIT: see ticket-flow/LICENSE-mattpocock-skills.txt. Ours: decision records named so, in docs/decisions/, the line on where the glossary is, the line on names, the link to at-new-decision.md. -->
+<!-- Based on github.com/mattpocock/skills (skills/engineering/domain-modeling, commit dc4eb4d), MIT: see ticket-flow/LICENSE-mattpocock-skills.txt. Ours: decision records named so, in the brain (redesign M5: GLOSSARY.md at the top of the brain, decisions/ in the project's brain folder), the line on where the glossary is, the line on names, the link to at-new-decision.md. -->
 
 # Domain Modeling
 
@@ -10,35 +10,24 @@ Actively build and sharpen the project's domain model as you design. This is the
 
 ## File structure
 
-Most repos have a single [bounded context](https://martinfowler.com/bliki/BoundedContext.html), in the DDD sense:
+The notes live in the second brain (its path is in the session-start message), not in the repo, because the
+brain is the one home of every note:
 
 ```
-/
-├── GLOSSARY.md
-├── docs/
-│   └── decisions/
-│       ├── 0001-csv-not-database.md
-│       └── 0002-postgres-for-write-model.md
-└── src/
+_2nd_brain/
+├── GLOSSARY.md                         ← the one word list, for every project
+└── projects/
+    └── NAME/                           ← the project's brain folder, named in the repo's CLAUDE.md
+        └── decisions/
+            ├── 0001-csv-not-database.md
+            └── 0002-postgres-for-write-model.md
 ```
 
-If a `GLOSSARY-MAP.md` exists at the root, the repo has multiple contexts. The map points to where each one lives:
-
-```
-/
-├── GLOSSARY-MAP.md
-├── docs/
-│   └── decisions/                          ← system-wide decisions
-├── src/
-│   ├── ordering/
-│   │   ├── GLOSSARY.md
-│   │   └── docs/decisions/                 ← context-specific decisions
-│   └── billing/
-│       ├── GLOSSARY.md
-│       └── docs/decisions/
-```
-
-Where the glossary is: inside the work folder (the folder `work_repos_folder=` in the Work Assistant's settings.ini names), it is the one `GLOSSARY.md` at the top of that folder, for every repo in it; outside the work folder, it is the repo's own `GLOSSARY.md`, made only if the repo needs one. Create files lazily: only when you have something to write. If no `GLOSSARY.md` exists, create one when the first term is resolved. If no `docs/decisions/` exists, create it when the first decision record is needed. When a new record lands, a hook hands `at-new-decision.md` (next to this file).
+`GLOSSARY.md` sits at the top of the brain, for every project. Decision records go in the project's brain
+folder, `decisions/`. Create files lazily: only when you have something to write. If no `GLOSSARY.md` exists,
+create one when the first term is resolved. If no `decisions/` exists, create it when the first decision
+record is needed. Both are project pages, written with the Write and Edit tools. When a new record lands,
+read `at-new-decision.md`, next to this file.
 
 ## During the session
 

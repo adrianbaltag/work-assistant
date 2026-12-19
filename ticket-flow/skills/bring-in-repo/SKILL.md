@@ -1,18 +1,20 @@
 ---
 name: bring-in-repo
-description: Moves a project folder that sits outside work_repos into work_repos, whole (every file, committed or not), and does nothing else. Use when the user says "bring in <folder path>", or asks to move an old repo or script folder into work_repos. Not for an old notes folder, which is the second-brain skill's job.
+description: Moves a project folder that sits outside work_repos into work_repos, whole (every file, committed or not), and does nothing else. Use when the user says "bring in" and a folder path, or asks to move an old repo or script folder into work_repos. Not for an old notes folder, which is the second-brain skill's job.
 ---
 
 <!-- Plan 2026-12-09: move only. Dropped on purpose: writing ticket notes, editing old notes, naming the card,
      a summary step, asking what runs from the old path. -->
 <!-- 2026-12-12, his answer: a numbered list of the work_repos folders; a number = the script joins the repo with
-     that ticket folder (one folder, one card); "none of these" = the plain move. -->
+     that ticket folder (one folder, one card); "none of these" = the plain move.
+     Redesign M5: after the move the starter runs the ticket start, so the brain folder is made at once. -->
 
 # Bring in a repo
 
 A project that lives outside work_repos is invisible to the ticket flow. This skill brings its
-folder into work_repos. From then on the normal flow takes over, with no help from here: the
-dashboard card and the missing starter files come at the first session in that folder.
+folder into work_repos. Right after the move, the same starter makes what is missing: the repo's
+starter files (its `CLAUDE.md` with the brain line) and its brain folder `projects/NAME/`, so the
+dashboard shows it at once. From then on the normal flow takes over, with no help from here.
 
 The starter is one script, run three ways. Mac:
 
@@ -37,8 +39,8 @@ skill" that Claude Code shows when the skill loads.
 3. **The move.** A number: run the starter with the path in quotes and `--into <number>`. "None of
    these": run it with the path alone.
 4. **Say what happened**, from the starter's own words.
-   - It worked: give the new place, and the backup and the names left in it if it says them. Then
-     one line: "Open Claude in that folder to start work on it."
+   - It worked: give the new place, its brain folder, and the backup and the names left in it if it
+     says them. Then one line: "Open Claude in that folder to start work on it."
    - It stopped: give the user the message as it is, and stop: it says what is in the way and what
      to do. Never move the folder another way (`mv`, `Move-Item`, a copy): the starter works all or
      nothing, and another way can leave half a folder in each place.
@@ -46,5 +48,5 @@ skill" that Claude Code shows when the skill loads.
 ## Only the move
 
 Read, write or rename no file in the folder, before or after the move: the starter does all of it.
-No notes, no dashboard card, no summary, no question about what uses the old path: the user asked
+No notes of your own, no summary, no question about what uses the old path: the user asked
 for the move alone. The backup is the user's to delete.

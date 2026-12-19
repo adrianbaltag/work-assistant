@@ -868,3 +868,103 @@ def test_holds_for_a_folder_that_is_not_there_is_refused(home, capsys):
     message = refused(capsys, run(home, "holds", "nothing", "x."))
     assert message.startswith("Nothing was saved: there is no folder nothing")
     assert snapshot(brain_of(home)) == before
+
+
+# ---------- redesign M5: todo add, story save, open-item gone ----------
+
+def test_todo_add_puts_one_open_line_in_the_brain_list(home, capsys):
+    (brain_of(home) / "todos.md").write_text("# To do (edited by the Work Assistant To do page)\n\n"
+                                             "- [x] send the weekly report\n", encoding="utf-8")
+
+    assert run(home, "todo", "add", "  Ask Sam about the late orders query ") == 0
+
+    assert (brain_of(home) / "todos.md").read_text(encoding="utf-8").splitlines() == [
+        "# To do (edited by the Work Assistant To do page)", "",
+        "- [x] send the weekly report",
+        "- [ ] Ask Sam about the late orders query"]
+    assert "Saved: the To do line Ask Sam about the late orders query, in todos.md." in capsys.readouterr().out
+    assert "  saved  todos.md" in (brain_of(home) / "usage.log").read_text(encoding="utf-8")
+
+
+def test_todo_add_makes_the_list_when_there_is_none(home, capsys):
+    assert run(home, "todo", "add", "Tidy the test folder") == 0
+    assert "- [ ] Tidy the test folder" in (brain_of(home) / "todos.md").read_text(encoding="utf-8").splitlines()
+
+
+def test_todo_add_refuses_a_secret(home, capsys):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "todo", "add", f"rotate the key, {SECRET}"))
+    assert "Summer2026" not in message
+    assert snapshot(brain_of(home)) == before
+
+
+@pytest.mark.parametrize("text", ["", "   ", "(high) call the vendor", "x" * 501])
+def test_todo_add_refuses_what_the_list_cannot_hold(home, capsys, text):
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "todo", "add", text))
+    assert message.startswith("Nothing was saved:")
+    assert snapshot(brain_of(home)) == before
+
+
+STORY = "The late orders report lists every order that left the warehouse after its promised day."
+
+
+def finished(home, name="late-orders"):
+    """A finished project's brain folder, as ✓ Complete leaves it, and the two drafts of its story."""
+    folder = brain_of(home) / "completed_projects" / name
+    folder.mkdir(parents=True)
+    (folder / "overview.md").write_text("---\ntitle: Late orders\n---\n\n## Goal\nA report.\n", encoding="utf-8")
+    drafts = brain_of(home) / ".drafts"
+    drafts.mkdir(exist_ok=True)
+    (drafts / f"{name}.md").write_text(STORY + "\n", encoding="utf-8")
+    (drafts / f"{name}.notes.md").write_text("main.py reads the orders table.\n", encoding="utf-8")
+    return folder
+
+
+def test_story_save_writes_story_md_into_the_finished_projects_folder(home, capsys):
+    folder = finished(home)
+    index_before = index_text(home)
+
+    assert run(home, "story", "save", "late-orders") == 0
+
+    assert (folder / "story.md").read_text(encoding="utf-8") == STORY + "\n"
+    assert not (brain_of(home) / ".drafts" / "late-orders.md").exists()
+    assert not (brain_of(home) / ".drafts" / "late-orders.notes.md").exists()
+    assert index_text(home) == index_before                      # the project folder has its one line already
+    assert "Saved: the story of late-orders, in completed_projects/late-orders/story.md." in capsys.readouterr().out
+
+
+def test_story_save_for_a_project_that_is_not_finished_is_refused(home, capsys):
+    finished(home)
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "story", "save", "other-project"))
+    assert "completed_projects/other-project" in message and "✓ Complete" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_story_save_keeps_its_one_paragraph_check(home, capsys):
+    finished(home)
+    (brain_of(home) / ".drafts" / "late-orders.md").write_text("## Story\n" + STORY + "\n", encoding="utf-8")
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, "story", "save", "late-orders"))
+    assert "one plain paragraph" in message and "a heading" in message
+    assert snapshot(brain_of(home)) == before
+
+
+def test_story_save_over_a_story_needs_rewrite(home, capsys):
+    folder = finished(home)
+    (folder / "story.md").write_text("An older story.\n", encoding="utf-8")
+    refused(capsys, run(home, "story", "save", "late-orders"))
+    assert (folder / "story.md").read_text(encoding="utf-8") == "An older story.\n"
+
+    assert run(home, "story", "save", "late-orders", "--rewrite") == 0
+    assert (folder / "story.md").read_text(encoding="utf-8") == STORY + "\n"
+
+
+@pytest.mark.parametrize("argv", [("open-item", "add", "Garden pump"), ("story", "ask", "late-orders")])
+def test_open_item_and_story_ask_are_gone(home, capsys, argv):
+    finished(home)
+    before = snapshot(brain_of(home))
+    message = refused(capsys, run(home, *argv))
+    assert "not understood" in message and "map, todo or story" in message
+    assert snapshot(brain_of(home)) == before

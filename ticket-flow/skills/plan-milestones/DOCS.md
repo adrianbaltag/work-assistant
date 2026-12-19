@@ -47,5 +47,5 @@ existed. One short note from the official docs fixes that, and later tickets can
    names or logins in it: a note may be shared. Plan with the note's facts once it is back.
    No note comes back (no web access, an error): tell the engineer in one line that the docs
    could not be read, then go on as for a no.
-5. **No.** The plan goes on. Every fact about the library in `PLAN.md` gets `(unchecked)` after
+5. **No.** The plan goes on. Every fact about the library in `plan.md` gets `(unchecked)` after
    it, so the build session tries it before it relies on it.

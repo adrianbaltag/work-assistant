@@ -10,7 +10,6 @@ import pytest
 
 import brain_projects
 import notes
-import project_note as pn
 import second_brain
 from app import create_app
 
@@ -116,50 +115,6 @@ def test_write_file_uses_the_safe_save(tmp_path, monkeypatch):
     assert (folder / "note.md").read_text(encoding="utf-8") == NOTE
 
 
-def test_mark_uses_the_safe_save(tmp_path, monkeypatch):
-    folder = make_project(tmp_path)
-    monkeypatch.setattr(notes.os, "replace", locked)
-    with pytest.raises(PermissionError):
-        notes.mark(folder, "done", "x", NOW)
-    assert (folder / "note.md").read_text(encoding="utf-8") == NOTE
-
-
-def test_new_project_uses_the_safe_save_and_leaves_no_half_made_folder(tmp_path, monkeypatch):
-    monkeypatch.setattr(notes.os, "replace", locked)
-    with pytest.raises(PermissionError):
-        notes.new_project(tmp_path, "ABC-1", "T")
-    assert not (tmp_path / "ABC-1").exists()
-
-
-def test_new_project_with_a_broken_character_in_the_title_still_works(tmp_path):
-    folder = notes.new_project(tmp_path, "ABC-1", "half \ud83d emoji")
-    assert notes.read_project(folder)["title"] == "half ? emoji"
-
-
-def test_project_note_writers_use_the_safe_save(tmp_path, monkeypatch):
-    projects = tmp_path / "projects"
-    card = make_project(projects, "DEMO-42")
-    work = tmp_path / "work_repos" / "DEMO-42"
-    work.mkdir(parents=True)
-    (work / "tracking_log.md").write_text("## Now working on\nM1\n\n## Next up\nM2\n\n## Last update\n", encoding="utf-8")
-    monkeypatch.setattr(notes.os, "replace", locked)
-    with pytest.raises(PermissionError):
-        pn.sync(projects, work, NOW)
-    with pytest.raises(PermissionError):
-        pn.link_card(card, work)
-    assert (card / "note.md").read_text(encoding="utf-8") == NOTE
-    with pytest.raises(PermissionError):         # create: a new card gets its Goal written
-        pn.create(projects, tmp_path / "work_repos" / "DEMO-43", "T", "a goal", NOW)
-
-
-def test_fill_jira_uses_the_safe_save(tmp_path, monkeypatch):
-    card = make_project(tmp_path, "demo-42")              # a lowercase ticket folder: jira: gets filled
-    monkeypatch.setattr(notes.os, "replace", locked)
-    with pytest.raises(PermissionError):
-        pn.fill_jira(card, "demo-42")
-    assert (card / "note.md").read_text(encoding="utf-8") == NOTE
-
-
 @pytest.mark.parametrize("fails_for", ["every page", "the meeting note only"])
 def test_apply_uses_the_safe_save_and_puts_the_pages_back(brain, client, monkeypatch, fails_for):
     """Approve writes overview.md, then the meeting note. A page open elsewhere = a plain 400, and nothing stays
@@ -210,22 +165,6 @@ def test_opening_a_bad_overview_gives_a_plain_error_not_a_crash(brain, client):
     response = client.get("/api/projects/BAD-1")
     assert response.status_code == 400
     assert "UTF-8" in response.json["error"]
-
-
-def test_archive_gone_skips_a_card_whose_note_is_not_utf8(tmp_path):
-    projects = tmp_path / "projects"
-    make_project(projects, "BAD-1", CP1252_NOTE)
-    work = tmp_path / "work_repos"
-    (work / "OTHER-1").mkdir(parents=True)
-    assert pn.archive_gone(projects, work, NOW) == []
-
-
-def test_import_missing_skips_a_folder_whose_archived_card_is_not_utf8(tmp_path):
-    projects = tmp_path / "projects"
-    make_project(projects / "_archive", "BAD-1", CP1252_NOTE)
-    work = tmp_path / "work_repos"
-    (work / "BAD-1").mkdir(parents=True)
-    assert pn.import_missing(projects, work, NOW) == []
 
 
 # ---------- 3. a locked page, bad bodies, one catch-all ----------
@@ -343,22 +282,6 @@ def test_the_pages_own_addresses_work(client, host):
 
 # ---------- 5. archive / restore that fails half-way ----------
 
-def test_archive_that_fails_while_marking_puts_the_folder_back(tmp_path):
-    folder = make_project(tmp_path, "DEMO-1", CP1252_NOTE)       # mark can't read this note
-    with pytest.raises(ValueError):
-        notes.archive_project(tmp_path, folder, NOW)
-    assert (folder / "note.md").read_bytes() == CP1252_NOTE
-    assert list((tmp_path / "_archive").iterdir()) == []
-
-
-def test_restore_that_fails_while_marking_puts_the_folder_back(tmp_path):
-    archived = make_project(tmp_path / "_archive", "DEMO-1", CP1252_NOTE)
-    with pytest.raises(ValueError):
-        notes.restore_project(tmp_path, archived, NOW)
-    assert (archived / "note.md").read_bytes() == CP1252_NOTE
-    assert not (tmp_path / "DEMO-1").exists()
-
-
 def test_complete_with_a_locked_page_answers_plain_and_keeps_the_project_open(brain, client, monkeypatch):
     monkeypatch.setattr(notes.os, "replace", locked)
     response = client.post(f"{URL}/complete")
@@ -379,7 +302,3 @@ def test_set_fields_cannot_split_a_value_over_lines(breaker):
 
 # ---------- 7. small ones ----------
 
-def test_add_history_on_a_note_without_a_final_newline_keeps_the_heading_on_its_own_line():
-    text = notes.add_history("---\ntitle: T\n---\n\n## History", "hello", "2026-10-23")
-    assert text.endswith("## History\n- 2026-10-23 · you · hello\n")
-    assert [h["text"] for h in notes.read_history(text)] == ["hello"]

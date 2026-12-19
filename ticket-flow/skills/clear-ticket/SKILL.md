@@ -22,8 +22,12 @@ goes to the person who can close it.
   questions gets skimmed, and skimmed answers are guesses.
 - No plan, no milestones, no code, no pseudo-code here. Those come after the creator's yes, in
   the next skill. Planning early hides the open questions behind work that looks like progress.
-  A hook holds this line: until the yes, only notes (`.md` files, charts in `docs/diagrams/`, look-up `.sql` in `queries/`) can be
-  written in the ticket folder.
+  So until the yes, only notes (the brain folder's pages, charts in `docs/diagrams/`, look-up `.sql` in
+  `queries/`) can be written.
+- **Where the notes are.** The repo holds code only. `requirements.md`, `plan.md`, `handoff.md` and
+  `review-notes.md` are pages in the project's brain folder, `projects/<TICKET-KEY>/`, the one the
+  repo's `CLAUDE.md` names. Edit them in place there. Why: the dashboard reads the brain, and each
+  fact has one home.
 - Never fill a gap yourself. If nobody in the chat knows, it is a question for someone.
 - Never answer for the engineer. Their own answer, even "I don't know", is what you need.
 - Made-up names and data only in examples.
@@ -48,7 +52,7 @@ a real question, or on a list of things we assume out loud (Step 4).
 ## Step 0: where are we?
 
 This skill usually runs over several sessions, because the creator takes time to answer. So
-first read `requirements.md` in the project folder, if there is one, and pick up from its
+first read `requirements.md` in the project's brain folder, if there is one, and pick up from its
 Status line:
 
 | What you find | Go to |
@@ -61,21 +65,20 @@ Status line:
 | `**Status:** CONFIRMED BY CREATOR` | This skill is done. Say so, and say the next step is planning the milestones, in a new session (or `/clear`). |
 | Real content but no Status line (a ticket started before this skill) | Ask once, in ONE message, and wait for one answer: 1. "Did the creator confirm what this ticket is about?" 2. "Did they add any "but" or extra wish?" 3. "What is the creator's name?" If the file also has milestone lines and no `Plan approved by` line, the same message asks 4. "Do you approve these milestones as the plan?", with the price said before it (the price, and what to do with that answer: `ticket-flow:plan-milestones`, Step 0). If the answer leaves a question out (often the "but", or the name), ask that one again, once, before anything is written in the file: the proof says only what the engineer answered. Still not answered after that: write nothing in the file, say which answer is missing, and stop there. Yes and no "but": every question is answered by now, so do not ask any of them a second time (Step 8's "but" question is asked), add the CONFIRMED Status line and the proof (Step 8: `Told by <engineer>:`, the creator's name, and the `Asked about a "but":` line with their answer), and change nothing else in the file. A "but": not a yes, see the table in Step 8. No: go to Step 1. With a "but" or a no, the answer to question 4 does not count: no `Plan approved by` line is written, and the milestones stay a draft until the creator's yes. A reply the creator sends later is a new reply: Step 8 asks its "but" question again, for that reply. What the file says counts as the engineer's notes: keep it, and add the new sections around it. |
 
-Then set up the folder. A ticket pasted in chat goes into `requirements.md` first (Step 1,
-item 1): the script reads the brain page's "what it is for" from it. Then run the starter
-script ("Starter files", end of this skill). It makes
-what is missing: `CLAUDE.md`, `handoffs/HANDOFF.md` (the dashboard card is filled from it),
-`.gitignore`, the empty folders `script/`, `queries/`, `meetings/`, `drafts/` and `data/`
-("Folder layout"), and the project's page in the second brain. It never overwrites a file (an
-older `.gitignore` gets its missing folder lines from the session-start hook), and it makes no
-folders when code already sits in the top folder: that is an old ticket, and
-`ticket-flow:plan-milestones` offers to tidy it ("Tidy an old ticket"). One line to the engineer
-is enough: "I set up the folder.", plus any line the script printed about the second brain.
+Then set up the folder: run the starter script ("Starter files", end of this skill). It makes
+what is missing: in the repo `CLAUDE.md` (with the line that names the brain folder),
+`.gitignore` and the empty folders `script/`, `queries/` and `data/`; in the brain the project's
+folder `projects/<TICKET-KEY>/` with `overview.md`, `handoff.md` (the dashboard card is filled
+from them) and the empty folders `meetings/` and `drafts/` ("Folder layout"). It never overwrites a file, and it makes no folders when code already sits in the top
+folder: that is an old ticket, and `ticket-flow:plan-milestones` offers to tidy it ("Tidy an old ticket").
+A ticket pasted in chat then goes into the brain folder's `requirements.md` (Step 1, item 1).
+One line to the engineer is enough: "I set up the folder.", plus any line the script printed
+about the second brain.
 
 ## Step 1: read before you ask
 
 1. The ticket. If the user pasted it and `requirements.md` has no pasted part yet, add it as
-   the last part of `requirements.md`, in the layout of `at-requirements.md` (everything else you write in
+   the last part of `requirements.md`, in the layout of `at-requirements.md`, next to this file (everything else you write in
    `requirements.md` goes above it). Keep the `##` heading exactly as it is, wherever the ticket
    came from: the dashboard card takes its Goal from the text under it. Leave `Created by:`
    empty if the ticket does not name its creator.
@@ -203,12 +206,11 @@ Nothing is left out because it seemed small.
 
 ## Step 5: write it down, then wait
 
-Write `requirements.md` in the project folder. Its layout: `at-requirements.md`, next to this file (the
-hook hands it at the first `requirements.md` edit). Keep the Status line and the `##` headings exactly
-in that form: other tools read them, and a hook refuses a `requirements.md` without them. A risky job
-(Step 3): `RISKY: <what it changes>` is the first line of the file, above the title.
+Write `requirements.md` in the project's brain folder. Its layout: `at-requirements.md`, next to
+this file: read it before the first `requirements.md` edit. A risky job (Step 3):
+`RISKY: <what it changes>` is the first line of the file, above the title.
 
-In `handoffs/HANDOFF.md`, set `## Now working on` to one line that starts like this, so the
+In `handoff.md`, set `## Now working on` to one line that starts like this, so the
 dashboard card shows the ticket as waiting, and for what:
 
 `PENDING (creator, YYYY-MM-DD): waiting for <name> to answer <N> questions.`
@@ -218,7 +220,7 @@ Keep that line true as things move, so the card always says where the ticket sta
 `... to answer <N> more questions.` after a partial reply, and `... to confirm the real issue.`
 in Step 7.
 
-Save each message in `drafts/` (`drafts/YYYY-MM-DD-questions-<who>.md`) and show it in chat,
+Save each message in the brain folder's `drafts/` (`drafts/YYYY-MM-DD-questions-<who>.md`) and show it in chat,
 ready to copy. Then stop. Tell the engineer to send them and to
 come back with the reply. No other work on this ticket happens while it waits.
 
@@ -282,7 +284,7 @@ creator's yes then covers it too.
 This is the second message to the creator. Give the engineer a message to paste that holds
 these three parts and ends with:
 "Is this right? Reply yes, or tell me what is wrong." The Status stays WAITING FOR CREATOR,
-and the PENDING line in `handoffs/HANDOFF.md` now says `waiting for <name> to confirm the real issue.`
+and the PENDING line in `handoff.md` now says `waiting for <name> to confirm the real issue.`
 
 ## Step 8: is it a real yes?
 
@@ -323,7 +325,7 @@ On a real yes:
    (<name>, <where: Slack, Jira comment, email, call>, <date>)
    ```
 
-   A hook refuses `CONFIRMED BY CREATOR` without one of the three proof shapes under
+   Write `CONFIRMED BY CREATOR` only with one of the three proof shapes under
    `## The creator's yes`: `Pasted:` with the quote and the `(<name>, <where>, <date>)` line,
    `Told by <engineer>:`, or `Said in this chat:` (see "No ticket").
    No paste: in place of the first two lines write `Told by <engineer>: <what the creator said>`.
@@ -333,7 +335,7 @@ On a real yes:
    it in this chat and the engineer answered. Then add their answer as a line of its own:
    `Asked about a "but": <the engineer's answer>`.
 
-2. In `handoffs/HANDOFF.md`: remove the PENDING line, write
+2. In `handoff.md`: remove the PENDING line, write
    `Plan the milestones` under `## Now working on`, and add under `## Last update`:
    `YYYY-MM-DD — real issue confirmed by <name>`.
 3. Tell the engineer: this part is done, and planning the milestones starts in a new session (or `/clear`).
@@ -358,15 +360,15 @@ python3 "${CLAUDE_SKILL_DIR}/../../scripts/run_ticket_start.py" "<ticket folder>
 
 Windows: `python "${CLAUDE_SKILL_DIR}\..\..\scripts\run_ticket_start.py" "<ticket folder>" --key <TICKET-KEY>`.
 If that path does not open: the script is
-`scripts/run_ticket_start.py` two folders up from this skill's base directory. It writes
-`CLAUDE.md`, `handoffs/HANDOFF.md` and `.gitignore` from the shapes in `STARTER-FILES.md`, next
-to this file. Exit 1 = nothing was made: tell the engineer its one sentence, which says what to
+`scripts/run_ticket_start.py` two folders up from this skill's base directory. It writes the
+repo's `CLAUDE.md` and `.gitignore`, and the brain folder's `overview.md` and `handoff.md`, from
+the shapes in `STARTER-FILES.md`, next to this file. Exit 1 = nothing was made: tell the engineer its one sentence, which says what to
 do.
 
 ## Folder layout
 
-Which folder a file goes in, and what stays in the top folder: read `at-new-folder.md`,
-next to this file.
+Which folder a file goes in, in the repo and in the brain: read `at-new-folder.md`, next to
+this file, when a session starts in a new ticket folder.
 
 ## Common mistakes
 

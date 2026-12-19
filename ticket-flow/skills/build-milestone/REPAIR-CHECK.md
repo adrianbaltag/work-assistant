@@ -16,7 +16,7 @@ If `Repair checks so far` says 2 or more, ask the engineer first, as the stop ru
   - the "Open" list from `review-notes.md`, copied word for word, each finding under the
     heading it had (`MUST FIX`, `GOOD TO KNOW` or `REPAIR NOTES`)
   - the path of the diff file, or the list of the files the repairs touched
-  - the milestone ID, and the paths of `PLAN.md` and `requirements.md`
+  - the milestone ID, and the paths of `plan.md` and `requirements.md`
 
 As soon as it comes back, before anything else, bring the block up to date:
 add 1 to `Repair checks so far`. Take each `FIXED` finding off. Move each `NOT FIXED` one to

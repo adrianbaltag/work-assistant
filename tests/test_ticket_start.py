@@ -1,42 +1,42 @@
-"""ticket_start.py: the starter files and folders of a ticket folder, and its project page in the brain (M27).
+"""ticket_start.py: a repo's starter files and folders, and its folder in the second brain (redesign M5).
 
-Every test gets a made-up Work Assistant folder (settings.ini with brain_folder=), a starter brain, a made-up
-ticket folder and a fixed clock. Made-up names only.
+The notes (requirements.md, plan.md, handoff.md, review-notes.md) are pages in the brain folder projects/<KEY>/,
+never files in the repo. Every test gets a made-up Work Assistant folder (settings.ini with brain_folder= and
+work_repos_folder=), a starter brain, a made-up repo folder in work_repos and a fixed clock. Made-up names only.
 """
 import importlib.util
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
-import project_note as pn
 import second_brain as sb
 import ticket_start as ts
 
 NOW = datetime(2026, 12, 14, 14, 12, tzinfo=timezone.utc)       # 12/14/2026 09:12 EST
 RUNNER = Path(__file__).resolve().parent.parent / "ticket-flow" / "scripts" / "run_ticket_start.py"
-FOLDERS = ["script", "queries", "meetings", "drafts", "data"]
+FOLDERS = ["script", "queries", "data"]
+BRAIN_LINE = "Notes: second brain, projects/DEMO-12/ (requirements.md, plan.md, handoff.md, review-notes.md)."
 
 
 @pytest.fixture
 def home(tmp_path):
-    """A Work Assistant folder whose settings.ini names a starter brain next to it."""
+    """A Work Assistant folder whose settings.ini names a starter brain and work_repos next to it."""
     folder = tmp_path / "work-assistant"
     folder.mkdir()
     sb.make_starter(tmp_path / "brain")
-    (folder / "settings.ini").write_text(f"projects_folder={tmp_path}\nbrain_folder={tmp_path / 'brain'}\n",
-                                         encoding="utf-8")
+    (folder / "settings.ini").write_text(f"brain_folder={tmp_path / 'brain'}\n"
+                                         f"work_repos_folder={tmp_path / 'work_repos'}\n", encoding="utf-8")
     return folder
 
 
 @pytest.fixture
 def ticket(tmp_path):
-    """A ticket folder as + New project leaves it: a title line and the pasted ticket."""
+    """A new repo in work_repos, with git, as the engineer makes it for a ticket."""
     folder = tmp_path / "work_repos" / "DEMO-12"
     folder.mkdir(parents=True)
-    (folder / "requirements.md").write_text(
-        f"# DEMO-12\n\n{pn.TICKET_HEADING}\nCreated by: Sam Example\n\nList the old files in one folder.\n",
-        encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
     return folder
 
 
@@ -44,38 +44,111 @@ def brain(home):
     return home.parent / "brain"
 
 
+def project(home, key="DEMO-12"):
+    return brain(home) / "projects" / key
+
+
 def run(ticket, home, key="DEMO-12"):
     return ts.main([str(ticket), "--key", key], home=home, now=NOW)
 
 
 def snapshot(folder):
-    """Every file and folder under folder, with each file's bytes, to show what was (not) written."""
+    """Every file and folder under folder, with each file's bytes, to show what was (not) written. Not .git/."""
     return {path.relative_to(folder).as_posix(): (path.read_bytes() if path.is_file() else None)
-            for path in sorted(folder.rglob("*"))}
+            for path in sorted(folder.rglob("*")) if ".git" not in path.relative_to(folder).parts}
 
 
-def test_a_new_ticket_gets_the_three_starter_files_and_the_five_folders(ticket, home, capsys):
+def git_status(folder):
+    return subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=folder,
+                          capture_output=True, text=True, check=True).stdout.splitlines()
+
+
+def jira_line(home, key):
+    return next(line for line in (project(home, key) / "overview.md").read_text(encoding="utf-8").splitlines()
+                if line.startswith("jira:"))
+
+
+def test_a_key_that_is_not_a_jira_key_gets_an_empty_jira_line(tmp_path, home):
+    """M5 review: a brought-in folder like old-scripts is not a Jira ticket: no Jira pill, no Open in Jira."""
+    for key in ("old-scripts", "OLD_REPORT", "phase-2"):
+        folder = tmp_path / "work_repos" / key
+        folder.mkdir(parents=True)
+        assert run(folder, home, key=key) == 0
+        assert jira_line(home, key) == "jira:"
+
+
+def test_a_jira_key_is_the_jira_line(ticket, home):
+    assert run(ticket, home) == 0
+    assert jira_line(home, "DEMO-12") == "jira: DEMO-12"
+
+
+def test_ticket_start_makes_the_brain_folder_and_the_claude_md_line(ticket, home, capsys):
     assert run(ticket, home) == 0
 
     claude = (ticket / "CLAUDE.md").read_text(encoding="utf-8")
     assert claude.startswith("# DEMO-12\n")
-    assert "\nGit: main, no push\n" in claude                      # the line the git guard reads (P4 L103)
-    assert "`../GLOSSARY.md`" in claude                            # the one glossary above the repos
-    handoff = (ticket / "handoffs" / "HANDOFF.md").read_text(encoding="utf-8")
-    assert handoff.startswith("# HANDOFF: DEMO-12\nWritten 12/14/2026 09:12 EST.")
-    assert "2026-12-14 — folder set up, ticket read" in handoff
-    assert "<" not in claude + handoff                              # every <...> part is filled in
-    assert "meetings/" in (ticket / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert f"\n{BRAIN_LINE}\n" in claude
+    assert "\nGit: main, no push\n" in claude
+    assert "<" not in claude                                        # every <...> part is filled in
+    assert "data/" in (ticket / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert not (ticket / "meetings").exists() and not (ticket / "drafts").exists()     # those are in the brain
     for name in FOLDERS:
         assert (ticket / name).is_dir()
+    # The notes are in the brain: the repo gets no notes file.
+    assert sorted(git_status(ticket)) == ["?? .gitignore", "?? CLAUDE.md"]
+    folder = project(home)
+    assert sorted(path.name for path in folder.iterdir()) == ["handoff.md", "overview.md"]
+    overview = (folder / "overview.md").read_text(encoding="utf-8")
+    assert overview.startswith("---\ntitle: DEMO-12\npriority: normal\n")
+    assert "\njira: DEMO-12\n" in overview and "\nrepo:\n" in overview      # repo: empty = work_repos/DEMO-12
+    assert overview.endswith("\n## Goal\na ticket, its goal not written yet\n")
+    assert (folder / "handoff.md").read_text(encoding="utf-8") == (
+        "# DEMO-12: handoff\n\n## Now working on\nUnderstand the ticket\n\n## Next up\n"
+        "- [ ] Get the creator's yes on the real issue\n\n## Last update\n- 2026-12-14 — folder set up, ticket read\n")
+    assert "- [DEMO-12](projects/DEMO-12/overview.md): a ticket, its goal not written yet" in (
+        brain(home) / sb.INDEX).read_text(encoding="utf-8").splitlines()
     out = capsys.readouterr().out
-    assert "Made CLAUDE.md" in out and "Made handoffs/HANDOFF.md" in out and "Made the folder script/" in out
+    assert "Made CLAUDE.md" in out and "Made the folder script/" in out
+    assert "Second brain: made projects/DEMO-12/ (overview.md, handoff.md)" in out
+
+
+def test_ticket_start_twice_makes_nothing_new(ticket, home, capsys):
+    run(ticket, home)
+    before, brain_before = snapshot(ticket), snapshot(brain(home))
+    capsys.readouterr()
+
+    assert run(ticket, home) == 0
+
+    assert snapshot(ticket) == before
+    assert snapshot(brain(home)) == brain_before
+    assert capsys.readouterr().out.strip() == ts.NOTHING_TO_MAKE
+
+
+def test_ticket_start_takes_back_what_it_made_when_a_write_fails(ticket, home, capsys, monkeypatch):
+    """handoff.md in the brain can't be written: the repo's CLAUDE.md and .gitignore, the brain folder and its
+    index line, all made a moment ago, go again."""
+    before, brain_before = snapshot(ticket), snapshot(brain(home))
+    write = ts.write_new
+
+    def locked(path, text):
+        if path.name == "handoff.md":
+            raise PermissionError(13, "Permission denied", str(path))
+        write(path, text)
+
+    monkeypatch.setattr(ts, "write_new", locked)
+
+    assert run(ticket, home) == 1
+
+    assert snapshot(ticket) == before
+    assert snapshot(brain(home)) == brain_before
+    err = capsys.readouterr().err
+    assert "handoff.md" in err and "Nothing was made" in err and "close it" in err.lower()
 
 
 def test_the_starter_files_come_from_the_shapes_in_starter_files_md(ticket, home):
     """One copy of each shape: the skill's side file. A change there is what the script writes."""
     shapes = ts.shapes()
-    assert set(shapes) == {"CLAUDE.md", "handoffs/HANDOFF.md", ".gitignore"}
+    assert {"CLAUDE.md", ".gitignore", "overview.md", "handoff.md"} <= set(shapes)
     run(ticket, home)
     assert (ticket / ".gitignore").read_text(encoding="utf-8") == shapes[".gitignore"]
     assert (ticket / "CLAUDE.md").read_text(encoding="utf-8") == shapes["CLAUDE.md"].replace("<TICKET-KEY>", "DEMO-12")
@@ -89,19 +162,29 @@ def test_a_starter_file_that_is_there_is_never_overwritten(ticket, home):
 
     assert (ticket / "CLAUDE.md").read_text(encoding="utf-8") == "# my own notes\n"
     assert (ticket / ".gitignore").read_text(encoding="utf-8") == "*.csv\n"
-    assert (ticket / "handoffs" / "HANDOFF.md").is_file()           # the missing one is still made
+    assert (project(home) / "handoff.md").is_file()                  # the missing ones are still made
 
 
-def test_a_second_run_makes_nothing(ticket, home, capsys):
+def test_a_brain_folder_that_is_there_gets_only_its_missing_handoff(ticket, home):
     run(ticket, home)
-    before, brain_before = snapshot(ticket), snapshot(brain(home))
-    capsys.readouterr()
+    overview = (project(home) / "overview.md").read_bytes()
+    (project(home) / "handoff.md").unlink()
+    index = (brain(home) / sb.INDEX).read_bytes()
 
     assert run(ticket, home) == 0
 
-    assert snapshot(ticket) == before
-    assert snapshot(brain(home)) == brain_before
-    assert capsys.readouterr().out.strip() == ts.NOTHING_TO_MAKE
+    assert (project(home) / "overview.md").read_bytes() == overview
+    assert (project(home) / "handoff.md").is_file()
+    assert (brain(home) / sb.INDEX).read_bytes() == index
+
+
+def test_a_repo_outside_work_repos_gets_its_path_on_the_repo_line(tmp_path, home):
+    elsewhere = tmp_path / "elsewhere" / "DEMO-12"
+    elsewhere.mkdir(parents=True)
+
+    assert run(elsewhere, home) == 0
+
+    assert f"\nrepo: {elsewhere}\n" in (project(home) / "overview.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("old", ["report.py", "lookup.sql", "try.ipynb", "tests/test_report.py"])
@@ -111,7 +194,7 @@ def test_an_old_ticket_with_code_in_its_top_folder_gets_no_folders(ticket, home,
 
     assert run(ticket, home) == 0
 
-    assert (ticket / "CLAUDE.md").is_file()                         # the notes still come
+    assert (ticket / "CLAUDE.md").is_file()                         # the starter files still come
     for name in FOLDERS:
         assert not (ticket / name).exists()                          # plan-milestones offers the tidy instead
 
@@ -122,50 +205,26 @@ def test_a_ticket_that_said_no_to_tidy_gets_no_folders(ticket, home):
     assert not (ticket / "script").exists()
 
 
-def test_the_project_page_goes_into_the_brain_through_brain_save(ticket, home, capsys):
-    assert run(ticket, home) == 0
-
-    page = brain(home) / "projects" / "demo-12.md"
-    lines = page.read_text(encoding="utf-8").splitlines()
-    assert lines[0] == "# DEMO-12"
-    assert f"- 12/14/2026 09:12 EST: where it is: {ticket}" in lines           # dated fact lines (SH L45-47)
-    assert "- 12/14/2026 09:12 EST: what it is for: List the old files in one folder." in lines
-    index = (brain(home) / sb.INDEX).read_text(encoding="utf-8")
-    assert "- [DEMO-12](projects/demo-12.md): List the old files in one folder." in index
-    assert "saved" in (brain(home) / "usage.log").read_text(encoding="utf-8")     # brain_save's own log line
-    assert "Saved: the new page DEMO-12, in projects/demo-12.md." in capsys.readouterr().out
-
-
-def test_a_page_that_is_there_is_left_alone(ticket, home):
-    run(ticket, home)
-    page = brain(home) / "projects" / "demo-12.md"
-    before = page.read_bytes()
-    (ticket / "CLAUDE.md").unlink()                                  # something else is still made...
-
-    assert run(ticket, home) == 0
-
-    assert page.read_bytes() == before                               # ...but the page is not touched
-
-
-def test_no_brain_in_settings_skips_the_page_with_one_line(ticket, home, capsys):
-    (home / "settings.ini").write_text(f"projects_folder={home.parent}\n", encoding="utf-8")
+def test_no_brain_in_settings_skips_the_brain_folder_with_one_line(ticket, home, capsys):
+    (home / "settings.ini").write_text(f"work_repos_folder={ticket.parent}\n", encoding="utf-8")
 
     assert run(ticket, home) == 0
 
     assert (ticket / "CLAUDE.md").is_file()
-    assert not (brain(home) / "projects" / "demo-12.md").exists()
+    assert not project(home).exists()
     out = capsys.readouterr().out
     assert [line for line in out.splitlines() if line.startswith("Second brain")] == [ts.NO_BRAIN]
 
 
-def test_a_refused_brain_save_is_said_and_the_files_stay(ticket, home, capsys):
-    (brain(home) / sb.INDEX).write_text("# Second brain: index\n", encoding="utf-8")   # no projects category
+def test_a_brain_with_no_projects_heading_is_said_and_the_files_stay(ticket, home, capsys):
+    (brain(home) / sb.INDEX).write_text("# Second brain: index\n", encoding="utf-8")
 
     assert run(ticket, home) == 0
 
     assert (ticket / "CLAUDE.md").is_file()
+    assert not project(home).exists()
     out = capsys.readouterr().out
-    assert "Second brain: no project page made: Nothing was saved: there is no category projects" in out
+    assert "Second brain: no project folder made: index.md has no `## projects` heading" in out
 
 
 def test_a_missing_ticket_folder_is_a_plain_error_and_nothing_is_made(tmp_path, home, capsys):
@@ -176,16 +235,16 @@ def test_a_missing_ticket_folder_is_a_plain_error_and_nothing_is_made(tmp_path, 
     assert not missing.exists()
     err = capsys.readouterr().err
     assert str(missing) in err and "Nothing was made" in err
-    assert not (brain(home) / "projects" / "demo-404.md").exists()
+    assert not project(home, "DEMO-404").exists()
 
 
-def test_a_locked_file_is_a_plain_error_and_nothing_is_half_written(ticket, home, capsys, monkeypatch):
-    """HANDOFF.md can't be written: the CLAUDE.md made a moment ago goes again, and no brain page is made."""
-    before = snapshot(ticket)
+def test_a_locked_repo_file_is_a_plain_error_and_nothing_is_half_written(ticket, home, capsys, monkeypatch):
+    """.gitignore can't be written: the CLAUDE.md made a moment ago goes again, and no brain folder is made."""
+    before, brain_before = snapshot(ticket), snapshot(brain(home))
     write = ts.write_new
 
     def locked(path, text):
-        if path.name == "HANDOFF.md":
+        if path.name == ".gitignore":
             raise PermissionError(13, "Permission denied", str(path))
         write(path, text)
 
@@ -194,9 +253,9 @@ def test_a_locked_file_is_a_plain_error_and_nothing_is_half_written(ticket, home
     assert run(ticket, home) == 1
 
     assert snapshot(ticket) == before
-    assert not (brain(home) / "projects" / "demo-12.md").exists()
+    assert snapshot(brain(home)) == brain_before
     err = capsys.readouterr().err
-    assert "HANDOFF.md" in err and "Nothing was made" in err and "close it" in err.lower()
+    assert ".gitignore" in err and "Nothing was made" in err and "close it" in err.lower()
 
 
 @pytest.mark.parametrize("key", ["", "DEMO 12", "../x", "DEMO-12|x"])
@@ -261,8 +320,8 @@ def test_a_python_layout_makes_src_standalone_tests_pytest_ini_and_job_kit(ticke
 
 def test_a_layout_needs_no_key_and_leaves_the_brain_and_starter_files_alone(ticket, home):
     assert layout(ticket, home, "python") == 0
-    assert not (ticket / "CLAUDE.md").exists() and not (ticket / "handoffs").exists()
-    assert not (brain(home) / "projects" / "demo-12.md").exists()
+    assert not (ticket / "CLAUDE.md").exists()
+    assert not project(home).exists()
 
 
 def test_a_cold_fusion_layout_makes_only_the_cold_fusion_folder(ticket, home):

@@ -26,8 +26,8 @@ A flowchart is one HTML file. People look at it in a browser. To change it, they
    It runs 7 checks and names the box or arrow that fails: (1) the chart map = the drawing,
    nothing extra; (2) no two boxes overlap; (3) no arrow through a box; (4) the legend shows only
    the roles used, 4 at most; (5) 1 to 5 words in a box, 1 to 3 on an arrow;
-   (6) no link outside the file; (7) no secret. Fix each one and run it again. Done when it prints "all 7 checks passed".
-   With the project checks on, a chart that fails is refused before it is written.
+   (6) no link outside the file; (7) no secret. Fix each one and run it again. Done when it prints "all 7 checks passed": never call a chart
+   done before that, because nothing else checks it.
 4. **Look.** The script took a picture (it prints the path): open it with the Read tool and check
    that no label sits on a line and the chart reads top to bottom. No picture (no Playwright, the
    script says so): the engineer looks; ask them to open the file and say what to change.

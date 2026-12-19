@@ -1,13 +1,14 @@
 ---
 name: project-summary
-description: Writes the A-to-Z plain-English story of a finished project (every branch and special case, in simple words) into the second brain, checked by two fresh agents. Use when a ticket is closed (the closing step and the Stop hook send you here), when the user says "summarise this project", or asks to summarise an old repo at a path.
+description: Writes the A-to-Z plain-English story of a finished project (every branch and special case, in simple words) into the second brain, checked by two fresh agents. Use when a ticket is closed (the closing step sends you here), when the user says "summarise this project", or asks to summarise an old repo at a path.
 ---
 
 <!-- Ideas borrowed, no text copied (so no licence file): a tour of every corner (every-corner-tour, MIT), a second
      agent rechecks (code-modernization), a fresh reader test (doc-coauthoring). Plan 2026-12-06.
      0.2.7: the page is only the story, like the engineer's own example; nothing else on it (decided 2026-12-06).
      0.2.54 (setup rethink M24c): two drafts, the engineer's yes before the save, brain_save.py story ask / save with
-     3 checks. The engineer asked for the yes and for the drafts to go after it (2026-12-12). -->
+     3 checks. The engineer asked for the yes and for the drafts to go after it (2026-12-12).
+     Redesign M5: the story is story.md in the finished project's brain folder; the yes is asked in chat. -->
 
 # Project summary
 
@@ -19,24 +20,20 @@ No path there: say "add brain_folder= to settings.ini, then start a new session"
 
 ## What it makes
 
-One page, `_2nd_brain/completed_projects/<name>.md`, and one line in `index.md`, both saved by
-`brain_save.py story save` after the engineer's yes, never with the Write or Edit tool. No copy in the
-ticket folder. `<name>` is the ticket folder's name; summarising an old repo by hand, the repo
-folder's name. It takes only letters, digits, `_` and `-`, starting with a letter or digit: turn
+One page, `story.md`, in the finished project's brain folder `_2nd_brain/completed_projects/<name>/`,
+saved by `brain_save.py story save` after the engineer's yes, never with the Write or Edit tool. The
+folder already has its one index line (it moved there at the close), so the story adds none. No copy in
+the repo. `<name>` is the project's brain folder name (the repo folder's name); summarising an old repo
+by hand, the repo folder's name. No folder of that name in `completed_projects/` yet: ask the user to
+close the project first (✓ Complete on the dashboard), because the story belongs next to its pages. It takes only letters, digits, `_` and `-`, starting with a letter or digit: turn
 any other character into `-` (`report.mover` -> `report-mover`). Every step uses this name.
 
-A page of that name is already there:
+A `story.md` is already in that folder:
 - at a ticket close, and the ticket was reopened (its `requirements.md` has a `## Reopened`
-  line): it is this project's page. Rewrite it, step 6.
+  line): it is this project's story. Rewrite it, step 6.
 - any other case (by hand, or a ticket that was never reopened): ask the user "A summary named
   `<name>` already exists. Is it the same project? Yes = rewrite it, no = give me a new name."
   Yes: rewrite it, step 6. No: use the name they give (for example `teamB-scripts`).
-
-The index line goes under `## completed_projects`:
-
-```markdown
-- [DEMO-12 report mover](completed_projects/DEMO-12.md): moves new reports to the right team folder every 5 min.
-```
 
 The page is only the story, and nothing else: no title, no headings, no lists, no file names,
 no dates. Exactly this shape:
@@ -87,18 +84,14 @@ How to write it:
      draft). At most 2 rounds. What is still open after that is shown to the engineer, never dropped.
      A fix keeps the story's shape: a missing branch becomes one more short sentence, not a list.
 5. **Save, after the engineer's yes.**
-   - Run `<brain_save.py> story ask <name>`. It runs the checks first and names the one that failed:
-     (1) both helper checks stopped in this session after the drafts last changed; (2) the story
-     is one plain paragraph, with no heading, list, file name or date. Fix it and run it again.
-   - Show the engineer the story word for word, and ask: "Here is the story. Is it accurate? Type
-     yes to save it, or say what is not accurate." Not accurate: redo the story from step 2 with what
-     they said, then steps 3 to 5 again (new checks, a new ask).
-   - Yes, typed by them: run `<brain_save.py> story save <name> "<index line text>"`. It saves the
-     story as the page and adds its index line. You never delete the drafts yourself: the script
-     does, and checks (3) that both are gone. Tell the engineer in one line:
-     `Saved: summary of <name>, in completed_projects/<name>.md`. A refusal names what failed: fix
-     that, and run it again (a refusal before the save keeps their yes).
+   - Show the engineer the story word for word, and ask in chat: "Here is the story. Is it
+     accurate? Type yes to save it, or say what is not accurate." Not accurate: redo the story from
+     step 2 with what they said, then steps 3 to 5 again (new checks, a new question).
+   - Yes, typed by them: run `<brain_save.py> story save <name>`. It checks that the story is one
+     plain paragraph, with no heading, list, file name or date, then saves it as `story.md` and
+     removes both drafts. You never delete the drafts yourself. Tell the engineer in one line:
+     `Saved: summary of <name>, in completed_projects/<name>/story.md`. A refusal names what failed:
+     fix that, and run it again (a refusal before the save keeps their yes).
 6. **Rewrite** (a reopened ticket closed again, or the engineer said "same project"): steps 1 to 5
    as for a new page, to match the code as it is now, then `story save` with `--rewrite`. This is the
-   one page in the brain that is rewritten, not added to: it must match the code. Its index line
-   stays as it is.
+   one page in the brain that is rewritten, not added to: it must match the code.

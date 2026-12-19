@@ -16,7 +16,7 @@ def flat(name):
     return " ".join((REPO / name).read_text(encoding="utf-8").split())
 
 
-@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md", "work_repos_rules.md"])
+@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md"])
 def test_every_text_for_people_says_a_chart_in_docs_diagrams_is_a_note(name):
     text = flat(name)
     assert "docs/diagrams/" in text
@@ -24,20 +24,7 @@ def test_every_text_for_people_says_a_chart_in_docs_diagrams_is_a_note(name):
     assert "only notes (.md files) can be written" not in text
 
 
-def test_the_rule_block_commits_new_charts_at_the_tick():
-    text = flat("work_repos_rules.md")
-    commit = text[text.index("if the folder has .git: `git add`"):text.index("Never push.")]
-    assert "docs/diagrams/" in commit
-
-
-@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md", "work_repos_rules.md"])
+@pytest.mark.parametrize("name", ["README.md", "ticket-flow/README.md"])
 def test_every_text_for_people_says_a_query_in_queries_is_a_note(name):
     assert "`.sql`" in flat(name) and "directly in `queries/`" in flat(name)
-
-
-def test_the_rule_block_commits_new_queries_at_the_tick():
-    text = flat("work_repos_rules.md")
-    commit = text[text.index("if the folder has .git: `git add`"):text.index("Never push.")]
-    assert "queries/" in commit
-
 

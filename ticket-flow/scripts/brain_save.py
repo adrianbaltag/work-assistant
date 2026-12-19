@@ -16,32 +16,23 @@
                     read only: the folder tree, each folder's Holds: line and page count (where to look, where to save)
     brain_save.py add-name <category>/<page> "<name>"
     brain_save.py remove <category>/<page> "<line>"
-    brain_save.py open-item add "<title>"
-                    outside a repo, after his yes to "Should I add this to the OPEN ITEMS?": one line in
-                    OPEN_ITEMS.md; Claude then writes the handoff file this names (O.I._HANDOFFS/<slug>.md)
-    brain_save.py open-item close "<title>"
-                    after his yes to "Is <title> finished?", every box ticked: the line leaves OPEN_ITEMS.md,
-                    the handoff moves to COMPLETED_HANDOFFS/<slug>-YYYYMMDD-HHMM.md
-    brain_save.py story ask <name>
-                    project-summary, before he sees the story: checks 1 and 2 (below), then asks his yes to it
-    brain_save.py story save <name> "<index line>" [--rewrite]
-                    after his yes: the story (.drafts/<name>.md) becomes completed_projects/<name>.md with its index
-                    line, and both drafts (<name>.md, <name>.notes.md) are removed. --rewrite: the page is there.
-                    It refuses and names the check that failed: (1) both helper checks (summary-checker,
-                    summary-reader) stopped in this session after the drafts last changed (helper_checks.py: the
-                    hook stamps the session of this command); (2) the story is one
-                    plain paragraph: no heading, list, file name or date; (3) both drafts gone after the save.
+    brain_save.py todo add "<text>"
+                    one open line at the end of todos.md, the To do list at the top of the brain (the dashboard's
+                    To do page shows it): an open line of a handoff, a thing to do later
+    brain_save.py story save <name> [--rewrite]
+                    project-summary, after the engineer's yes in chat: the story (.drafts/<name>.md) becomes
+                    completed_projects/<name>/story.md, in the finished project's own folder (it already has its
+                    index line), and both drafts (<name>.md, <name>.notes.md) are removed. --rewrite: a story.md is
+                    there. It refuses when the folder is not in completed_projects/ (✓ Complete moves it there) and
+                    when the story is not one plain paragraph: no heading, list, file name or date.
 
 The brain folder comes only from brain_folder= in the Work Assistant folder's settings.ini. That folder is found
 the way the hooks find it (run_hook.find_home), and its second_brain.py does the stamp, the secret check, the
 usage log and the index check.
 
-open-item needs his yes, typed by him in this session after the hook asked (his_yes.py). OPEN_ITEMS.md is the one
-file whose lines go: it lists only what is open (setup rethink M13).
-
 Each action: refuses any text shaped like a secret, never deletes a line (an old fact is marked
 `(replaced <stamp>)`, a taken-back one `(removed <stamp>)`, and stays; a story page is the one page rewritten whole, to match
-the code), keeps index.md in step, adds a `saved` line to usage.log, then shows what the
+the code; todos.md is the To do page's own file, which it rewrites whole), keeps index.md in step, adds a `saved` line to usage.log, then shows what the
 index check finds. A refusal = one sentence on stderr, exit 1, nothing written. Success = one line on stdout, exit 0.
 """
 import argparse
@@ -49,7 +40,6 @@ import logging
 import os
 import re
 import sys
-from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -82,7 +72,7 @@ class Parser(argparse.ArgumentParser):
     def error(self, message):
         log.warning("Brain save refused: the command was not understood (%s)", message)   # argv has no secret: checked first
         raise Refusal(f"Nothing was saved: the command was not understood ({message}); use one of add, new-page, "
-                      "new-category, add-name, remove, move, holds, map, open-item or story, as the top of brain_save.py shows.")
+                      "new-category, add-name, remove, move, holds, map, todo or story, as the top of brain_save.py shows.")
 
 
 def parser():
@@ -116,13 +106,12 @@ def parser():
     holds = actions.add_parser("holds", add_help=False)
     holds.add_argument("folder")
     holds.add_argument("holds")
-    item = actions.add_parser("open-item", add_help=False)
-    item.add_argument("what", choices=("add", "close"))
-    item.add_argument("title")
+    todo = actions.add_parser("todo", add_help=False)
+    todo.add_argument("what", choices=("add",))
+    todo.add_argument("text")
     story = actions.add_parser("story", add_help=False)
-    story.add_argument("what", choices=("ask", "save"))
+    story.add_argument("what", choices=("save",))
     story.add_argument("name")
-    story.add_argument("line", nargs="?")
     story.add_argument("--rewrite", action="store_true")
     return top
 
@@ -604,132 +593,31 @@ def show_map(args, sb, brain, now):
     return "The brain's folders (indent = subfolder):\n" + "\n".join(sb.brain_map(brain, index)), None
 
 
-# ---------- open-item: the OPEN ITEMS list, outside a repo (setup rethink M13) ----------
+# ---------- todo: one open line in the To do list (redesign M5) ----------
 
-SLUG_LONG = 60
-
-
-def slug_of(title):
-    """`Garden pump plan!` -> `garden-pump-plan`: letters and digits, the rest one -."""
-    slug = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-")[:SLUG_LONG].strip("-")
-    return slug or "topic"
-
-
-def his_yes_to(what, question):
-    """His yes to this ask, typed by him (used up here). Refusal when it is missing. Call it after every other check:
-    a refusal after it would waste his yes."""
-    import his_yes
-    if not his_yes.given(None, what):
-        log.warning("Brain save refused: his yes to %r is missing", what)
-        raise Refusal(f"Nothing was saved: his yes is missing; ask him, word for word, {question} and run this again "
-                      "after he replies yes.")
-
-
-def item_lines(sb, brain):
-    """OPEN_ITEMS.md's lines and its topics. Refusal when it can't be read."""
-    file = brain / sb.OPEN_ITEMS
-    try:
-        text = file.read_bytes().decode("utf-8") if file.is_file() else ""
-        return text.splitlines(), sb.open_items(brain)
-    except (OSError, UnicodeDecodeError) as err:
-        log.warning("Brain save refused: %s not read: %s", file, err)
-        raise Refusal(f"Nothing was saved: {sb.OPEN_ITEMS} could not be read; close it in other programs, or save it "
-                      "as UTF-8, then try again.") from None
-
-
-def open_item(args, sb, brain, now):
-    no_secret(sb, args.title)
-    title = no_marks(one_line(args.title, "the title"), "the title")
-    if "->" in title:
-        log.warning("Brain save refused: the title %r holds ->", title)
-        raise Refusal("Nothing was saved: the title may not hold ->; give it without.")
-    return (add_item if args.what == "add" else close_item)(title, sb, brain, now)
-
-
-def add_item(title, sb, brain, now):
-    import handoff
-    lines, items = item_lines(sb, brain)
-    if any(item["title"].casefold() == title.casefold() for item in items):
-        log.warning("Brain save refused: the open item %r is already listed", title)
-        raise Refusal(f"Nothing was saved: {title} is already in {sb.OPEN_ITEMS}; pick another title, or resume that "
-                      "topic.")
-    taken = {item["link"].casefold() for item in items}
-    slug, count = slug_of(title), 1
-    link = f"{sb.OI_FOLDER}/{slug}.md"
-    while link.casefold() in taken or (brain / link).exists():
-        count += 1
-        link = f"{sb.OI_FOLDER}/{slug}-{count}.md"
-    file = brain / sb.OPEN_ITEMS
+def todo(args, sb, brain, now):
+    """One open line at the end of todos.md, through todos.py (the To do page's own rules for a line)."""
+    import todos
+    no_secret(sb, args.text)
+    file = brain / todos.TODO_FILE
     if file.exists():
         can_write(file)
-    his_yes_to(handoff.ADD_ASK, handoff.ADD_QUESTION)
     try:
-        (brain / sb.OI_FOLDER).mkdir(exist_ok=True)
-        write_whole(file, joined((lines or ["# OPEN ITEMS", ""]) + [f"- {title} -> {link}"]))
+        saved = todos.add(brain, args.text)
+    except (todos.BadText, todos.Unreadable) as err:
+        log.warning("Brain save refused: the To do line was not added: %s", err)
+        raise Refusal(f"Nothing was saved: {err}") from None
     except OSError as err:
         raise write_failed(file, err) from None
-    return (f"the open item {title}, in {sb.OPEN_ITEMS}. Now write its handoff, in the handoff skill's shape: "
-            f"{(brain / link).as_posix()}", sb.OPEN_ITEMS)
-
-
-def close_item(title, sb, brain, now):
-    import handoff
-    lines, items = item_lines(sb, brain)
-    item = next((item for item in items if item["title"].casefold() == title.casefold()), None)
-    if item is None:
-        log.warning("Brain save refused: no open item %r", title)
-        raise Refusal(f"Nothing was saved: there is no open item {title} in {sb.OPEN_ITEMS}; copy the title as the "
-                      "list has it.")
-    source = brain / item["link"]
-    if source.is_file():
-        try:
-            still_open = handoff.boxes(handoff.read_text(source))[0]
-        except (OSError, UnicodeDecodeError) as err:
-            log.warning("Brain save refused: %s not read: %s", source, err)
-            raise Refusal(f"Nothing was saved: {item['link']} could not be read; close it in other programs, then try "
-                          "again.") from None
-        if still_open:
-            log.warning("Brain save refused: %d boxes of %s are open", len(still_open), source)
-            raise Refusal(f"Nothing was saved: {len(still_open)} box(es) in {item['link']} are still open; the topic "
-                          "closes only when every box is ticked.")
-    file = brain / sb.OPEN_ITEMS
-    can_write(file)
-    his_yes_to(handoff.close_ask(item["title"]), f"Is {item['title']} finished?")
-    when = now or datetime.now()
-    target = brain / sb.DONE_FOLDER / f"{source.stem}-{when:%Y%m%d-%H%M}.md"
-    count = 1
-    while target.exists():
-        count += 1
-        target = brain / sb.DONE_FOLDER / f"{source.stem}-{when:%Y%m%d-%H%M}-{count}.md"
-    kept = [line for line in lines if not is_item_line(sb, line, item)]
-    moved = False
-    try:
-        if source.is_file():
-            target.parent.mkdir(exist_ok=True)
-            os.replace(source, target)
-            moved = True
-        write_whole(file, joined(kept))
-    except OSError as err:
-        if moved:
-            try:
-                os.replace(target, source)          # put the handoff back: nothing changed
-            except OSError as back:
-                log.warning("Brain save: %s left in %s after a failed close: %s", source.name, target.parent, back)
-        raise write_failed(file, err) from None
-    where = f"; its handoff is {sb.DONE_FOLDER}/{target.name}" if moved else ""
-    return f"the open item {item['title']} is closed{where}", sb.OPEN_ITEMS
-
-
-def is_item_line(sb, line, item):
-    found = sb.OPEN_ITEM.match(line)
-    return bool(found) and found["title"] == item["title"] and found["link"] == item["link"]
+    return f"the To do line {saved[-1]['text']}, in {todos.TODO_FILE}", todos.TODO_FILE
 
 
 # ---------- story: the project-summary's page (setup rethink M24c) ----------
 
-SUMMARIES = "completed_projects"
+SUMMARIES = "completed_projects"       # a finished project's folder: completed_projects/<name>/, its story in there
+STORY_FILE = "story.md"
 DRAFTS = ".drafts"
-STORY_CHECKS = {1: "both helper checks ran", 2: "one plain paragraph", 3: "drafts gone after the save"}
+STORY_CHECKS = {1: "the finished project's folder is there", 2: "one plain paragraph", 3: "drafts gone after the save"}
 FILE_NAME = re.compile(r"\b[\w-]+\.(?:py|md|txt|json|jsonl|csv|ini|cfg|conf|ya?ml|toml|html?|js|css|sh|ps1|bat|cmd"
                        r"|log|xlsx?|sql|xml|exe)\b", re.I)
 MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|December"
@@ -737,7 +625,6 @@ MONTHS = ("January|February|March|April|May|June|July|August|September|October|N
 DATE = re.compile(rf"\b\d{{4}}-\d{{1,2}}-\d{{1,2}}\b|\b\d{{1,2}}/\d{{1,2}}/\d{{2,4}}\b"
                   rf"|\b(?:{MONTHS})\.?\s+\d{{1,2}}\b|\b\d{{1,2}}\s+(?:{MONTHS})\b")
 LIST_LINE = re.compile(r"(?:[-*+]|\d+[.)])\s")
-STORY_QUESTION = "\"Here is the story. Is it accurate? Type yes to save it, or say what is not accurate.\""
 
 
 class Afterwards(Exception):
@@ -775,8 +662,8 @@ def not_one_paragraph(text):
 def story_drafts(brain, name):
     """The story and code notes drafts, both read. Refusal when the name is bad or a draft is missing."""
     if not NAME.match(name):
-        log.warning("Brain save refused: the summary name is not letters, digits, - and _")
-        raise Refusal(f"Nothing was saved: {name} is not a summary name; use letters, digits, - and _ only, "
+        log.warning("Brain save refused: the project name is not letters, digits, - and _")
+        raise Refusal(f"Nothing was saved: {name} is not a project name; use letters, digits, - and _ only, "
                       "starting with a letter or digit.")
     folder = brain / DRAFTS
     files = (folder / f"{name}.md", folder / f"{name}.notes.md")
@@ -793,104 +680,34 @@ def story_drafts(brain, name):
                       "again.") from None
 
 
-def checked_story(sb, brain, name):
-    """Checks 2 and 1 on the drafts, and the secret check. Returns (draft files, story, the ask his yes answers)."""
-    import hashlib
-
-    import helper_checks
-    files, story = story_drafts(brain, name)
-    problem = not_one_paragraph(story)
+def story(args, sb, brain, now):
+    """The story draft becomes story.md in the finished project's folder. The engineer's yes is asked in chat first."""
+    folder = brain / SUMMARIES / args.name
+    if NAME.match(args.name) and not folder.is_dir():
+        raise story_refusal(1, f"there is no folder {SUMMARIES}/{args.name}",
+                            "the story goes into the finished project's own folder: finish the project first "
+                            "(✓ Complete on the dashboard moves its folder there), or give the name that folder has")
+    files, text = story_drafts(brain, args.name)
+    problem = not_one_paragraph(text)
     if problem:
         raise story_refusal(2, problem, "write the story as one plain paragraph, run both helper checks again, "
-                                        "then ask again")
-    no_secret(sb, story, files[1].read_text(encoding="utf-8", errors="replace"))
-    session = helper_checks.this_session()
-    if session is None:
-        raise story_refusal(1, "this session is not known, so no helper check can count (the ticket-flow hook "
-                               "did not see this command)",
-                            "run the command from Claude Code with the ticket-flow plugin on, as the "
-                            "project-summary skill says")
-    missing = helper_checks.missing_since(max(file.stat().st_mtime for file in files), session)
-    if missing:
-        raise story_refusal(1, f"no {' and no '.join(missing)} in this session since the drafts last changed",
-                            "run the summary-checker and the summary-reader on these drafts, fix what they find, "
-                            "then ask again")
-    digest = hashlib.sha256(story.encode("utf-8")).hexdigest()[:16]
-    return files, story.strip(), f"story {name} {digest}"
-
-
-def drafts_removable(files):
-    """Check 3, before his yes is used: both drafts can be removed. Refusal otherwise."""
-    folder = files[0].parent
-    if not os.access(folder, os.W_OK):
-        raise story_refusal(3, f"{folder} can't be changed, so the drafts could not be removed",
-                            "make that folder writable, then save again (his yes is kept)")
-
-
-def story_yes(what, name):
-    """His yes to this exact story, typed by him (used up here). Refusal saying where the yes stands otherwise:
-    nothing asked, still waiting, or a yes not typed by him (live try 2026-12-14: Claude blamed its own wording)."""
-    import his_yes
-    if his_yes.given(None, what):
-        return
-    asked = his_yes.read_ask(his_yes.ask_file(None))
-    if asked is None or asked["what"] != what:
-        why = (f"no ask is waiting for this story as it is now: run story ask {name}, show the engineer the story, "
-               "then they type yes")
-    elif isinstance(asked.get("yes"), dict):
-        why = ("a yes came, but it is not marked as typed by the engineer (a script's or a `claude -p` yes never "
-               "counts): ask the engineer to type yes in this chat themselves")
-    else:
-        why = ("the ask is waiting for the engineer's yes: show them the story word for word and wait until they "
-               "type yes")
-    log.warning("Brain save refused: his yes to %r is missing", what)
-    raise Refusal(f"Nothing was saved: {why}.")
-
-
-def story(args, sb, brain, now):
-    import his_yes
-    files, text, what = checked_story(sb, brain, args.name)
-    if args.what == "ask":
-        his_yes.ask(None, what)
-        return (f"Asked. Show the engineer the story word for word ({DRAFTS}/{args.name}.md, nothing else), then "
-                f"ask {STORY_QUESTION} Yes: run story save {args.name} \"<index line>\". Not accurate: redo the "
-                "story and both helper checks, then ask again."), None
-    index_text, index = read_index(sb, brain)
-    heading = category_of(index, SUMMARIES)
-    if heading is None or not (brain / heading).is_dir():
-        log.warning("Brain save refused: category %s is not in %s", SUMMARIES, brain)
-        raise Refusal(f"Nothing was saved: there is no category {SUMMARIES}; make it first with new-category.")
-    link = f"{heading}/{args.name}.md"
-    page = brain / heading / f"{args.name}.md"
-    listed = page_line(index, link) is not None
-    if (page.exists() or listed) and not args.rewrite:
-        log.warning("Brain save refused: summary %s is already there", link)
-        raise Refusal(f"Nothing was saved: {link} is already there; same project = run it again with --rewrite, "
-                      "another project = pick another name.")
-    entry = None
-    if not listed:
-        no_secret(sb, args.line)
-        entry = f"- [{args.name}]({link}): {one_line(args.line or '', 'the index line')}"
-        can_write(brain / sb.INDEX)
+                                        "then show it to the engineer again")
+    no_secret(sb, text, files[1].read_text(encoding="utf-8", errors="replace"))
+    link = f"{SUMMARIES}/{args.name}/{STORY_FILE}"
+    page = folder / STORY_FILE
+    if page.exists() and not args.rewrite:
+        log.warning("Brain save refused: story %s is already there", link)
+        raise Refusal(f"Nothing was saved: {link} is already there; same project = run it again with --rewrite.")
     if page.exists():
         can_write(page)
-    drafts_removable(files)
-    story_yes(what, args.name)
+    if not os.access(files[0].parent, os.W_OK):
+        raise story_refusal(3, f"{files[0].parent} can't be changed, so the drafts could not be removed",
+                            "make that folder writable, then save again")
     try:
-        write_whole(page, text + "\n")
+        write_whole(page, text.strip() + "\n")
     except OSError as err:
         raise write_failed(page, err) from None
-    saved = f"summary of {args.name}, in {link}"
-    if entry:
-        try:
-            write_whole(brain / sb.INDEX, joined(with_index_line(index_text, index, heading, entry)))
-        except OSError as err:                  # the page is there and his yes used: say so, keep the drafts
-            log.warning("Brain save: summary %s saved, but its index line was not: %s", link, err)
-            raise Afterwards(saved, link, f"but its index line was not: {sb.INDEX} could not be written "
-                                          f"({err.strerror or err}); the drafts are kept. Close {sb.INDEX} in other "
-                                          f"programs or make it writable, then run story ask {args.name}, get the "
-                                          f"engineer's yes again, and run story save {args.name} \"<index line>\" "
-                                          "--rewrite.") from None
+    saved = f"the story of {args.name}, in {link}"
     for file in files:
         try:
             file.unlink()
@@ -904,7 +721,7 @@ def story(args, sb, brain, now):
 
 
 ACTIONS = {"add": add, "new-page": new_page, "new-category": new_category, "add-name": add_name, "remove": remove,
-           "move": move, "holds": new_holds, "map": show_map, "open-item": open_item, "story": story}
+           "move": move, "holds": new_holds, "map": show_map, "todo": todo, "story": story}
 
 
 def main(argv, home=None, now=None, claude=None, plugin_root=None):
@@ -937,7 +754,7 @@ def main(argv, home=None, now=None, claude=None, plugin_root=None):
         log.warning("Brain save failed: %s: %s", type(err).__name__, err)
         sys.stderr.write(UNEXPECTED.format(why=getattr(err, "strerror", None) or err) + "\n")
         return 1
-    if page is None:                            # story ask: nothing written yet
+    if page is None:                            # map: nothing written
         sys.stdout.write(f"{saved}\n")
         return 0
     sb.log_use(brain, "removed" if args.action == "remove" else "saved", page, now)

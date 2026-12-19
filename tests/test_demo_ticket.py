@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 import brain_projects
-import project_note as pn
 import second_brain
 from tools import demo_ticket as demo
 
@@ -31,19 +30,40 @@ def test_all_eight_hook_states_are_covered():
     assert set(demo.STATES) == {"new", "old", "waiting", "plan", "build", "done", "reopened", "closed"}
 
 
-def test_new_state_is_what_new_project_makes_only_ticket_md(folders):
+def git_status(folder):
+    return subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=folder,
+                          capture_output=True, text=True, check=True).stdout.splitlines()
+
+
+def test_new_state_is_a_repo_with_nothing_in_it_and_the_pasted_ticket_in_the_brain(folders):
     work_repos, brain = folders
-    folder, _ = demo.make(work_repos, brain, "new", NOW)
-    assert [p.name for p in folder.iterdir()] == [pn.TICKET]
+    folder, made = demo.make(work_repos, brain, "new", NOW)
+    assert [p.name for p in folder.iterdir()] == [".git"]
+    text = (made / "requirements.md").read_text(encoding="utf-8")
+    assert brain_projects.TICKET_HEADING in text and demo.WHAT in text and "**Status:**" not in text
+
+
+@pytest.mark.parametrize("state", demo.STATES)
+def test_the_notes_are_in_the_brain_and_the_repo_holds_none(folders, state):
+    """Redesign M5: requirements.md and handoff.md are brain pages; the repo is committed and clean."""
+    work_repos, brain = folders
+    folder, made = demo.make(work_repos, brain, state, NOW)
+    assert git_status(folder) == []
+    for name in ("requirements.md", "handoff.md", "tracking_log.md", "ticket.md", "handoffs"):
+        assert not (folder / name).exists(), name
+    assert (made / "requirements.md").is_file()
+    if state != "new":
+        assert "Notes: second brain, projects/" in (folder / "CLAUDE.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("state", [s for s in demo.STATES if s != "new"])
-def test_tracking_log_has_the_three_headings_the_sync_reads(folders, state):
+def test_the_handoff_has_the_three_headings_the_dashboard_reads(folders, state):
     work_repos, brain = folders
-    folder, _ = demo.make(work_repos, brain, state, NOW)
-    text = (folder / pn.TRACKING_LOG).read_text(encoding="utf-8")
-    for heading in pn.HEADINGS.values():
+    _, made = demo.make(work_repos, brain, state, NOW)
+    text = (made / "handoff.md").read_text(encoding="utf-8")
+    for heading in brain_projects.HEADINGS.values():
         assert heading + "\n" in text
+    assert brain_projects.read_handoff(text)["last"]          # a dated line under ## Last update
 
 
 @pytest.mark.parametrize("state", ["old", "build", "done", "reopened", "closed"])
@@ -58,7 +78,8 @@ def test_the_tests_a_ticked_milestone_names_are_there_and_pass(folders, state):
     """0.2.8: a live try in "done" had Claude notice M2's test_writes_report did not exist."""
     work_repos, brain = folders
     folder, _ = demo.make(work_repos, brain, state, NOW)
-    named = {name for _, ticked, rest in pn.milestone_lines(pn.requirements_text(folder)) if ticked
+    _, made = folder, brain / "projects" / folder.name
+    named = {name for _, ticked, rest in brain_projects.milestone_lines(brain_projects.requirements_text(made)) if ticked
              for name in re.findall(r"\btest_\w+", rest)}
     assert named                                     # every one of these states has a ticked milestone with tests
     code = "".join(p.read_text(encoding="utf-8") for p in (folder / "script").glob("test_*.py"))

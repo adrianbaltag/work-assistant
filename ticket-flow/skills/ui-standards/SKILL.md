@@ -86,12 +86,11 @@ general advice, not a catalog match. Results are suggestions. They never beat th
 ## A new page: the mock-up flow
 
 A new page file is built from a mock-up the engineer approved. A change to an existing page skips this.
-The engineer typed "no mock-up for this one": skip steps 4 to 6 for that page. The project checks refuse a
-new `.html` page without one of the two.
+The engineer typed "no mock-up for this one": skip steps 4 to 6 for that page. Nothing refuses a page
+without one of the two: this step is yours to keep.
 
-1. **Pictures.** When this skill loads, the hook hands the names of the pictures in the second brain's
-   `ui_references/`. None there: tell the engineer the hook's line word for word, and wait until they add
-   pictures or say go on without.
+1. **Pictures.** List the pictures in the second brain's `ui_references/`. None there: tell the engineer
+   there are no reference pictures, and wait until they add some or say go on without.
 2. **Open them.** Read each picture with the Read tool. More than 4: one helper agent reads them and hands
    back step 3's notes, so this chat stays small.
 3. **Write what you see:** colours (hex), fonts, text sizes, spacing, corners, shadows, how cards and
@@ -101,11 +100,10 @@ new `.html` page without one of the two.
 4. **One mock-up.** One HTML file of the whole page: `design-system/mockup-<page>.html` (`<page>` = the
    page file's name without `.html`). Made-up data, the house rules below, colours as hex in `:root`.
    Laptop width (1440 px).
-5. **Ask.** Run `python3 "${CLAUDE_SKILL_DIR}/scripts/mockup_yes.py" ask design-system/mockup-<page>.html`
-   (Windows: `python`). Give the engineer the command to open it (`open <file>`; Windows `start <file>`)
+5. **Ask, in chat.** Give the engineer the command to open it (`open <file>`; Windows `start <file>`)
    and ask: "Is this the look? Type yes, or say what to change."
-6. **A change or a yes.** A change: edit the mock-up, then step 5 again. A yes: the mock-up is approved and
-   is now the reference. It is the law for the look, not a reason to drop a working feature it does not
+6. **A change or a yes.** A change: edit the mock-up, then step 5 again. A yes, typed by the engineer: the
+   mock-up is approved and is now the reference. It is the law for the look, not a reason to drop a working feature it does not
    show: ask about those.
 7. **The real page.** Exactly like the mock-up: same layout, colours, fonts, sizes and spacing;
    only the data differs. Copy the exact values from the mock-up's CSS; never guess them from how it looks.
@@ -119,7 +117,7 @@ new `.html` page without one of the two.
 
 ## House rules (these beat the catalog)
 
-In `at-page-file.md`, next to this file. Read it before any page edit (the hook hands it at the first one).
+In `at-page-file.md`, next to this file. Read it before the first page edit.
 
 ## Side files
 

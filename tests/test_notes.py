@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 import pytest
 
 import notes
-import project_note as pn
 
 NOTE = """---
 title: Fix the RAN alarms
@@ -214,18 +213,6 @@ def test_read_history_none_when_no_section():
     assert notes.read_history(NOTE) == []
 
 
-def test_add_history_puts_the_new_line_first():
-    text = notes.add_history(HISTORY_NOTE, "Senior said: Northeast only", "2026-10-15")
-    assert notes.read_history(text)[0] == {"date": "2026-10-15", "who": "you",
-                                           "text": "Senior said: Northeast only"}
-    assert len(notes.read_history(text)) == 3
-
-
-def test_add_history_creates_the_section_at_the_bottom():
-    text = notes.add_history(NOTE, "first line", "2026-10-15")
-    assert text.endswith("Some text.\n\n## History\n- 2026-10-15 · you · first line\n")
-
-
 # ---------- slice 3: finding and saving a project safely ----------
 
 def test_find_project_accepts_a_real_project_only(tmp_path):
@@ -429,148 +416,7 @@ def test_archive_file_removes_its_copy_when_the_file_is_locked(tmp_path, monkeyp
 
 # ---------- slice 5: archive projects, list the archive, restore ----------
 
-def test_archive_project_moves_folder_marks_done_and_adds_history(tmp_path):
-    folder = make_project(tmp_path, "DEMO-1111")
-    target = notes.archive_project(tmp_path, folder, NOW)
-    assert target == tmp_path / "_archive" / "DEMO-1111"
-    assert not folder.exists()
-    text = (target / "note.md").read_text(encoding="utf-8")
-    assert notes.parse_note(text)[0]["status"] == "done"
-    assert notes.read_history(text)[0]["text"] == "Completed"
-    assert notes.list_projects(tmp_path) == []
-
-
-def test_archive_project_never_overwrites_an_archived_one(tmp_path):
-    (tmp_path / "_archive").mkdir()
-    make_project(tmp_path / "_archive", "P", "---\ntitle: old\n---\n")
-    target = notes.archive_project(tmp_path, make_project(tmp_path, "P"), datetime(2026, 10, 15, 10, 42))
-    assert target.name == "P (2026-10-15 10-42)"
-    assert "title: old" in (tmp_path / "_archive" / "P" / "note.md").read_text(encoding="utf-8")
-
-
-def test_archive_project_folder_name_with_a_dot_gets_suffix_at_the_end(tmp_path):
-    (tmp_path / "_archive").mkdir()
-    make_project(tmp_path / "_archive", "v1.2 tool")
-    target = notes.archive_project(tmp_path, make_project(tmp_path, "v1.2 tool"), datetime(2026, 10, 15, 10, 42))
-    assert target.name == "v1.2 tool (2026-10-15 10-42)"
-
-
-def test_archive_project_locked_folder_changes_nothing(tmp_path, monkeypatch):
-    """Windows: a file open in Excel blocks moving the folder. Then the note must stay untouched too."""
-    folder = make_project(tmp_path, "P")
-    def locked(*args):
-        raise PermissionError("in use")
-    monkeypatch.setattr(notes.os, "rename", locked)
-    with pytest.raises(PermissionError):
-        notes.archive_project(tmp_path, folder, NOW)
-    assert (folder / "note.md").read_text(encoding="utf-8") == NOTE
-
-
-def test_list_completed_without_any_archive_is_empty(tmp_path):
-    make_project(tmp_path, "P")
-    assert pn.list_completed(tmp_path) == []
-
-
-def test_list_completed_lists_the_cards_in_the_archive(tmp_path):
-    notes.archive_project(tmp_path, make_project(tmp_path, "OLD-1"), NOW)
-    make_project(tmp_path, "P")
-    [old] = pn.list_completed(tmp_path)
-    assert (old["id"], old["title"], old["status"]) == ("OLD-1", "Fix the RAN alarms", "done")
-    assert "body" not in old and len(old["finished"]) == 10
-
-
-def test_find_archived_only_plain_names_inside_archive(tmp_path):
-    notes.archive_project(tmp_path, make_project(tmp_path, "P"), NOW)
-    make_project(tmp_path, "OPEN")
-    assert notes.find_archived(tmp_path, "P") == tmp_path / "_archive" / "P"
-    for bad in ["OPEN", "../OPEN", "", ".hidden", "nope"]:
-        assert notes.find_archived(tmp_path, bad) is None
-
-
-def test_restore_project_sets_active_adds_history_and_never_overwrites(tmp_path):
-    notes.archive_project(tmp_path, make_project(tmp_path, "P"), NOW)
-    make_project(tmp_path, "P", "---\ntitle: new one\n---\n")    # a new project took the name meanwhile
-    when = datetime(2026, 10, 15, 10, 42)
-
-    new_id = notes.restore_project(tmp_path, tmp_path / "_archive" / "P", when)
-
-    assert new_id == "P (2026-10-15 10-42)"
-    text = (tmp_path / new_id / "note.md").read_text(encoding="utf-8")
-    assert notes.parse_note(text)[0]["status"] == "active"
-    assert notes.read_history(text)[0]["text"] == "Restored from archive"
-    assert "title: new one" in (tmp_path / "P" / "note.md").read_text(encoding="utf-8")
-    assert pn.list_completed(tmp_path) == []
-
-
-
-
-
 # ---------- + New project ----------
-
-def test_new_project_makes_note_with_all_fields_and_empty_folders(tmp_path):
-    folder = notes.new_project(tmp_path, "ABC-123", "Fix alarms", "pending")
-    assert folder == tmp_path / "ABC-123"
-    assert (folder / "sessions").is_dir() and (folder / "raw").is_dir()
-    assert (folder / "note.md").read_text(encoding="utf-8") == (
-        "---\ntitle: Fix alarms\nstatus: pending\npriority: normal\nworking_on:\nnext:\nblocked_by:\n"
-        "jira: ABC-123\nfolder:\ntags:\n---\n\n## Goal\n\n\n## History\n")
-    assert notes.read_history((folder / "note.md").read_text(encoding="utf-8")) == []
-    assert notes.find_project(tmp_path, "ABC-123") == folder
-
-
-def test_new_project_defaults_title_to_id_and_no_jira_for_plain_names(tmp_path):
-    fields, _ = notes.parse_note((notes.new_project(tmp_path, "my_idea") / "note.md").read_text(encoding="utf-8"))
-    assert (fields["title"], fields["status"], fields["jira"]) == ("my_idea", "active", "")
-
-
-def test_new_project_title_is_kept_on_one_line(tmp_path):
-    fields, _ = notes.parse_note((notes.new_project(tmp_path, "P", "  two\nlines ") / "note.md").read_text(encoding="utf-8"))
-    assert fields["title"] == "two lines"
-
-
-@pytest.mark.parametrize("taken", ["open project", "stray folder", "file"])
-def test_new_project_never_touches_a_taken_name(tmp_path, taken):
-    if taken == "open project":
-        make_project(tmp_path, "P")
-    elif taken == "stray folder":
-        (tmp_path / "P").mkdir()
-    else:
-        (tmp_path / "P").write_text("x", encoding="utf-8")
-    before = sorted(str(p) for p in tmp_path.rglob("*"))
-    with pytest.raises(FileExistsError):
-        notes.new_project(tmp_path, "P")
-    assert sorted(str(p) for p in tmp_path.rglob("*")) == before
-
-
-def test_new_project_allowed_when_the_id_is_only_in_the_archive(tmp_path):
-    notes.archive_project(tmp_path, make_project(tmp_path, "P"), NOW)
-    notes.new_project(tmp_path, "P")
-    assert notes.find_project(tmp_path, "P") and notes.find_archived(tmp_path, "P")
-
-
-@pytest.mark.parametrize("bad", ["", "_archive", "../x", ".hidden", "a/b"])
-def test_new_project_refuses_unsafe_names(tmp_path, bad):
-    with pytest.raises(ValueError):
-        notes.new_project(tmp_path, bad)
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_new_project_leaves_nothing_behind_when_writing_fails(tmp_path, monkeypatch):
-    """A half-made folder (no note.md) would be invisible in the app and block the name for good."""
-    def broken(*args, **kwargs):
-        raise OSError("disk full")
-    monkeypatch.setattr(notes.os, "replace", broken)        # notes are saved with a temp file + os.replace now
-    with pytest.raises(OSError):
-        notes.new_project(tmp_path, "P")
-    assert list(tmp_path.iterdir()) == []
-
-
-@pytest.mark.parametrize("project_id, jira", [("ABC-123", "ABC-123"), ("NET5G-42", "NET5G-42"),
-                                              ("phase-2", ""), ("abc-123", ""), ("5G-1", "")])
-def test_new_project_fills_jira_only_for_uppercase_ticket_keys(tmp_path, project_id, jira):
-    fields, _ = notes.parse_note((notes.new_project(tmp_path, project_id) / "note.md").read_text(encoding="utf-8"))
-    assert fields["jira"] == jira
-
 
 # ---------- path_hint (a Windows path in settings.ini on a Mac, or the other way round) ----------
 

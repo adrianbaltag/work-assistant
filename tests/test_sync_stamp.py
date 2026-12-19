@@ -1,4 +1,4 @@
-"""The S2 sync: the stored stamp, more sync moments, and a more careful reading of tracking_log.md.
+"""What is left of the S2 sync tests after the cards went (redesign M5): the dashboard list, newest_change, days ago.
 
 All folders are fake (tmp_path), all text is made up, nothing touches the network.
 """
@@ -10,9 +10,7 @@ import pytest
 import brain_projects
 import notes
 import second_brain
-import project_note as pn
 from app import create_app
-from test_project_note import LOG, REQUIREMENTS, fields_of, history_of, projects, work_project
 
 NOW = datetime(2026, 10, 23, 9, 30)
 
@@ -33,14 +31,6 @@ def setup(tmp_path):
             "brain_folder": str(tmp_path / "_2nd_brain")}, projects        # 0.2.16: the brain's own place
 
 
-def synced_card(tmp_path, name="DEMO-42", **kwargs):
-    """(work folder, card) with the card synced once."""
-    work = work_project(tmp_path, name, **kwargs)
-    card = notes.new_project(projects(tmp_path), name)
-    pn.sync(projects(tmp_path), work, NOW)
-    return work, card
-
-
 def same_mtime_as(path, other):
     stat = other.stat()
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
@@ -48,115 +38,7 @@ def same_mtime_as(path, other):
 
 # ---------- 1. the stored stamp ----------
 
-def test_a_card_that_was_never_synced_needs_a_sync(tmp_path):
-    work = work_project(tmp_path)
-    card = notes.new_project(projects(tmp_path), "DEMO-42")
-    assert pn.needs_sync(card, work)
-    pn.sync(projects(tmp_path), work, NOW)
-    assert not pn.needs_sync(card, work)
-
-
-def test_an_edit_in_the_same_second_is_seen_through_the_size(tmp_path):
-    work, card = synced_card(tmp_path)
-    log = work / "tracking_log.md"
-    before = log.stat()
-    log.write_text(log.read_text(encoding="utf-8").replace("M3 — email", "M3 — send the long email"), encoding="utf-8")
-    os.utime(log, ns=(before.st_atime_ns, before.st_mtime_ns))      # same time as before, other size
-    assert pn.needs_sync(card, work)
-
-
-def test_a_copied_older_file_is_seen_through_its_time(tmp_path):
-    work, card = synced_card(tmp_path)
-    log = work / "tracking_log.md"
-    text = log.read_text(encoding="utf-8")
-    log.write_text(text.replace("M3", "M4"), encoding="utf-8")     # same size, other text
-    stamp = log.stat().st_mtime_ns - 5_000_000_000
-    os.utime(log, ns=(stamp, stamp))                                 # copied from a file that is older than the card
-    assert pn.needs_sync(card, work)
-
-
-def test_a_card_touched_later_does_not_hide_a_change_in_the_log(tmp_path):
-    work, card = synced_card(tmp_path)
-    log = work / "tracking_log.md"
-    log.write_text(log.read_text(encoding="utf-8").replace("M3 — email", "M3 — fax"), encoding="utf-8")
-    future = card.joinpath("note.md").stat().st_mtime_ns + 60_000_000_000
-    os.utime(card / "note.md", ns=(future, future))                  # card saved by hand after the log changed
-    assert pn.needs_sync(card, work)
-
-
-def test_a_card_touched_later_without_a_log_change_needs_nothing(tmp_path):
-    work, card = synced_card(tmp_path)
-    old = card.joinpath("note.md").stat().st_mtime_ns - 60_000_000_000
-    os.utime(card / "note.md", ns=(old, old))
-    assert not pn.needs_sync(card, work)
-
-
-def test_a_ticked_milestone_in_requirements_needs_a_sync(tmp_path):
-    work, card = synced_card(tmp_path)
-    (work / "requirements.md").write_text(REQUIREMENTS, encoding="utf-8")
-    assert pn.needs_sync(card, work)
-    pn.sync(projects(tmp_path), work, NOW)
-    assert not pn.needs_sync(card, work)
-    reqs = work / "requirements.md"
-    reqs.write_text(reqs.read_text(encoding="utf-8").replace("- [ ] M3a", "- [x] M3a"), encoding="utf-8")
-    assert pn.needs_sync(card, work)
-
-
-def test_no_log_means_nothing_to_sync(tmp_path):
-    work = work_project(tmp_path, log=None)
-    card = notes.new_project(projects(tmp_path), "DEMO-42")
-    assert not pn.needs_sync(card, work)
-
-
-def test_the_stamp_is_a_field_in_the_card(tmp_path):
-    work, card = synced_card(tmp_path)
-    log = work / "tracking_log.md"
-    info = log.stat()
-    assert fields_of(card)[pn.STAMP_FIELD].startswith(f"{info.st_mtime_ns}-{info.st_size} ")
-
-
-def test_sync_writes_nothing_when_the_card_would_not_change(tmp_path):
-    work, card = synced_card(tmp_path)
-    note = card / "note.md"
-    old = note.stat().st_mtime_ns - 60_000_000_000
-    os.utime(note, ns=(old, old))
-    pn.sync(projects(tmp_path), work, NOW)
-    assert note.stat().st_mtime_ns == old
-
-
-def test_a_touched_log_with_the_same_text_updates_only_the_stamp(tmp_path):
-    work, card = synced_card(tmp_path)
-    log = work / "tracking_log.md"
-    new_time = log.stat().st_mtime_ns + 7_000_000_000
-    os.utime(log, ns=(new_time, new_time))
-    assert pn.needs_sync(card, work)
-    before = history_of(card)
-    pn.sync(projects(tmp_path), work, NOW)
-    assert not pn.needs_sync(card, work) and history_of(card) == before
-
-
-def test_mark_older_than_log_is_gone():
-    assert not hasattr(pn, "mark_older_than_log")
-
-
-def test_a_log_with_bad_headings_stays_in_need_of_a_sync(tmp_path):
-    work = work_project(tmp_path, log="## Now working on\nx\n")
-    card = notes.new_project(projects(tmp_path), "DEMO-42")
-    with pytest.raises(pn.SyncError):
-        pn.sync(projects(tmp_path), work, NOW)
-    assert pn.needs_sync(card, work)
-
-
 # ---------- 2. more moments to sync ----------
-
-def stale_card(tmp_path, name="DEMO-42"):
-    """A synced card whose work folder moved on to M4 afterwards (like a hand edit, or a session that was killed)."""
-    work, card = synced_card(tmp_path, name)
-    log = work / "tracking_log.md"
-    log.write_text(log.read_text(encoding="utf-8").replace("M2 — parse the alarm file", "M7 — newer work"),
-                   encoding="utf-8")
-    return work, card
-
 
 def test_the_dashboard_list_answers_without_a_work_repos_folder(tmp_path):
     """Since M3b the list is read from the second brain and git: no work_repos folder, or one that is away, is no
@@ -174,91 +56,19 @@ def test_the_dashboard_list_answers_without_a_work_repos_folder(tmp_path):
 
 # ---------- 3. PENDING ----------
 
-@pytest.mark.parametrize("text", [
-    "- PENDING (user, 2026-10-22): waiting for the lab admin. More.",
-    "* **PENDING** (user, 2026-10-22): waiting for the lab admin. More.",
-    "**PENDING:** waiting for the lab admin. More.",
-    "pending: waiting for the lab admin. More.",
-])
-def test_pending_with_bullets_and_bold_marks(text):
-    assert pn.pending_parts(text) == ("waiting for the lab admin.", "More.")
-
-
-@pytest.mark.parametrize("text", [
-    "Pending review of M3",
-    "PENDING the lab admin",
-    "M2 — PENDING items list",
-    "pendingness: none",
-])
-def test_pending_needs_a_bracket_or_a_colon(text):
-    assert pn.pending_parts(text) is None
-    assert pn.status_from(text) == ("active", "")
-
-
-def test_pending_reason_is_not_cut_at_an_abbreviation():
-    text = "PENDING (user, 2026-10-22): waiting for Dr. Smith to reply. Draft v2 meanwhile."
-    assert pn.pending_parts(text) == ("waiting for Dr. Smith to reply.", "Draft v2 meanwhile.")
-    assert pn.pending_parts("PENDING: reply from J. Smith, e.g. by mail. Next.") == (
-        "reply from J. Smith, e.g. by mail.", "Next.")
-    assert pn.pending_parts("PENDING: waiting for the vendor. then more") == ("waiting for the vendor. then more", "")
-
-
-def test_a_bulleted_working_on_loses_its_bullet():
-    assert pn.working_on_from("- M2 — parse the file") == "M2 — parse the file"
-
-
 # ---------- 4. last update ----------
-
-def last_lines(*lines):
-    return pn.read_tracking_log(LOG.replace("2026-10-22 — M1 ticked, 4 tests green.\n", "\n".join(lines) + "\n"))["last"]
-
-
-def test_undated_lines_after_a_dated_line_belong_to_that_entry():
-    assert last_lines("2026-10-22 — M1 ticked,", "4 tests green.", "2026-10-21 — older.", "more older") == [
-        "2026-10-22 — M1 ticked, 4 tests green."]
-    assert last_lines("2026-10-21 — older.", "second line of older.", "2026-10-22 — newer.", "- and its detail") == [
-        "2026-10-22 — newer. - and its detail"]
-
-
-def test_lines_before_the_first_dated_line_are_not_an_entry():
-    assert last_lines("stray note", "2026-10-21 — dated.") == ["2026-10-21 — dated."]
-
-
-def test_bold_dates_and_the_date_colon_form():
-    assert pn.last_update("**2026-10-21** — M1 ticked", NOW) == ("2026-10-21", "M1 ticked")
-    assert pn.last_update("**2026-10-21 — M1 ticked**", NOW) == ("2026-10-21", "M1 ticked")
-    assert pn.last_update("- **2026-10-21:** M1 ticked", NOW) == ("2026-10-21", "M1 ticked")
-    assert pn.last_update("Date: 2026-10-21 — M1 ticked", NOW) == ("2026-10-21", "M1 ticked")
-    assert pn.last_update("**Date:** 2026-10-21", NOW) == ("2026-10-21", "")
-    assert last_lines("**2026-10-20** — older", "date: 2026-10-22 — newer") == ["date: 2026-10-22 — newer"]
-
-
-def test_a_date_line_with_the_text_on_the_next_lines_syncs_with_that_text(tmp_path):
-    log = LOG.replace("2026-10-22 — M1 ticked, 4 tests green.", "**Date:** 2026-10-22\nM1 ticked.\n4 tests green.")
-    work = work_project(tmp_path, log=log)
-    card = notes.new_project(projects(tmp_path), "DEMO-42")
-    pn.sync(projects(tmp_path), work, NOW)
-    assert history_of(card)[0] == {"date": "2026-10-22", "who": "Claude", "text": "M1 ticked. 4 tests green."}
-
 
 # ---------- 5. a log that is not UTF-8 ----------
 
-def ansi_log(work):
-    (work / "tracking_log.md").write_bytes(LOG.replace("M2 —", "M2 café").encode("cp1252"))
-
-
-def test_a_log_that_is_not_utf8_is_a_plain_sync_error(tmp_path):
-    work = work_project(tmp_path)
-    notes.new_project(projects(tmp_path), "DEMO-42")
-    ansi_log(work)
-    with pytest.raises(pn.SyncError, match="UTF-8"):
-        pn.sync(projects(tmp_path), work, NOW)
-
-
-                                                  # only the handoff offer (flow on with no gates.json, must-fix 1)
-
-
 # ---------- 6. days ago ----------
+
+def work_project(root, name):
+    """A made-up work_repos\\<name> folder with one file in it."""
+    folder = root / "work_repos" / name
+    folder.mkdir(parents=True)
+    (folder / "report.py").write_text("x = 1\n", encoding="utf-8")
+    return folder
+
 
 def make_card(tmp_path, name, stamp, extra=()):
     folder = tmp_path / "cards" / name
@@ -300,7 +110,7 @@ def test_a_work_card_counts_the_work_folders_files_too(tmp_path):
     old = (NOW - timedelta(days=20)).timestamp()
     recent = (NOW - timedelta(days=1)).timestamp()
     card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_repos"), ("folder", work)])
-    os.utime(work / "tracking_log.md", (recent, recent))
+    os.utime(work / "report.py", (recent, recent))
     project = notes.read_project(card)
     assert notes.dashboard([project], NOW)[0]["days_ago"] == 1
 
@@ -326,20 +136,12 @@ def test_the_work_folders_hidden_files_do_not_count(tmp_path):
     (work / ".claude").mkdir()
     (work / ".claude" / "milestone-x.json").write_text("{}", encoding="utf-8")
     old = (NOW - timedelta(days=20)).timestamp()
-    for f in (work / "tracking_log.md", work / ".claude" / "milestone-x.json"):
-        os.utime(f, (old if f.name == "tracking_log.md" else NOW.timestamp(),) * 2)
+    for f in (work / "report.py", work / ".claude" / "milestone-x.json"):
+        os.utime(f, (old if f.name == "report.py" else NOW.timestamp(),) * 2)
     card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_repos"), ("folder", work)])
     assert notes.dashboard([notes.read_project(card)], NOW)[0]["days_ago"] == 20
 
 
 # ---------- 7. the loop and the reminder ----------
-
-
-def ticket_with_card(tmp_path):
-    settings, projects_folder = setup(tmp_path)
-    work = work_project(tmp_path)
-    (work / "requirements.md").write_text(REQS, encoding="utf-8")
-    pn.create(projects_folder, work, "", "", NOW)
-    return settings, work
 
 

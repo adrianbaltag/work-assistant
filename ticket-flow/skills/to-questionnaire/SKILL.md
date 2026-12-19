@@ -3,7 +3,8 @@ name: to-questionnaire
 description: Turn something the user cannot answer alone into a short question sheet for the one person who can. Use when a question comes up that neither the user nor Claude can answer and someone else must be asked.
 ---
 <!-- Based on github.com/mattpocock/skills (skills/productivity/to-questionnaire, commit dc4eb4d), MIT: see LICENSE-mattpocock-skills.txt at the plugin's top. -->
-<!-- improvement: plain words, no real IDs; from his text: a "done when" for each step. -->
+<!-- improvement: plain words, no real IDs; from his text: a "done when" for each step.
+     Redesign M5: the sheet goes to the brain folder's drafts/. -->
 
 Write a question sheet I can send to one person, or fill in with them in a meeting.
 
@@ -20,8 +21,10 @@ Do not question me about the subject itself. I am asking because I do not know.
 
 ## Then write the sheet
 
-Save it as `to-questionnaire-<short-topic>.md` in the current folder and tell me the path.
-Done when the file exists and every item from step 2 has a question.
+Save it in the second brain, as `drafts/to-questionnaire-<short-topic>.md` in the project's brain folder
+(`projects/NAME/`, named in the repo's `CLAUDE.md`), or in the brain's own `drafts/` outside a repo. A draft
+lives there and not in the repo, because notes are kept in the brain. Write it with the Write tool, then tell
+me the path. Done when the file exists and every item from step 2 has a question.
 
 ```md
 # <Title>

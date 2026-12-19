@@ -139,19 +139,3 @@ def test_the_index_check_is_quiet_about_open_items_and_their_handoffs(brain):
     (brain / "COMPLETED_HANDOFFS").mkdir()
     (brain / "COMPLETED_HANDOFFS" / "bird-feeder-20261201-0900.md").write_text(GOOD, encoding="utf-8")
     assert sb.check_index(brain) == []
-
-
-# ---------- brain_save.py open-item add ----------
-
-
-@pytest.mark.parametrize("title", ["pump -> tank", "pump [plan]", "", "two\nlines"])
-def test_a_title_that_breaks_the_line_shape_is_refused(home, brain, claude, capsys, title):
-    before = snapshot(brain)
-    refused(capsys, save(home, "open-item", "add", title))
-    assert snapshot(brain) == before
-
-
-def test_add_with_the_brain_folder_missing_saves_nothing(home, brain, claude, tmp_path, desk, capsys):
-    (home / "settings.ini").write_text(f"brain_folder={tmp_path / 'gone'}\n", encoding="utf-8")
-    refused(capsys, save(home, "open-item", "add", TITLE))
-    assert not (tmp_path / "gone").exists()

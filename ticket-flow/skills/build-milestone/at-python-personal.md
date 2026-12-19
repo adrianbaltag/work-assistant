@@ -1,6 +1,6 @@
 Logging rules for Python on this laptop (personal), handed at the first .py write of the session:
 
-- Use the standard `logging` library only. A hook refuses any other logging package.
+- Use the standard `logging` library only. Why: one way to log, so every script's log reads the same.
 - Every failure path logs what failed and why. Log no secrets: no tokens, passwords or keys.
 - Write no `print()`. Only a command-line tool's real output may print: exempt that file under
   `per-file-ignores` in the project's ruff settings.

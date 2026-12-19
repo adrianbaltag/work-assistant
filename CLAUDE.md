@@ -30,7 +30,7 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 
 - `app.py`: Flask routes, `load_settings`, `create_app` (fakes injected in tests).
 - `notes.py`: the `---` fields block (`parse_note`, `set_fields`), settings and file ops, pure Python, no Flask.
-  Its old card parts stay until M5: `project_note.py` still uses them.
+  Some old card readers are still in it, unused (`dashboard`, `list_projects`, `read_project`).
 - `brain_projects.py`: a project's pages in the second brain, `projects/NAME/` (`overview.md`, `handoff.md`,
   `requirements.md`): reads them into a dashboard row (status, working on, next, the git line and `notes_behind`
   are worked out on every read, never stored), writes them, and `python brain_projects.py check` prints what
@@ -42,10 +42,11 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
   back, the repo only from a tagged folder.
 - `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy), or joins it with
   the ticket folder he picks from `--list` (`--into N`: notes folder -> backup next to work_repos, repo in under the
-  ticket's name, notes copied in; all or nothing); the plugin's `scripts/run_bring_in.py` starts it for the
+  ticket's name, notes copied in; all or nothing), then the ticket start for it; the plugin's `scripts/run_bring_in.py` starts it for the
   bring-in-repo skill. Pure Python, no Flask.
-- `ticket_start.py`: a ticket folder's missing starter files (shapes in clear-ticket's `STARTER-FILES.md`), folders and
-  brain page `projects/<key>.md` (through `brain_save.py`); the plugin's `scripts/run_ticket_start.py` starts it.
+- `ticket_start.py`: `--key`: a repo's missing starter files (`CLAUDE.md` with the brain line, `.gitignore`; shapes in
+  clear-ticket's `STARTER-FILES.md`), its folders, and the brain folder `projects/<key>/` (`overview.md` + its index
+  line, `handoff.md`), each only when missing, all taken back when a write fails; `scripts/run_ticket_start.py` starts it.
   `--layout python|cold_fusion` (plan-milestones Step 5): `script/src` + `standalone` + `tests` + `pytest.ini`, or
   `script/cold_fusion`; `job_kit.py` copied from `tools/`.
 - `tools/check_pack.py`: `PACK` = the one list of what the plugin must hold; clones the repo, installs it into an empty
@@ -59,8 +60,6 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
 - `claude_chat.py`: Ask Claude; `plain_error` = the one place for Claude error wording.
 - `slack_inbox.py`: Slack rules (what glows, rows, catch-up, read check), no threads; `plain_error` for Slack.
 - `slack_live.py`: Slack background part (Socket Mode / backup polling, rate gate).
-- `project_note.py`: the old copy step (cards). The app no longer uses it; the skills' scripts still import it until
-  M5 deletes it.
 - `second_brain.py`: the second brain (`brain_folder=` in settings.ini, its own place): starter folder, index check,
   secret shapes, `usage.log` + New York stamp; a project folder (it holds `overview.md`) has one index line and
   no heading (`project_folder_map`); `move_project_folder` (✓ Complete / Restore move

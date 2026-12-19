@@ -3,8 +3,9 @@
     .venv/bin/python tools/demo_ticket.py closed            # makes work_repos/DEMO-9001 (next free number)
     .venv/bin/python tools/demo_ticket.py --remove DEMO-9001
 
-States: the 8 the hooks know (work_repos_hooks.state_of_text). Folders come from settings.ini (work_repos_folder=,
-brain_folder=). The brain folder is projects/DEMO-9001/ with its overview.md and its index line.
+States: the 8 of brain_projects.state_of_text. Folders come from settings.ini (work_repos_folder=, brain_folder=).
+The repo work_repos/DEMO-9001 holds code only (CLAUDE.md, .gitignore, script/), committed with git. Its notes are
+pages in the brain folder projects/DEMO-9001/: overview.md (and its index line), requirements.md, handoff.md.
 Only names like DEMO-9001 can be removed, so a real ticket folder is never touched.
 Made-up content only: this repo is public.
 """
@@ -12,6 +13,7 @@ Made-up content only: this repo is public.
 import argparse
 import re
 import shutil
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -20,7 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # run as a s
 
 import brain_projects           # noqa: E402
 import notes                    # noqa: E402
-import project_note as pn       # noqa: E402  (the ticket files' shapes the old hooks read: M5 drops it)
 import second_brain             # noqa: E402
 
 STATES = ("new", "old", "waiting", "plan", "build", "done", "reopened", "closed")
@@ -38,22 +39,23 @@ class DemoError(Exception):
 # ---------- the files of each state ----------
 
 def demo_files(name, state, today):
-    """{path inside the ticket folder: text} for a made-up ticket in this state. today = "YYYY-MM-DD"."""
-    files = {pn.TICKET: f"# {name}\n\nCreated by: {CREATOR}\n\n{pn.DESCRIPTION_HEADING}\n{WHAT}\n"}
+    """({path inside the repo: text}, {page in the brain folder: text}) for a made-up ticket in this state.
+    today = "YYYY-MM-DD"."""
+    ticket = f"{brain_projects.TICKET_HEADING}\nCreated by: {CREATOR}\n{WHAT}\n"
     if state == "new":                     # what + New project makes: clear-ticket Step 0 writes the rest
-        return files
-    files["CLAUDE.md"] = (f"# {name}\n\n- What was agreed with the creator: `requirements.md`\n"
-                          "- Where the work stands: `tracking_log.md` (the dashboard card is filled from it)\n")
-    files[".gitignore"] = "__pycache__/\n.pytest_cache/\n.claude/\n.env\n*.csv\nmeetings/\ndrafts/\ndata/\n"
-    files[pn.REQUIREMENTS] = requirements(name, state, today)
-    files[pn.TRACKING_LOG] = tracking_log(name, state, today)
+        return {}, {brain_projects.REQUIREMENTS: f"# {name}\n\n{ticket}"}
+    repo = {"CLAUDE.md": (f"# {name}\n\nNotes: second brain, projects/{name}/ (requirements.md, plan.md, "
+                          "handoff.md, review-notes.md).\n\nGit: main, no push\n"),
+            ".gitignore": "__pycache__/\n.pytest_cache/\n.claude/\n.env\n*.csv\ndata/\n"}
     if state in ("old", "build"):                    # M1 ticked: the folder lister and its two tests
-        files["script/x.py"] = SCRIPT.format(report="")
-        files["script/test_x.py"] = TESTS.format(more="", report_test="")
+        repo["script/x.py"] = SCRIPT.format(report="")
+        repo["script/test_x.py"] = TESTS.format(more="", report_test="")
     if state in ("done", "reopened", "closed"):      # M2 ticked too: the report writer and its test
-        files["script/x.py"] = SCRIPT.format(report=REPORT)
-        files["script/test_x.py"] = TESTS.format(more=", write_report", report_test=REPORT_TEST)
-    return files
+        repo["script/x.py"] = SCRIPT.format(report=REPORT)
+        repo["script/test_x.py"] = TESTS.format(more=", write_report", report_test=REPORT_TEST)
+    pages = {brain_projects.REQUIREMENTS: requirements(name, state, today) + f"\n{ticket}",
+             brain_projects.HANDOFF: handoff(name, state, today)}
+    return repo, pages
 
 
 SCRIPT = '''"""Made-up demo script: list the files in a folder older than 7 days."""
@@ -127,7 +129,7 @@ def test_writes_report(tmp_path):
 
 
 def requirements(name, state, today):
-    """requirements.md written so the hooks read it as this state."""
+    """requirements.md written so brain_projects.state_of_text reads it as this state."""
     head = f"# {name} — requirements\n\n"
     body = (f"## What the ticket says\n{WHAT}\n\n## What exists today\nNothing yet\n\n"
             f"## What we know\n- [Known] The folder is on a shared drive ({CREATOR}, {today})\n")
@@ -159,8 +161,8 @@ def milestone_lines(ticked):
     return "".join(f"- [{'x' if i < ticked else ' '}] {line}\n" for i, line in enumerate(lines))
 
 
-def tracking_log(name, state, today):
-    """tracking_log.md with the 3 headings the dashboard reads, filled to match the state."""
+def handoff(name, state, today):
+    """handoff.md with the 3 headings the dashboard reads, filled to match the state."""
     now, after, last = {
         "old": ("M2 — write the daily report", "M3 — run it on a real folder", "M1 done"),
         "waiting": ("Wait for the creator's reply", "Get the creator's yes on the real issue", "questions sent"),
@@ -170,8 +172,9 @@ def tracking_log(name, state, today):
         "reopened": ("Add the fix milestone", "Build the fix", "reopened: files with a space are skipped"),
         "closed": ("Nothing: the ticket is closed", "Nothing", "ticket closed"),
     }[state]
-    return (f"# {name} — tracking log\n\n{pn.HEADINGS['now']}\n{now}\n\n{pn.HEADINGS['next']}\n{after}\n\n"
-            f"{pn.HEADINGS['last']}\n{today} — {last}\n")
+    headings = brain_projects.HEADINGS
+    return (f"# {name}: handoff\n\n{headings['now']}\n{now}\n\n{headings['next']}\n{after}\n\n"
+            f"{headings['last']}\n- {today} — {last}\n")
 
 
 # ---------- make and remove ----------
@@ -203,15 +206,21 @@ def make(work_repos, brain, state, now):
     if folder.exists():
         raise DemoError(f"{folder} already exists: nothing was changed. Remove it first, or pick another name.")
     ours = []
+    repo_files, pages = demo_files(name, state, now.strftime("%Y-%m-%d"))
     try:
         folder.mkdir()
         ours.append(folder)
-        for inside, text in demo_files(name, state, now.strftime("%Y-%m-%d")).items():
+        for inside, text in repo_files.items():
             file = folder / inside
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text, encoding="utf-8")
+        commit(folder)
         card = brain_projects.new_project(brain, name, f"Demo ticket ({state})", WHAT)
-    except (OSError, second_brain.BrainError) as err:     # not half made: take away what this run made, nothing else
+        ours.append(card)
+        for page, text in pages.items():
+            notes.safe_write(card / page, text)
+    except (OSError, second_brain.BrainError, subprocess.CalledProcessError) as err:   # not half made: take away
+        # what this run made, nothing else (the index line goes with the brain folder: see remove)
         why = f"Could not make {name} ({getattr(err, 'strerror', None) or err})."
         stayed = []
         for path in ours:
@@ -220,12 +229,32 @@ def make(work_repos, brain, state, now):
                     shutil.rmtree(path)
             except OSError:
                 stayed.append(f"Still there: {path}")
+        if len(ours) > 1:
+            drop_index_line(brain, name)
         if stayed:
             raise DemoError("\n".join([why] + stayed + [f"Remove it with: tools/demo_ticket.py --remove {name}"
                                                        ])) from None
         raise DemoError(f"{why} Nothing was made. Check that both folders in settings.ini exist and can be "
                         "written to, then run this again.") from None
     return folder, card
+
+
+def commit(folder):
+    """git init, and one commit of the repo's files (a made-up author), so `git status` starts clean."""
+    git = ["git", "-c", "user.name=Demo Example", "-c", "user.email=demo@example.invalid"]
+    subprocess.run([*git, "init", "-q"], cwd=folder, check=True, capture_output=True)
+    if any(path.name != ".git" for path in folder.iterdir()):
+        subprocess.run([*git, "add", "--", "."], cwd=folder, check=True, capture_output=True)
+        subprocess.run([*git, "commit", "-q", "-m", "demo ticket"], cwd=folder, check=True, capture_output=True)
+
+
+def drop_index_line(brain, name):
+    index = Path(brain) / second_brain.INDEX
+    if index.is_file():
+        lines = index.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept = [line for line in lines if f"/{name}/{brain_projects.OVERVIEW})" not in line]
+        if kept != lines:
+            notes.safe_write(index, "".join(kept))
 
 
 def remove(work_repos, brain, name):
@@ -245,12 +274,7 @@ def remove(work_repos, brain, name):
             gone.append(path)
         except OSError as err:          # a file open in another program (Windows), or no right to delete
             stuck.append(f"Could not delete {path} ({err.strerror or err}).")
-    index = Path(brain) / second_brain.INDEX
-    if index.is_file():
-        lines = index.read_text(encoding="utf-8").splitlines(keepends=True)
-        kept = [line for line in lines if f"/{name}/{brain_projects.OVERVIEW})" not in line]
-        if kept != lines:
-            notes.safe_write(index, "".join(kept))
+    drop_index_line(brain, name)
     if stuck:
         raise DemoError("\n".join([f"Deleted {p}" for p in gone] + stuck
                                    + ["Close any program or Claude session using it, then run this again."]))

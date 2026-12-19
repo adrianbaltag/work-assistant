@@ -51,12 +51,6 @@ def pointer(tmp_path, text):
 
 # ---------- hooks.json and the README ----------
 
-def test_the_readme_does_not_promise_a_hook_when_the_session_closes():
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
-    (row,) = [line for line in readme.splitlines() if line.startswith("| You close the session |")]
-    assert "A hook" not in row
-
-
 def test_the_install_test_leftovers_are_gone():
     assert not (PLUGIN / "skills" / "hello").exists()
     assert not (PLUGIN / "scripts" / "hello_hook.py").exists()

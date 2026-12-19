@@ -25,7 +25,6 @@ FILE_ARCHIVE = "archive"        # archived files, inside one project folder
 DEFAULTS = {"status": "active", "priority": "normal"}
 STATUSES = ("active", "pending", "idea")     # "done" = archived, not a status
 NEW_STATUSES = ("active", "pending")         # + New project: ideas get their own page (G5)
-COMPLETED = "Completed"      # History line when ✓ Complete moves a card to _archive
 QUIET_DAYS = 7               # untouched this long = "gone quiet"
 IGNORED_FILES = {"desktop.ini", "thumbs.db"}     # the system makes these: they are no change of yours (lower case)
 WORK_FOLDER_DEPTH = 2        # a work card's days-ago also looks this many folder levels into its work folder
@@ -341,19 +340,6 @@ def read_history(text):
     return history
 
 
-def add_history(text, said, date, who="you"):
-    """Return the note text with a new history line on top (section is created if missing)."""
-    entry = f"- {date} · {who} · {' '.join(said.split())}\n"
-    lines = text.splitlines(keepends=True)
-    found = history_lines(lines)
-    if not found:
-        return text.rstrip("\n") + f"\n\n{HISTORY_HEADING}\n{entry}"
-    head = lines[:found[0]]
-    if not head[-1].endswith("\n"):        # a note that ends at "## History" with no final newline
-        head[-1] += "\n"
-    return "".join(head + [entry] + lines[found[0]:])
-
-
 # ---------- finding and saving a project safely ----------
 
 def plain_name(name):
@@ -546,78 +532,12 @@ def save_upload(folder, name, data, now):
     return target.name
 
 
-# ---------- + New project ----------
+# ---------- ticket keys ----------
 
-NEW_FIELDS = ("title", "status", "priority", "working_on", "next", "blocked_by", "jira", "folder", "tags")
 TICKET_ID = re.compile(r"[A-Z][A-Z0-9]*-\d+")     # Jira keys: ABC-123, NET5G-42. Not "phase-2" or "my_idea"
 
 
-def new_project(projects_folder, project_id, title="", status="active"):
-    """Create projects_folder/<id>/ with note.md (every field, empty ones as "key:") and empty sessions\\ + raw\\.
-
-    Raises ValueError for an unsafe name and FileExistsError if anything already has that name.
-    """
-    if not plain_name(project_id) or project_id == ARCHIVE_FOLDER:
-        raise ValueError(project_id)
-    folder = Path(projects_folder) / project_id
-    folder.mkdir()          # fails if taken: we never write into a folder we did not make
-    title = title.encode("utf-8", "replace").decode("utf-8")      # half an emoji from a bad paste becomes "?"
-    values = {"title": " ".join(title.split()) or project_id, "status": status, "priority": "normal",
-              "jira": project_id if TICKET_ID.fullmatch(project_id) else ""}
-    fields = "".join(f"{k}: {values[k]}\n" if values.get(k) else f"{k}:\n" for k in NEW_FIELDS)
-    try:
-        for dir in FILE_DIRS:
-            (folder / dir).mkdir()
-        safe_write(folder / NOTE_FILE, f"---\n{fields}---\n\n## Goal\n\n\n{HISTORY_HEADING}\n")
-    except (OSError, ValueError):
-        shutil.rmtree(folder, ignore_errors=True)   # only the folder we just made: a half-made one would block the name
-        raise
-    return folder
-
-
-# ---------- Completed tab: complete (= move the card to _archive) and restore ----------
-
-def mark(folder, status, said, now, fields=None):
-    """Set the project's status (and these other fields) and add a history line, e.g. when archived or restored."""
-    note = Path(folder) / NOTE_FILE
-    text = set_fields(note.read_text(encoding="utf-8-sig"), {"status": status, **(fields or {})})
-    safe_write(note, add_history(text, said, now.strftime("%Y-%m-%d")))
-
-
-def archive_project(projects_folder, folder, now, said=COMPLETED, fields=None):
-    """"✓ Complete": move the whole project folder into _archive, then mark it done.
-
-    Moved first, so a locked folder (a file open in Excel on Windows) changes nothing at all.
-    fields: other card fields to set at the same time (e.g. prod_folder: where its ticket folder went).
-    """
-    archive = Path(projects_folder) / ARCHIVE_FOLDER
-    archive.mkdir(exist_ok=True)
-    target = free_name(archive, Path(folder).name, now, folder=True)
-    os.rename(folder, target)
-    try:
-        mark(target, "done", said, now, fields)
-    except Exception:
-        os.rename(target, folder)       # not half done: the project stays open, as it was
-        raise
-    return target
-
-
-def restore_project(projects_folder, archived, now, name=None, said="Restored from archive", fields=None):
-    """Move an archived project back to the projects folder as active. Returns its (maybe suffixed) ID.
-
-    name: the ID to restore it as (e.g. without the archive's time suffix). Default = its archived name.
-    said: the history line (the work_repos hooks use their own, so a hand Restore can be told apart).
-    fields: other card fields to set at the same time ("" empties one).
-    """
-    target = free_name(projects_folder, name or Path(archived).name, now, folder=True)
-    os.rename(archived, target)
-    try:
-        mark(target, "active", said, now, fields)
-    except Exception:
-        os.rename(target, archived)     # not half done: the project stays in the archive, as it was
-        raise
-    return target.name
-
+# ---------- the old cards' _archive (tools/move_to_brain.py reads it) ----------
 
 def archived_name(name):
     """An archived folder's own name without the time suffix free_name added: "ABC-1 (2026-10-15 10-42)" -> "ABC-1"."""

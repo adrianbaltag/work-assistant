@@ -7,10 +7,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-import pytest
 
-import notes
-import project_note as pn
+import brain_projects as bp
 import second_brain
 from tools import convert_ticket_folder as conv
 
@@ -62,6 +60,9 @@ in a short daily report.
 """
 
 
+DESCRIPTION_HEADING = "## Description (pasted from Jira)"    # in ticket.md, kept in the ticket part
+
+
 def make_folder(root, name="DEMO-42", log=LOG, requirements=REQUIREMENTS, ticket=TICKET):
     """A fake old ticket folder: tracking_log.md, requirements.md, ticket.md (None = leave that file out)."""
     folder = root / "work_repos" / name
@@ -78,36 +79,8 @@ def snapshot(folder):
             for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
-def card_of(root, folder):
-    """Make and sync the dashboard card of this folder, return what the card shows."""
-    projects = root / "projects"
-    projects.mkdir(exist_ok=True)
-    card, _ = pn.create(projects, folder, "", "", NOW)
-    text = (card / "note.md").read_text(encoding="utf-8")
-    fields, body = notes.parse_note(text)
-    goal = body.partition("## Goal")[2].split("\n## ")[0].strip()
-    shown = {k: fields.get(k, "") for k in ("working_on", "next", "status", "blocked_by")}
-    return shown, goal, notes.read_history(text)
-
-
 def headings(text):
     return [line for line in text.splitlines() if re.match(r"#{1,2} ", line)]
-
-
-# ---------- the card does not change ----------
-
-@pytest.mark.parametrize("log", [LOG, LOG_WITH_BOXES, LOG_PENDING])
-@pytest.mark.parametrize("requirements", [REQUIREMENTS, "# DEMO-42\n\nNo milestones written yet.\n"])
-def test_the_card_from_the_converted_folder_is_the_card_from_the_old_folder(tmp_path, log, requirements):
-    old_root, new_root = tmp_path / "old", tmp_path / "new"
-    old = make_folder(old_root, log=log, requirements=requirements)
-    new = make_folder(new_root, log=log, requirements=requirements)
-
-    assert conv.main([str(new)], now=NOW) == 0
-
-    before, after = card_of(old_root, old), card_of(new_root, new)
-    assert after == before
-    assert before[1].startswith("List the alarms older than 7 days")       # the goal is not empty
 
 
 # ---------- the new HANDOFF.md ----------
@@ -164,27 +137,24 @@ def test_comments_and_other_headings_in_the_log_are_not_copied(tmp_path):
 
 def test_ticket_goes_to_the_end_of_requirements_and_its_description_heading_stays(tmp_path):
     folder = make_folder(tmp_path)
-    old_goal = pn.ticket_goal(folder)
     assert conv.main([str(folder)], now=NOW) == 0
     text = (folder / "requirements.md").read_text(encoding="utf-8")
 
-    assert text.startswith(REQUIREMENTS + "\n" + pn.TICKET_HEADING + "\nCreated by: Sam Example\n\n"
-                           + pn.DESCRIPTION_HEADING + "\n")
+    assert text == (REQUIREMENTS + "\n" + bp.TICKET_HEADING + "\nCreated by: Sam Example\n\n" + DESCRIPTION_HEADING
+                    + "\nList the alarms older than 7 days\nin a short daily report.\n")
     assert "# DEMO-42\n\nCreated by" not in text           # the ticket's own title line is not copied
-    assert pn.ticket_goal(folder) == old_goal != ""
 
 
 def test_a_missing_requirements_md_is_made_with_the_ticket_part(tmp_path):
     folder = make_folder(tmp_path, requirements=None)
-    old_goal = pn.ticket_goal(folder)
     assert conv.main([str(folder)], now=NOW) == 0
     text = (folder / "requirements.md").read_text(encoding="utf-8")
-    assert text.startswith("# DEMO-42\n\n" + pn.TICKET_HEADING + "\nCreated by: Sam Example\n")
-    assert pn.ticket_goal(folder) == old_goal != ""
+    assert text.startswith("# DEMO-42\n\n" + bp.TICKET_HEADING + "\nCreated by: Sam Example\n")
+    assert "List the alarms older than 7 days\nin a short daily report.\n" in text
 
 
 def test_requirements_that_already_hold_the_ticket_are_left_alone(tmp_path):
-    kept = REQUIREMENTS + "\n" + pn.TICKET_HEADING + "\nCreated by: Sam Example\n\n" + pn.DESCRIPTION_HEADING + "\nx\n"
+    kept = REQUIREMENTS + "\n" + bp.TICKET_HEADING + "\nCreated by: Sam Example\n\n" + DESCRIPTION_HEADING + "\nx\n"
     folder = make_folder(tmp_path, requirements=kept)
     assert conv.main([str(folder)], now=NOW) == 0
     assert (folder / "requirements.md").read_text(encoding="utf-8") == kept
@@ -307,5 +277,5 @@ def test_a_folder_with_only_a_ticket_md_converts_just_the_ticket(tmp_path):
     folder = make_folder(tmp_path, log=None)
     assert conv.main([str(folder)], now=NOW) == 0
     assert not (folder / "handoffs").exists()
-    assert pn.TICKET_HEADING in (folder / "requirements.md").read_text(encoding="utf-8")
+    assert bp.TICKET_HEADING in (folder / "requirements.md").read_text(encoding="utf-8")
     assert (folder / "old" / "ticket.md").exists()

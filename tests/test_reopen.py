@@ -149,7 +149,7 @@ def test_plan_milestones_says_how_to_reopen():
     assert "under the `## Reopened` heading" in reopening        # where the hooks look for the fix milestone
     assert '"Changing the plan later" (`PLAN-CHANGES.md`)' in reopening                                   # the fix = a new milestone
     assert "YYYY-MM-DD — ticket reopened: <what broke>" in reopening
-    assert 'git commit -m "Ticket reopened"' in reopening
+    assert "git commit" not in reopening                        # M5: the notes are brain pages
     assert "new session" in reopening                                                  # built in a new session
 
 

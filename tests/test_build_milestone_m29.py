@@ -73,7 +73,7 @@ def test_the_skill_says_the_same_about_the_last_milestone():
     step_6 = one_line(section(skill_text("build-milestone"), "Step 6"))
 
     assert 'If that was the last milestone, do part 1 of "Closing the ticket" now' in step_6
-    assert "not a milestone" in step_6 and "The hook's tick text says the same" in step_6
+    assert "not a milestone" in step_6 and "hook" not in step_6        # M5: no hook hands a tick text
 
 
 # ---------- fault 3: a picked-up milestone runs proof + repair check only when a finding is open ----------
