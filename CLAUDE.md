@@ -48,6 +48,9 @@ Notes for this project (requirements, plan, handoff): second brain, projects/wor
   `script/cold_fusion`; `job_kit.py` copied from `tools/`.
 - `tools/check_pack.py`: `PACK` = the one list of what the plugin must hold; clones the repo, installs it into an empty
   scratch Claude folder (`CLAUDE_CONFIG_DIR`) and checks it. `tests/test_pack.py` checks the same list against git.
+- `tools/move_to_brain.py`: the one-time move (redesign M2): a project's notes leave its repo and its card for the
+  brain folder `projects/NAME/` (`--finished`: the archived cards -> `completed_projects/`; `--shared`: To do, Ideas,
+  GLOSSARY.md, open items); `--dry-run` prints the list. Tracked files leave in one repo commit.
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md in the projects folder), pure Python, no Flask; `static/todo.js` draws it.
