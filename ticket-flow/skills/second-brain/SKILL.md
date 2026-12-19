@@ -56,7 +56,8 @@ that Claude Code shows when the skill loads. The 12 actions:
 - `add <category>/<page> "<fact>" [--from-code <path>] [--replaces "<old line>"] [--under "<section>"]`:
   one fact at the end of the page (`--under`: last in that `## <section>`, made if missing). `--from-code`: the fact was read from that file; give its full path. When the
   file changes, a hook asks you to read it again and fix the fact. `--replaces`: copy the old line
-  whole, as the page has it, with each `"` in it written as `'`; it gets `(replaced <stamp>)`.
+  whole, as the page has it, its `- 12/18/2026 22:03 EST: ` start too, with each `"` in it written as `'`;
+  it gets `(replaced <stamp>)`. <!-- 2026-12-18 fix: the stamp was left off, so the save was refused -->
 - `new-page <category>/<page> "<title>" "<index line>" [--names "a|b"]`: an empty page and its
   `index.md` line. The title and names are words the user will type: a page named in a message
   is handed to Claude.

@@ -138,7 +138,7 @@ Read the milestone's "Done when" and get exactly that proof.
 | `user check — ...` | By the rules in "A user check" below: a fresh agent holds the output against the real thing, or the engineer looks when only their eye can judge. | Show the report, or wait for their answer, then compare. No answer, or "not yet", is not a pass. |
 | Both | Both. Tests first. | |
 
-**A user check.** Two kinds:
+**A user check.** Two kinds: <!-- 2026-12-18 fix: the engineer asked for a fresh agent to check output against the real thing -->
 
 - **Output held against the real thing** (a list against a folder, a count against a file): a
   fresh-context agent does the looking, because it has not seen the build, so it looks without
