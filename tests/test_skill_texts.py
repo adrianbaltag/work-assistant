@@ -644,3 +644,22 @@ def test_every_brain_write_names_brain_save(path):
         for part in re.split(r"(?<=[.;:])\s", item):        # each sentence or clause on its own
             if any(page in part for page in BRAIN_PAGES) and WRITE_WORDS.search(part):
                 assert "brain_save.py" in part or "story save" in part or "story ask" in part, part
+
+
+# --- 0.3.8: the whole suite runs once per milestone, not after every test or repair -----------------
+
+SUITE_ONCE = [
+    ("build-milestone", "SKILL.md", "**Run this milestone's test files**"),
+    ("build-milestone", "SKILL.md", "Fix only that. Run this milestone's test files"),
+    ("build-milestone", "at-reviewer-back.md", "leaves it when the milestone's test files pass"),
+    ("tdd", "SKILL.md", "Run the test files of the code you are changing"),
+]
+
+
+@pytest.mark.parametrize("name, file, marker", SUITE_ONCE)
+def test_the_whole_suite_is_not_run_after_every_test_or_repair(name, file, marker):
+    text = read(name, file)
+    assert marker in text
+    for old in ("Run the WHOLE suite", "Fix only that. Run the whole suite.", "Run all the tests.",
+                "leaves it when the whole suite passes"):
+        assert old not in text

@@ -102,7 +102,8 @@ Python logging: follow the laptop's rules, which a hook hands at your first `.py
    must never send, delete or change X). Keep it, and after step 3 break the code on purpose
    once (take out the check that stops X): the test must go red. Then undo the break.
 3. **Write the smallest code** that makes it pass. No options "for later".
-4. **Run the WHOLE suite**, not only the new test. Report every failure by name, even one
+4. **Run this milestone's test files**, not only the new test. The whole suite waits for Step 3:
+   a full run after every test costs minutes and tokens. Report every failure by name, even one
    you did not cause.
 5. **Tidy up** names and repeats while the suite stays green. No new behaviour here.
 6. Next behaviour: back to 1.
@@ -291,7 +292,7 @@ and checks the whole milestone: see "Picked up from an earlier session" in `REPA
    - Write a test that shows the problem, and watch it fail. If it passes, it does not show
      the problem yet. If the problem cannot be shown in a test, tell the engineer and ask
      how to go on.
-   - Fix only that. Run the whole suite.
+   - Fix only that. Run this milestone's test files: the whole suite runs once more in Step 6.
 
 **Does it need a new review?**
 

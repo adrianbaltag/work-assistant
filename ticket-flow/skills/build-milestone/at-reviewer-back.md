@@ -11,7 +11,7 @@ Step 5 of the build-milestone skill).
   A "must fix" goes there with their reason: if they gave none, ask for it once.
 - "Left as it is" is settled: never ask again, also when a later review reports it again.
 - A finding leaves "Open" when a repair check says `FIXED`. A small "good to know" fix that
-  needs no new review (Step 5's table) leaves it when the whole suite passes.
+  needs no new review (Step 5's table) leaves it when the milestone's test files pass.
 - A list with nothing in it says `none`.
 
 No finding gets its own line in `handoffs/HANDOFF.md`. The log gets one line, at the tick
