@@ -18,9 +18,10 @@ index.md is strict, so a program can read it:
     Holds: where things run and where files live.
     - [Report server](servers/report-server.md): what is on it, folder by folder.
 
-Who writes what: the hooks make the starter folder (make_starter), add new categories to an old brain
-(add_categories) and only read after that. Claude writes pages and index lines with the ticket-flow:second-brain
-skill. The gate (work_repos_hooks.py) stops a write that holds something shaped like a secret (find_secret).
+Who writes what: session start (ticket-flow/scripts/session_start.py, every session) makes a missing brain
+(make_starter), gives an old brain the new categories (add_categories) and only reads after that. Claude writes
+pages and index lines with the ticket-flow:second-brain skill. The guard (ticket-flow/scripts/guards.py) stops a
+write that holds something shaped like a secret (find_secret).
 """
 import logging
 import os
@@ -150,7 +151,7 @@ def holds_work_repos(folder, work_repos):
 
 
 def make_starter(folder):
-    """Make the brain folder with index.md and the category folders, when index.md is missing.
+    """Make the brain folder with index.md and the category folders, when index.md is missing (session start).
 
     Returns True when it was made now, False when index.md was already there (then nothing is touched here;
     add_categories brings the new folders to an old brain). BrainError when it cannot be made, also when
@@ -176,11 +177,12 @@ def make_starter(folder):
 def add_categories(folder):
     """Give an old brain the NEW_CATEGORIES it lacks: a heading + Holds: line at the end of index.md, and the folder.
 
-    Returns the names added ([] = nothing to do). A heading in other capitals counts as there. Every other line
-    stays as it is. BrainError when index.md or a folder cannot be written.
+    Returns the names added ([] = nothing to do). A heading in other capitals counts as there. Every other byte
+    stays as it is: the headings are added at the end (never a rewrite of the whole file, so a line another program
+    saves meanwhile is kept), with the line ends the file already has. BrainError when index.md or a folder cannot
+    be written.
     """
     folder = Path(folder)
-    text = read_text(folder)
     there = {name.casefold() for name in read_index(folder)["categories"]}
     missing = [name for name in NEW_CATEGORIES if name not in there]
     if not missing:
@@ -189,7 +191,12 @@ def add_categories(folder):
     try:
         for name in missing:
             (folder / name).mkdir(exist_ok=True)
-        write_whole(folder / INDEX, text.rstrip("\n") + "\n" + added)   # plain \n: write_text gave \r\n on Windows
+        with open(folder / INDEX, "rb+") as handle:          # bytes: Python adds no \r on Windows
+            old = handle.read()                               # after this read, the handle is at the end
+            if old and not old.endswith(b"\n"):
+                added = "\n" + added
+            ends = "\r\n" if b"\r\n" in old else "\n"         # a file saved on Windows keeps its \r\n
+            handle.write(added.replace("\n", ends).encode("utf-8"))
     except OSError as err:
         log.warning("Second brain categories not added in %s: %s", folder, err)
         raise BrainError(f"Couldn't add the new folders to {INDEX} ({err.strerror or err}): close it in other "

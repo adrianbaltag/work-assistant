@@ -143,11 +143,33 @@ def test_a_new_category_already_there_in_other_capitals_is_not_added_again(tmp_p
 
 def test_new_categories_on_an_index_saved_on_windows_double_no_line_end(tmp_path):
     folder = old_brain(tmp_path)
-    (folder / sb.INDEX).write_bytes(OLD_INDEX.replace("\n", "\r\n").encode("utf-8"))
+    old = OLD_INDEX.replace("\n", "\r\n").encode("utf-8")
+    (folder / sb.INDEX).write_bytes(old)
     sb.add_categories(folder)
     saved = (folder / sb.INDEX).read_bytes()
-    assert b"\r" not in saved
-    assert saved.decode("utf-8").startswith(OLD_INDEX)
+    assert b"\r\r" not in saved
+    assert saved.startswith(old)                            # the old bytes stay as they are
+    assert saved.count(b"\n") == saved.count(b"\r\n")       # the new lines end the way the file's own lines do
+    assert sb.read_text(folder).startswith(OLD_INDEX)
+
+
+def test_a_page_line_saved_while_the_new_categories_are_added_is_kept(tmp_path, monkeypatch):
+    folder = old_brain(tmp_path)
+    page = "- [Backup box](servers/backup-box.md): where the backups go."
+    real_read_index = sb.read_index
+
+    def save_lands_meanwhile(where):
+        """A brain save (another program) writes index.md right after add_categories has read it."""
+        found = real_read_index(where)
+        text = (folder / sb.INDEX).read_text(encoding="utf-8")
+        (folder / sb.INDEX).write_text(text.replace("what is on it.\n", f"what is on it.\n{page}\n"),
+                                       encoding="utf-8", newline="\n")
+        return found
+    monkeypatch.setattr(sb, "read_index", save_lands_meanwhile)
+    assert sb.add_categories(folder) == ["projects", "retro_issues", "ui_references"]
+    text = (folder / sb.INDEX).read_text(encoding="utf-8")
+    assert page in text.splitlines()
+    assert "## ui_references" in text
 
 
 def test_a_new_starter_index_has_plain_line_ends(tmp_path):
@@ -160,10 +182,11 @@ def test_add_categories_in_a_locked_index_is_a_brain_error(tmp_path, monkeypatch
 
     def locked(*_args, **_kwargs):
         raise PermissionError(13, "Permission denied")
-    monkeypatch.setattr(sb.os, "replace", locked)           # the swap onto an open index.md fails on Windows
+    monkeypatch.setattr(sb, "open", locked, raising=False)  # opening an index.md another program holds fails on Windows
     with pytest.raises(sb.BrainError) as err:
         sb.add_categories(folder)
     assert "index.md" in str(err.value) and "close it" in str(err.value)
+    assert sb.read_text(folder) == OLD_INDEX
 
 
 # ---------- in_git_repo(folder): a warning, the brain is still used ----------

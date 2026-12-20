@@ -29,6 +29,8 @@ Parked ideas and known gaps: `raw/TODO.md` there.
 
 ## Files
 
+Layout: old (Adrian, 2026-12-20): code stays in the top folder, `tools/` and `tests/`; this repo has no `script/`.
+
 - `app.py`: Flask routes, `load_settings`, `create_app` (fakes injected in tests).
 - `notes.py`: the `---` fields block (`parse_note`, `set_fields`), settings and file ops, pure Python, no Flask.
   `remove_tree` deletes a folder that may hold a git repo (its files are read-only on Windows).
@@ -57,6 +59,8 @@ Parked ideas and known gaps: `raw/TODO.md` there.
 - `tools/move_to_brain.py`: the one-time move (redesign M2): a project's notes leave its repo and its card for the
   brain folder `projects/NAME/` (`--finished`: the archived cards -> `completed_projects/`; `--shared`: To do, Ideas,
   GLOSSARY.md, open items); `--dry-run` prints the list. Tracked files leave in one repo commit.
+- `tools/old_layout_sample.py FOLDER`: a made-up copy of the work laptop's old layout (`work_jira\` with the 0.2.10
+  brain, one old ticket, `GLOSSARY.md`; `projects\` with the cards) for a rehearsal of the move (redesign M8c).
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted
   ticket at the end of requirements.md; the old files go to `old/`. A second run changes nothing.
 - `todos.py`: To do page list (todos.md at the top of the second brain; ideas.md too, `ideas.py`), pure Python, no Flask; `static/todo.js` draws it.
@@ -67,12 +71,13 @@ Parked ideas and known gaps: `raw/TODO.md` there.
   secret shapes, `usage.log` + New York stamp; a project folder (it holds `overview.md`) has one index line and
   no heading (`project_folder_map`); `move_project_folder` (✓ Complete / Restore move
   `projects/NAME/` and its index line, all or nothing). `plain_text` reads a brain file with `\n` line ends
-  (a file saved on Windows has `\r\n`); `index.md` is saved through `write_whole`, `\n` too. Pure Python.
+  (a file saved on Windows has `\r\n`); `index.md` is saved through `write_whole`, `\n` too, except
+  `add_categories`, which adds at the end and keeps the file's own line ends. Pure Python.
 - `ticket-flow/scripts/glue.py`: a ticket's `script/src` -> one file in `script/standalone/`; `--check` runs
   `script/tests` on src and on the glued file (`glue_shim.py` loads it under every src module name).
 - `ticket-flow/`: the Claude Code plugin (skills in `skills/`, agents in `agents/`, `hooks/hooks.json`, the `plain-short`
   output style in `output-styles/`; `PACK` in `tools/check_pack.py` lists every file it must hold). Four hooks, every
-  one runs `scripts/door.py`: SessionStart hands `scripts/session_start.py`'s text (time, the
+  one runs `scripts/door.py`: SessionStart makes a missing brain, upgrades an old one, and hands `scripts/session_start.py`'s text (time, the
   `Team words:` line when the brain has a `GLOSSARY.md`, brain index, To do, the repo's brain folder in short); PreToolUse on Bash and on Write|Edit|MultiEdit|NotebookEdit runs `scripts/guards.py`
   (force push, `git add .` / `commit -a`, a secret written into the brain). A crash refuses nothing and is logged in
   `~/.claude/state/ticket-flow-errors.log`. `scripts/run_hook.py` finds the Work Assistant folder (it holds

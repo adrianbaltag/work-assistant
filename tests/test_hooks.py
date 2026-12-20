@@ -16,9 +16,11 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 PLUGIN = REPO / "ticket-flow"
 sys.path.insert(0, str(PLUGIN / "scripts"))
+sys.path.insert(0, str(REPO / "tools"))
 
 import door  # noqa: E402
 import guards  # noqa: E402
+import old_layout_sample  # noqa: E402
 import session_start  # noqa: E402
 
 NOW = datetime(2026, 12, 19, 14, 30, tzinfo=timezone.utc)      # 09:30 in New York, on any laptop's clock
@@ -298,6 +300,87 @@ def test_no_brain_folder_setting_makes_session_start_say_what_to_fix(setup, tmp_
     text = session_start.text(tmp_path, home, NOW)
     assert f"Now: {STAMP}" in text
     assert "settings.ini has no brain_folder= line: add one" in text
+
+
+# ---------- session start makes the brain, and upgrades an old one (M8c) ----------
+
+TEN_CATEGORIES = ["apis", "servers", "paths", "people", "libraries", "utils", "projects", "completed_projects",
+                  "retro_issues", "ui_references"]
+NEW_BRAIN = "A new, empty brain was made at"
+
+
+def headings(index_text):
+    """The `## ` headings of an index text, in order (tests/test_old_layout_sample.py uses it too)."""
+    return [line[3:].strip() for line in index_text.splitlines() if line.startswith("## ")]
+
+
+def old_brain(brain):
+    """The work laptop's 0.2.10 brain (the sample tool's index and its 2 pages); one page saved on Windows (\\r\\n).
+    Gives {page: its bytes}."""
+    pages = {}
+    for rel, content in old_layout_sample.BRAIN_PAGES.items():
+        page = brain / rel
+        page.parent.mkdir(parents=True, exist_ok=True)
+        pages[page] = (content.replace("\n", "\r\n") if rel.startswith("people/") else content).encode("utf-8")
+        page.write_bytes(pages[page])
+    (brain / "index.md").write_bytes(old_layout_sample.OLD_INDEX.encode("utf-8"))
+    return pages
+
+
+def session_text(home, cwd, tmp_path):
+    code, answer, _ = send({"hook_event_name": "SessionStart", "cwd": str(cwd)}, home, tmp_path)
+    assert code == 0
+    return answer["hookSpecificOutput"]["additionalContext"]
+
+
+def test_session_start_makes_a_missing_brain_whose_parent_is_there(tmp_path):
+    home, brain = tmp_path / "wa", tmp_path / "Desktop" / "_2nd_brain"
+    home.mkdir()
+    brain.parent.mkdir()
+    (home / "settings.ini").write_text(f"brain_folder={brain}\n", encoding="utf-8")
+    text = session_text(home, tmp_path, tmp_path)
+    index = (brain / "index.md").read_text(encoding="utf-8")
+    assert headings(index) == TEN_CATEGORIES
+    assert all((brain / name).is_dir() for name in TEN_CATEGORIES)
+    assert "can't be found" not in text
+    assert "## ui_references" in text and str(brain) in text
+    assert (f"{NEW_BRAIN} {brain}: if your facts are in another folder, point brain_folder= in settings.ini at it, "
+            "then start a new session.") in text
+    assert NEW_BRAIN not in session_text(home, tmp_path, tmp_path)      # said once, at the start that made it
+
+
+def test_session_start_gives_an_old_brain_the_new_categories_and_keeps_every_page(tmp_path):
+    home, brain = tmp_path / "wa", tmp_path / "work_jira" / "_2nd_brain"
+    home.mkdir()
+    pages = old_brain(brain)
+    (home / "settings.ini").write_text(f"brain_folder={brain}\n", encoding="utf-8")
+    text = session_text(home, tmp_path, tmp_path)
+    index = (brain / "index.md").read_text(encoding="utf-8")
+    for name in ("projects", "retro_issues", "ui_references"):
+        assert (brain / name).is_dir()
+        assert f"## {name}" in index
+    assert all(line in index.splitlines() for line in old_layout_sample.OLD_INDEX.splitlines() if line.strip())
+    assert all(page.read_bytes() == data for page, data in pages.items())
+    assert "## retro_issues" in text and "owns the sample orders feed" in text
+    assert NEW_BRAIN not in text
+
+
+def test_session_start_with_a_brain_it_cannot_upgrade_still_starts(tmp_path, monkeypatch):
+    home, brain = tmp_path / "wa", tmp_path / "work_jira" / "_2nd_brain"
+    home.mkdir()
+    old_brain(brain)
+    (home / "settings.ini").write_text(f"brain_folder={brain}\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(REPO))
+    import second_brain
+
+    def refuse(folder):
+        raise second_brain.BrainError("Couldn't add the new folders to index.md (locked): close it in other "
+                                      "programs; the hook tries again next session.")
+    monkeypatch.setattr(second_brain, "add_categories", refuse)
+    text = session_text(home, tmp_path, tmp_path)
+    assert text.startswith("Now: ")
+    assert "Couldn't add the new folders to index.md (locked): close it in other programs" in text
+    assert "owns the sample orders feed" in text
 
 
 # ---------- the git guards ----------

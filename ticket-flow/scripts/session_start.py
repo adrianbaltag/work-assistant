@@ -3,7 +3,8 @@
     text(cwd, home, now) -> str      cwd = the session's folder, home = the Work Assistant folder (its settings.ini,
                                      brain_projects.py, second_brain.py, todos.py), now = a datetime (New York)
 
-In every folder: the time; one "Team words:" line when the brain has a GLOSSARY.md at its top; the brain index (the
+In every folder: the time; a missing brain is made and an old one gets the new categories (M8c), and a problem
+with that is one plain sentence; one "Team words:" line when the brain has a GLOSSARY.md at its top; the brain index (the
 folder map when the index is over INDEX_CHARS), with only the last LAST_HANDOFFS session handoffs; the open lines of
 todos.md, numbered, with the line that tells Claude to show them.
 In a repo: its brain folder (projects/NAME/, or the folder whose overview.md repo: line names this repo) in short:
@@ -26,6 +27,8 @@ HANDOFFS_HEADING = "## session_handoffs"
 GLOSSARY = "GLOSSARY.md"            # the team's word list, at the top of the brain
 TODO_ASK = ("In your first reply, show the user this numbered To do list and ask which one to work on, unless their "
             "first message already names the work.")
+NEW_BRAIN = ("A new, empty brain was made at {brain}: if your facts are in another folder, point brain_folder= in "
+             "settings.ini at it, then start a new session.")
 BEHIND = ("Notes behind: handoff.md is older than the newest commit of this repo. In your first reply, offer to write "
           "the missing Last update lines from the commits (git log since then), and write them only after the "
           "user's yes. Nothing is blocked.")
@@ -46,12 +49,25 @@ def text(cwd, home, now):
     if brain is None:
         return capped("\n".join(parts + [f"The second brain can't be found: {problem}"]))
     parts += [f"Second brain: {brain}. It is the source of truth: look here first (pages below).",
-              *glossary_part(brain), "", index_part(brain, second_brain)]
+              *brain_ready(brain, second_brain), *glossary_part(brain), "", index_part(brain, second_brain)]
     parts += todo_part(brain)
     repo = repo_top(cwd)
     if repo is not None:
         parts += ["", *project_part(repo, brain, (settings.get("work_repos_folder") or "").strip())]
     return capped("\n".join(parts))
+
+
+def brain_ready(brain, second_brain):
+    """Make a missing brain (make_starter) and give an old one the new categories (add_categories), on every start.
+    [] when all is well, else one plain sentence: a brain made just now (a typo in brain_folder= would make an empty
+    one), or what to do about a problem. The rest of the start text still comes."""
+    try:
+        if second_brain.make_starter(brain):
+            return [NEW_BRAIN.format(brain=brain)]
+        second_brain.add_categories(brain)
+    except second_brain.BrainError as err:
+        return [str(err)]
+    return []
 
 
 def glossary_part(brain):

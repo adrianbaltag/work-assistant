@@ -10,6 +10,8 @@ ticket start writes no starter `handoff.md` over an old ticket's own handoff, an
 parts only the old hooks used.
 Version 1.0.3: brain saves read a page or a draft saved on Windows with plain line ends, so the saved page
 gets no extra blank lines.
+Version 1.0.4: session start makes a missing brain (when the folder above it is there) and gives an old brain
+the new folders (`projects`, `retro_issues`, `ui_references`), every old page kept.
 
 It belongs to the Work Assistant app and needs its folder: `brain_projects.py`, `second_brain.py`
 and `settings.ini` live there, not in the plugin.
