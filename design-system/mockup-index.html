@@ -1,0 +1,1065 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Work Assistant: mock-up of the new look</title>
+<!--
+  MOCK-UP (redesign M7). One file, made-up data, laptop width (1440 px). Not the app: no button saves anything.
+  The real page (M8) copies its values from the :root block and the rules below.
+
+  Jump straight to a view by adding one of these to the address:
+    #dash  #completed  #card  #card-file  #card-picture  #card-page  #card-warn
+    #todo  #ideas  #ask  #slack  #new  #complete  #states
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* ---------- the look: every colour, text size, spacing step and duration is a token here ---------- */
+:root{
+  color-scheme:dark;
+  /* backgrounds: blue-black, each step a little lighter */
+  --bg:#0B0D12;            /* page */
+  --sidebar:#0E1016;       /* side bar, inputs, table header */
+  --panel:#12151C;         /* cards, the list, the open card */
+  --raised:#191D26;        /* buttons, chips, a chosen tile, your own chat bubble */
+  --hover:#161A22;         /* a row under the mouse */
+  --raised-hover:#222734;  /* a button under the mouse, the empty part of a progress bar */
+  --border:#232833;        /* hairlines around cards and between rows */
+  --border-strong:#343B4A; /* button edges, dashed boxes */
+  --overlay:#05060AB8;     /* the dark veil behind an open card */
+  --glow:#4C8DF614;        /* the faint light at the top of the page */
+  --shadow:0 24px 64px #000000A6;   /* only under things that float: the open card, the Slack list */
+  /* text */
+  --text:#E8EAEE; --text-muted:#9AA1B0;
+  --text-off:#6B7282;      /* disabled items and "—" dashes only */
+  /* the one accent: blue. Main button, chosen item, links, progress */
+  --accent:#2F6BEB; --accent-hover:#3F7BF5; --on-accent:#FFFFFF;
+  --accent-text:#8AB4FF;   /* blue words and icons on dark */
+  --accent-bar:#4C8DF6;    /* progress bars, the chosen nav item's left line */
+  --accent-soft:#4C8DF61F; --accent-line:#4C8DF666;
+  /* meaning colours: always next to a word or an icon, never alone */
+  --active:#34D399; --pending:#FBBF24; --critical:#F87171; --idea:#9AA1B0; --quiet:#67C5D6;
+  --slack:#A78BFA; --claude:#F0A07C;
+  --active-bg:#34D3991F; --active-line:#34D39959;
+  --pending-bg:#FBBF241F; --pending-line:#FBBF2459;
+  --critical-bg:#F871711F; --critical-line:#F8717159;
+  --idea-bg:#9AA1B014; --idea-line:#9AA1B040;
+  --slack-bg:#A78BFA1F; --slack-line:#A78BFA59;
+  --claude-bg:#F0A07C1A; --claude-line:#F0A07C4D;
+  /* filled buttons with white words */
+  --complete:#15803D; --complete-hover:#16914A; --on-complete:#FFFFFF;
+  --danger:#B93838; --danger-hover:#CB4545; --on-danger:#FFFFFF;
+  /* fonts: two families */
+  --sans:"Inter",system-ui,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  /* text sizes */
+  --fs-xs:11px; --fs-sm:12px; --fs-md:13px; --fs-lg:15px;
+  --fs-xl:clamp(20px,1.5vw,22px);    /* page title */
+  --fs-num:clamp(24px,1.9vw,28px);   /* the big number on a tile */
+  /* spacing: steps of 4 */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s7:28px; --s8:32px;
+  /* corners */
+  --radius:12px; --radius-sm:8px; --radius-xs:6px; --pill:999px;
+  /* sizes the page script reads to count how many rows fit */
+  --row-h:60px; --head-h:38px; --foot-h:52px;
+  --end-w:112px;           /* the row end: "In progress", "Complete" or Restore */
+  --side-w:220px; --ctl-h:36px; --ctl-h-sm:28px;
+  /* motion */
+  --fast:120ms; --slow:220ms; --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:var(--fs-md);line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4,p,ul{margin:0}
+ul{padding:0;list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button[disabled]{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+.ico{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:var(--mono)}
+.clip{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.none{color:var(--text-off)}
+.err{color:var(--critical)}
+.hint{display:block;color:var(--text-muted);font-size:var(--fs-sm);font-weight:400}
+/* small label, e.g. "HIGH · 2" */
+.lbl{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);font-weight:500}
+
+/* ---------- frame: side bar + main ---------- */
+.app{display:grid;grid-template-columns:var(--side-w) 1fr;height:100%}
+.side{background:var(--sidebar);border-right:1px solid var(--border);padding:var(--s4) var(--s3);display:flex;flex-direction:column;gap:var(--s1);min-height:0}
+.brand{display:flex;align-items:center;gap:var(--s3);padding:var(--s1) var(--s2) var(--s4);font-weight:600;font-size:var(--fs-lg);letter-spacing:-.01em}
+.logo{width:28px;height:28px;border-radius:var(--radius-sm);background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent-text);display:grid;place-items:center}
+.side .lbl{padding:var(--s4) var(--s2) var(--s1)}
+.nav{position:relative;display:flex;align-items:center;gap:var(--s3);width:100%;height:var(--ctl-h);padding:0 var(--s3);border:0;border-radius:var(--radius-sm);background:none;color:var(--text-muted);font-size:var(--fs-md);font-weight:500;text-align:left;transition:background var(--fast),color var(--fast)}
+.nav:hover:not([disabled]){background:var(--hover);color:var(--text)}
+.nav[aria-current="page"]{background:var(--accent-soft);color:var(--text)}
+.nav[aria-current="page"] .ico{color:var(--accent-text)}
+.nav[aria-current="page"]::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:var(--pill);background:var(--accent-bar)}
+.nav[disabled]{color:var(--text-off)}
+.nav.claude .ico{color:var(--claude)}
+.nav.slack .ico{color:var(--slack)}
+.nbadge,.badge{margin-left:auto;min-width:20px;height:20px;padding:0 var(--s1);border-radius:var(--pill);display:grid;place-items:center;font-size:var(--fs-xs);font-weight:600;font-variant-numeric:tabular-nums;background:var(--raised-hover);color:var(--text)}
+.nbadge.high{display:inline-flex;align-items:center;gap:2px;padding:0 var(--s2);background:var(--critical-bg);color:var(--critical);box-shadow:inset 0 0 0 1px var(--critical-line)}
+.nbadge .ico{width:10px;height:10px}
+.badge{background:var(--slack-bg);color:var(--slack);box-shadow:inset 0 0 0 1px var(--slack-line)}
+/* Slack button with something new: a soft purple edge that breathes */
+.nav.slack.glow{background:var(--slack-bg);color:var(--text);box-shadow:inset 0 0 0 1px var(--slack-line);animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.72}}
+.side .later{margin-top:auto}
+.main{min-width:0;overflow:auto;background:radial-gradient(900px 320px at 72% -80px,var(--glow),transparent 70%)}
+.content{padding:var(--s7);display:flex;flex-direction:column;gap:var(--s4);min-height:100%}
+
+/* ---------- page head ---------- */
+.dash-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4)}
+.date{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);font-weight:500}
+.dash-head h2{font-size:var(--fs-xl);font-weight:600;letter-spacing:-.015em;line-height:1.3}
+.summary{color:var(--text-muted)}
+.summary b{font-weight:500}
+.actions{display:flex;gap:var(--s2)}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);height:var(--ctl-h);padding:0 var(--s4);border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--raised);font-size:var(--fs-md);font-weight:500;white-space:nowrap;transition:background var(--fast),border-color var(--fast),transform var(--fast)}
+.btn:hover{background:var(--raised-hover)}
+.btn:active{transform:scale(.98)}
+.btn.sm{height:var(--ctl-h-sm);padding:0 var(--s3);font-size:var(--fs-sm)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn.claude{background:var(--claude-bg);border-color:var(--claude-line);color:var(--claude)}
+.btn.claude:hover{border-color:var(--claude)}
+.btn.complete{background:var(--complete);border-color:var(--complete);color:var(--on-complete)}
+.btn.complete:hover{background:var(--complete-hover);border-color:var(--complete-hover)}
+.btn.danger{color:var(--critical);border-color:var(--critical-line)}
+.btn.danger:hover{background:var(--critical-bg)}
+.btn.danger.solid{background:var(--danger);border-color:var(--danger);color:var(--on-danger)}
+.btn.danger.solid:hover{background:var(--danger-hover);border-color:var(--danger-hover)}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent-text);font-size:var(--fs-sm);font-weight:500}
+.linkbtn:hover{text-decoration:underline}
+.x,.ticon{width:var(--ctl-h-sm);height:var(--ctl-h-sm);flex:none;display:grid;place-items:center;border:0;border-radius:var(--radius-xs);background:none;color:var(--text-muted);transition:background var(--fast),color var(--fast)}
+.x:hover,.ticon:hover{background:var(--raised-hover);color:var(--text)}
+.ticon.tdel:hover{background:var(--critical-bg);color:var(--critical)}
+
+/* ---------- inputs ---------- */
+input,select,textarea{background:var(--sidebar);border:1px solid var(--border);border-radius:var(--radius-sm);padding:0 var(--s3);height:var(--ctl-h);font-size:var(--fs-md);transition:border-color var(--fast),background var(--fast)}
+textarea{height:auto;padding:var(--s2) var(--s3);resize:none;line-height:1.5}
+input::placeholder,textarea::placeholder{color:var(--text-off)}
+input:hover,select:hover,textarea:hover{border-color:var(--border-strong)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent-bar);box-shadow:0 0 0 3px var(--accent-soft)}
+select{padding-right:var(--s2)}
+label{display:flex;flex-direction:column;gap:var(--s1);font-size:var(--fs-sm);font-weight:500;color:var(--text-muted)}
+label input,label select,label textarea{color:var(--text)}
+
+/* ---------- the 5 tiles (they are the tabs) ---------- */
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--s3)}
+.tiles button{position:relative;display:flex;flex-direction:column;gap:var(--s1);align-items:flex-start;padding:var(--s3) var(--s4);border:1px solid var(--border);border-radius:var(--radius);background:var(--panel);text-align:left;overflow:hidden;transition:background var(--fast),border-color var(--fast)}
+.tiles button:hover{border-color:var(--border-strong)}
+.tiles .tl{display:flex;align-items:center;gap:var(--s2);font-size:var(--fs-sm);color:var(--text-muted);font-weight:500}
+.tiles .dot{width:6px;height:6px;border-radius:var(--pill);background:var(--c)}
+.tiles .n{font-size:var(--fs-num);font-weight:600;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--c)}
+.tiles button[aria-selected="true"]{background:var(--raised);border-color:var(--border-strong)}
+.tiles button[aria-selected="true"] .tl{color:var(--text)}
+.tiles button[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--c)}
+.tiles button.zero .n{color:var(--text-off)}
+
+/* ---------- search and filters ---------- */
+.toolbar{display:flex;align-items:center;gap:var(--s2)}
+.search{position:relative;flex:1;max-width:420px}
+.search .ico{position:absolute;left:var(--s3);top:10px;color:var(--text-muted)}
+.search input{width:100%;padding-left:var(--s8)}
+.toolbar select{color:var(--text-muted)}
+.toolbar .on{border-color:var(--accent-line);color:var(--text)}
+
+/* ---------- the list ---------- */
+.plist{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.prow-wrap{display:grid;grid-template-columns:1fr var(--end-w);border-top:1px solid var(--border);transition:background var(--fast)}
+.prow-wrap:hover{background:var(--hover)}
+.plist.anim .prow-wrap{animation:rowin var(--slow) var(--ease) both}
+@keyframes rowin{from{opacity:0;transform:translateY(6px)}}
+.prow{display:grid;grid-template-columns:minmax(0,3.2fr) 92px 88px minmax(0,1.5fr) minmax(0,1.4fr) minmax(0,1.3fr) 100px;gap:var(--s3);align-items:center;height:var(--row-h);padding:0 var(--s3) 0 var(--s4);border:0;background:none;text-align:left;width:100%}
+.prow.head{height:var(--head-h);background:var(--sidebar);padding-right:calc(var(--s3) + var(--end-w))}
+.prow.done,.prow.cdone{grid-template-columns:minmax(0,1.4fr) 120px minmax(0,2.4fr)}
+.prow .c{min-width:0;display:flex;flex-direction:column;gap:2px}
+.pname{font-weight:500;font-size:var(--fs-md)}
+.pline{display:flex;align-items:center;gap:var(--s2);min-width:0}
+.pjira{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-muted);white-space:nowrap}
+.pline.pjira>span:first-child{flex:none}
+.pgit{display:flex;align-items:center;gap:var(--s1);min-width:0}
+.pgit .ico{width:12px;height:12px}
+/* the red "notes are behind" label: handoff.md is older than the newest commit */
+.behind{flex:none;display:inline-flex;align-items:center;gap:var(--s1);height:18px;padding:0 var(--s2);border-radius:var(--radius-xs);background:var(--critical-bg);border:1px solid var(--critical-line);color:var(--critical);font-size:var(--fs-xs);font-weight:600}
+.behind .ico{width:11px;height:11px}
+/* status: a tinted pill with a dot */
+.pill{align-self:flex-start;display:inline-flex;align-items:center;gap:var(--s2);height:22px;padding:0 var(--s2) 0 var(--s2);border-radius:var(--pill);border:1px solid var(--c-line);background:var(--c-bg);color:var(--c);font-size:var(--fs-sm);font-weight:500;text-transform:capitalize;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:var(--pill);background:var(--c)}
+.st-active{--c:var(--active);--c-bg:var(--active-bg);--c-line:var(--active-line)}
+.st-pending{--c:var(--pending);--c-bg:var(--pending-bg);--c-line:var(--pending-line)}
+.st-idea,.pill.plain{--c:var(--idea);--c-bg:var(--idea-bg);--c-line:var(--idea-line)}
+.pill.plain{text-transform:none}
+.pill.plain::before{display:none}
+/* priority: three small bars and the word */
+.prio{display:inline-flex;align-items:center;gap:var(--s2);font-size:var(--fs-sm);font-weight:500;text-transform:capitalize;color:var(--text-muted)}
+.prio .bars{display:flex;align-items:flex-end;gap:2px;height:12px}
+.prio .bars i{width:3px;border-radius:1px;background:var(--border-strong)}
+.prio .bars i:nth-child(1){height:5px}.prio .bars i:nth-child(2){height:8px}.prio .bars i:nth-child(3){height:12px}
+.pr-normal .bars i:nth-child(1){background:var(--text-muted)}
+.pr-high{color:var(--text)}
+.pr-high .bars i:nth-child(-n+2){background:var(--pending)}
+.pr-critical{color:var(--critical)}
+.pr-critical .bars i{background:var(--critical)}
+/* a milestone cell: "M3 of 5" + a thin bar, the name under it */
+.mline{display:flex;align-items:center;gap:var(--s2)}
+.mnum{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-muted);white-space:nowrap}
+.mbar{width:48px;height:4px;border-radius:var(--pill);background:var(--raised-hover);overflow:hidden}
+.mbar i{display:block;height:100%;width:var(--p);border-radius:var(--pill);background:var(--accent-bar)}
+.mbar.full i{background:var(--active)}
+.next .clip{color:var(--text)}
+.blk{font-size:var(--fs-sm);color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.by{font-family:var(--mono);font-size:var(--fs-xs);color:var(--pending);margin-right:var(--s2)}
+.ago{font-size:var(--fs-sm);color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ago.q{display:inline-flex;align-items:center;gap:var(--s1);color:var(--quiet);font-weight:500}
+.ago.q .ico{width:12px;height:12px}
+/* the row end */
+.pend{display:flex;align-items:center;justify-content:flex-end;padding-right:var(--s4)}
+.wait{font-size:var(--fs-sm);color:var(--text-muted)}
+button.pend{border:0;background:none}
+.go{display:inline-flex;align-items:center;gap:var(--s1);height:var(--ctl-h-sm);padding:0 var(--s3);border-radius:var(--radius-sm);background:var(--active-bg);border:1px solid var(--active-line);color:var(--active);font-size:var(--fs-sm);font-weight:600;transition:background var(--fast),color var(--fast)}
+button.pend:hover .go{background:var(--complete);border-color:var(--complete);color:var(--on-complete)}
+.pfoot{display:flex;align-items:center;justify-content:space-between;height:var(--foot-h);padding:0 var(--s4);border-top:1px solid var(--border);color:var(--text-muted);font-size:var(--fs-sm)}
+.pager{display:flex;align-items:center;gap:var(--s1)}
+.pager button{min-width:var(--ctl-h-sm);height:var(--ctl-h-sm);padding:0 var(--s2);border:1px solid transparent;border-radius:var(--radius-xs);background:none;color:var(--text-muted);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
+.pager button:hover:not([disabled]){background:var(--raised-hover);color:var(--text)}
+.pager button[aria-current="page"]{background:var(--raised);border-color:var(--border-strong);color:var(--text)}
+.pager button[disabled]{color:var(--text-off)}
+
+/* ---------- messages ---------- */
+.alert{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s3) var(--s4);border-radius:var(--radius-sm);border:1px solid var(--c-line);background:var(--c-bg);font-size:var(--fs-sm)}
+.alert b{color:var(--c)}
+.alert.warn{--c:var(--pending);--c-bg:var(--pending-bg);--c-line:var(--pending-line)}
+.alert.bad{--c:var(--critical);--c-bg:var(--critical-bg);--c-line:var(--critical-line)}
+.alert.has-x{flex-direction:row;align-items:center;justify-content:space-between}
+.row{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.empty,.nomatch,.tempty{display:flex;flex-direction:column;align-items:center;gap:var(--s2);padding:var(--s8);border:1px dashed var(--border-strong);border-radius:var(--radius);color:var(--text-muted);text-align:center}
+.empty b,.nomatch b,.tempty b{color:var(--text);font-size:var(--fs-lg);font-weight:600}
+.nomatch{border:0;border-top:1px solid var(--border);border-radius:0}
+.tempty .circle{width:40px;height:40px;border-radius:var(--pill);display:grid;place-items:center;background:var(--active-bg);color:var(--active)}
+.toast{display:inline-flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s4);border-radius:var(--radius-sm);background:var(--raised);border:1px solid var(--border-strong);box-shadow:var(--shadow);font-size:var(--fs-md)}
+.toast .ico{color:var(--active)}
+
+/* ---------- To do and Ideas ---------- */
+.todo-col{display:flex;flex-direction:column;gap:var(--s3);width:100%;max-width:820px}
+.todo-add{display:flex;align-items:flex-start;gap:var(--s2);padding:var(--s2);background:var(--panel);border:1px solid var(--border);border-radius:var(--radius)}
+.todo-add textarea{flex:1;border-color:transparent;background:none;min-height:var(--ctl-h)}
+.tcard{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.thead{display:flex;align-items:center;gap:var(--s2);height:var(--head-h);padding:0 var(--s4);background:var(--sidebar);border-bottom:1px solid var(--border)}
+.thead .ico{color:var(--critical);width:13px;height:13px}
+.lbl.crit{color:var(--critical)}
+.thead .clear,.tconfirm{margin-left:auto}
+.btn.clear{height:24px;padding:0 var(--s2);font-size:var(--fs-xs)}
+.trow,.irow{display:flex;align-items:center;gap:var(--s3);min-height:44px;padding:var(--s2) var(--s3) var(--s2) var(--s4);border-top:1px solid var(--border);transition:background var(--fast)}
+.trow:first-child,.irow:first-child{border-top:0}
+.trow:hover,.irow:hover{background:var(--hover)}
+.tcheck{width:18px;height:18px;flex:none;display:grid;place-items:center;padding:0;border:1.5px solid var(--border-strong);border-radius:var(--radius-xs);background:none;color:var(--on-accent);transition:background var(--fast),border-color var(--fast)}
+.tcheck:hover{border-color:var(--accent-bar)}
+.tcheck[aria-checked="true"]{background:var(--accent);border-color:var(--accent)}
+.tcheck .ico{width:12px;height:12px;stroke-width:2}
+.ttext{flex:1;min-width:0}
+.tcard.done .ttext{color:var(--text-off);text-decoration:line-through}
+.tflag.on{color:var(--critical)}
+.tflag.on .ico{fill:var(--critical)}
+.tedit{display:inline-flex;align-items:center;gap:var(--s1);height:var(--ctl-h-sm);padding:0 var(--s2);border:0;border-radius:var(--radius-xs);background:none;color:var(--text-muted);font-size:var(--fs-sm)}
+.tedit:hover{background:var(--raised-hover);color:var(--text)}
+.tedit .ico{width:13px;height:13px}
+.trow.editing{background:var(--raised);align-items:flex-start}
+.tfield{flex:1;display:flex;flex-direction:column;gap:var(--s1)}
+.tconfirm{display:flex;align-items:center;gap:var(--s2);font-size:var(--fs-sm)}
+.tconfirm .btn{height:var(--ctl-h-sm);padding:0 var(--s3);font-size:var(--fs-sm)}
+.tconfirm .q{color:var(--critical);font-weight:500}
+.idea-help{color:var(--text-muted);font-size:var(--fs-sm);padding:0 var(--s2)}
+.irow{align-items:flex-start;padding-top:var(--s3);padding-bottom:var(--s3)}
+.itext{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ihead{display:flex;align-items:baseline;gap:var(--s3)}
+.iname{font-weight:600}
+.idate{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-muted)}
+.idetails{color:var(--text-muted)}
+.irow.asking{background:var(--critical-bg)}
+
+/* ---------- Ask Claude (the page, and the right side of an open card) ---------- */
+.ask-box{flex:1;display:flex;flex-direction:column;width:100%;max-width:860px;min-height:0;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.c-head{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s4);border-bottom:1px solid var(--border)}
+.c-head b{display:block;font-size:var(--fs-md);font-weight:600}
+.c-head small{color:var(--text-muted);font-size:var(--fs-sm)}
+.spark{width:28px;height:28px;flex:none;border-radius:var(--radius-sm);display:grid;place-items:center;background:var(--claude-bg);border:1px solid var(--claude-line);color:var(--claude)}
+.c-log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:var(--s3);padding:var(--s4)}
+.msg{max-width:88%;line-height:1.55}
+.msg.you{align-self:flex-end;background:var(--raised);border:1px solid var(--border);border-radius:var(--radius) var(--radius) var(--s1) var(--radius);padding:var(--s2) var(--s3)}
+.msg.claude{align-self:flex-start;display:flex;flex-direction:column;gap:var(--s2)}
+.msg.claude li{padding-left:var(--s4);position:relative}
+.proposal ul{display:flex;flex-direction:column;gap:var(--s2)}
+.msg.claude li::before{content:"";position:absolute;left:var(--s1);top:9px;width:4px;height:4px;border-radius:var(--pill);background:var(--claude)}
+.proposal{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s3);border-radius:var(--radius-sm);background:var(--claude-bg);border:1px solid var(--claude-line);font-size:var(--fs-sm)}
+.proposal b{color:var(--claude)}
+.proposal .k{display:block;font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-muted)}
+.proposal s{color:var(--text-off)}
+.proposal summary{cursor:pointer}
+.proposal summary .k{display:inline}
+.note-text{margin-top:var(--s1);padding:var(--s2);border-radius:var(--radius-xs);background:var(--panel);font-family:var(--mono);font-size:var(--fs-xs)}
+.c-foot{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s3) var(--s4) var(--s4);border-top:1px solid var(--border)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.chip{height:var(--ctl-h-sm);padding:0 var(--s3);border:1px solid var(--border);border-radius:var(--radius-xs);background:var(--raised);color:var(--text-muted);font-size:var(--fs-sm);transition:background var(--fast),color var(--fast),border-color var(--fast)}
+.chip:hover{background:var(--raised-hover);color:var(--text);border-color:var(--border-strong)}
+.c-note{color:var(--text-muted);font-size:var(--fs-sm)}
+.c-ask{display:flex;gap:var(--s2)}
+.c-ask input{flex:1;min-width:0}
+
+/* ---------- Slack: the button's list ---------- */
+.slack-wrap{position:relative}
+.slack-dd{position:absolute;left:calc(100% + var(--s3));top:0;z-index:30;width:400px;background:var(--panel);border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;animation:pop var(--slow) var(--ease)}
+@keyframes pop{from{opacity:0;transform:translateX(-6px)}}
+.dd-head{display:flex;align-items:baseline;justify-content:space-between;padding:var(--s3) var(--s4);border-bottom:1px solid var(--border)}
+.dd-head small{color:var(--text-muted);font-size:var(--fs-sm)}
+.dd-label{padding:var(--s3) var(--s4) var(--s1);font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);font-weight:500}
+.dd-item{display:flex;gap:var(--s3);padding:var(--s2) var(--s4);color:inherit;text-decoration:none;transition:background var(--fast)}
+.dd-item:hover{background:var(--hover)}
+.av{width:28px;height:28px;flex:none;border-radius:var(--pill);display:grid;place-items:center;background:var(--slack-bg);color:var(--slack);font-size:var(--fs-xs);font-weight:600}
+.dd-txt{flex:1;min-width:0;font-size:var(--fs-sm)}
+.dd-txt b{font-weight:600;font-size:var(--fs-md)}
+.dd-where{color:var(--text-muted)}
+.dd-tag{margin-left:var(--s2);padding:1px var(--s2);border-radius:var(--radius-xs);background:var(--slack-bg);color:var(--slack);font-family:var(--mono);font-size:var(--fs-xs)}
+.dd-msg{display:block;color:var(--text-muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dd-ago{flex:none;color:var(--text-muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.dd-older{padding:var(--s2) var(--s4) var(--s3);color:var(--text-muted);font-size:var(--fs-sm)}
+
+/* ---------- the open card, New project, Move to Completed ---------- */
+.overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--overlay);animation:fade var(--slow) var(--ease)}
+@keyframes fade{from{opacity:0}}
+.modal{display:flex;flex-direction:column;width:min(1360px,96vw);height:min(840px,93vh);background:var(--panel);border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;animation:rise var(--slow) var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.modal.small{width:min(520px,94vw);height:auto;max-height:92vh}
+.m-head{display:flex;align-items:flex-start;gap:var(--s2);padding:var(--s4) var(--s5);border-bottom:1px solid var(--border)}
+.m-head .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--s1)}
+.m-head .path{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-muted)}
+.m-head h2{font-size:var(--fs-xl);font-weight:600;letter-spacing:-.015em;line-height:1.3}
+.pills{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2);padding-top:var(--s1)}
+.pills .pill{align-self:center}
+.m-body{flex:1;min-height:0;display:grid;grid-template-columns:248px minmax(0,1fr) 372px}
+.col{min-height:0;overflow:auto;display:flex;flex-direction:column}
+#m-tree{background:var(--sidebar);border-right:1px solid var(--border);padding:var(--s3);gap:2px}
+#m-view{padding:var(--s4) var(--s5) 0;gap:var(--s4)}
+#m-claude{border-left:1px solid var(--border)}
+.tree-actions{display:flex;gap:var(--s2);padding-bottom:var(--s2)}
+.tree-actions .btn{flex:1}
+.item{display:flex;align-items:center;gap:var(--s2);width:100%;height:30px;padding:0 var(--s2);border:0;border-radius:var(--radius-xs);background:none;color:var(--text-muted);font-size:var(--fs-sm);text-align:left;transition:background var(--fast),color var(--fast)}
+.item:hover{background:var(--hover);color:var(--text)}
+.item[aria-current="true"]{background:var(--accent-soft);color:var(--text)}
+.item[aria-current="true"] .ico{color:var(--accent-text)}
+.item .ico{width:14px;height:14px}
+.item .nm{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.item .ext{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-muted)}
+.item.ov{font-weight:500;color:var(--text)}
+.folder{display:flex;justify-content:space-between;padding:var(--s3) var(--s2) var(--s1);font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-muted)}
+.newfile{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s3);margin-bottom:var(--s2);background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm)}
+.newfile input,.newfile select{height:var(--ctl-h-sm);font-size:var(--fs-sm)}
+.drop{margin-top:auto;padding:var(--s3);border:1px dashed var(--border-strong);border-radius:var(--radius-sm);color:var(--text-muted);font-size:var(--fs-sm);text-align:center}
+.v-head{display:flex;align-items:baseline;gap:var(--s3)}
+.v-head h3{font-size:var(--fs-lg);font-weight:600}
+.v-head .meta{color:var(--text-muted);font-size:var(--fs-sm)}
+.v-head input{flex:1;min-width:160px;align-self:center}
+.box{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s3) var(--s4);background:var(--sidebar);border:1px solid var(--border);border-radius:var(--radius-sm)}
+.box h4{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);font-weight:500}
+.box textarea{background:var(--panel)}
+.blocked{font-size:var(--fs-sm);color:var(--text)}
+.box.facts{display:grid;grid-template-columns:84px 1fr;gap:var(--s2) var(--s3);align-items:center}
+.box.facts h4{grid-column:1/-1}
+.facts .k{color:var(--text-muted);font-size:var(--fs-sm)}
+.grid,.pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+.pair .box{align-content:start;justify-content:flex-start}
+.grid .wide{grid-column:1/-1}
+.log{display:flex;flex-direction:column}
+.log li{display:grid;grid-template-columns:84px 1fr;gap:var(--s3);padding:var(--s2) 0;border-top:1px solid var(--border);font-size:var(--fs-sm)}
+.log li:first-child{border-top:0}
+.who{font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-muted);padding-top:2px}
+.editor{flex:1;min-height:220px;font-family:var(--mono);font-size:var(--fs-sm);line-height:1.6;padding:var(--s3) var(--s4)}
+.editor[readonly]{color:var(--text-muted)}
+.imgprev{flex:1;min-height:220px;display:grid;place-items:center;padding:var(--s4);background:var(--sidebar);border:1px solid var(--border);border-radius:var(--radius-sm)}
+.imgprev svg{width:min(520px,100%);height:auto;border-radius:var(--radius-xs);border:1px solid var(--border)}
+.shot-bg{fill:var(--panel)}.shot-bar{fill:var(--raised-hover)}.shot-line{fill:var(--border-strong)}.shot-err{fill:var(--critical-bg);stroke:var(--critical-line)}
+/* warnings and Save: stuck to the bottom of the middle column, always in view */
+.savebar{position:sticky;bottom:0;margin-top:auto;display:flex;flex-direction:column;gap:var(--s2);padding:var(--s3) 0 var(--s4);background:var(--panel);border-top:1px solid var(--border)}
+.foot{display:flex;align-items:center;gap:var(--s2)}
+.foot .sp{flex:1}
+.np-body{display:flex;flex-direction:column;gap:var(--s3);padding:var(--s4) var(--s5);overflow:auto}
+.np-check{flex-direction:row;align-items:flex-start;gap:var(--s2);color:var(--text)}
+.np-check input{width:16px;height:16px;padding:0;margin-top:2px;accent-color:var(--accent)}
+.np-work-fields{display:flex;flex-direction:column;gap:var(--s3)}
+.np-foot{display:flex;justify-content:flex-end;padding:var(--s3) var(--s5) var(--s4);border-top:1px solid var(--border)}
+
+/* ---------- the "small parts" sheet (mock-up only: #states) ---------- */
+.states{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4);max-width:1100px}
+.states>div{display:flex;flex-direction:column;gap:var(--s2)}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<!-- The icons: small line drawings, drawn once here and used by name below. -->
+<svg hidden>
+  <symbol id="i-dash" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="M5.6 8.2l1.7 1.7 3.2-3.5"/></symbol>
+  <symbol id="i-idea" viewBox="0 0 16 16"><path d="M5.8 11.5h4.4M6.4 14h3.2M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></symbol>
+  <symbol id="i-claude" viewBox="0 0 16 16"><path d="M8 2v12M2.8 5l10.4 6M2.8 11l10.4-6"/></symbol>
+  <symbol id="i-slack" viewBox="0 0 16 16"><path d="M6.3 2.5l-1.1 11M10.8 2.5l-1.1 11M2.8 6h11M2.2 10h11"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 9l5.5-4.5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7.2" cy="7.2" r="4.4"/><path d="M13.5 13.5l-3-3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.6"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 16 16"><path d="M4 14V2.5M4 3h7.5l-1.6 2.7L11.5 8.5H4"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 16 16"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M13 8H3M7 4L3 8l4 4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5c0-.6.4-1 1-1h3l1.5 1.5H13c.6 0 1 .4 1 1v6c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2h5l3 3v8.5a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5zM9 2v3h3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.7" cy="6.5" r="1"/><path d="M2.5 11.5l3.5-3 2.5 2 2-1.5 3 2.5"/></symbol>
+  <symbol id="i-fields" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 16 16"><path d="M8 10.5V3M5 5.5l3-3 3 3M3 10.5v2c0 .6.4 1 1 1h8c.6 0 1-.4 1-1v-2"/></symbol>
+  <symbol id="i-out" viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V12c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1V6c0-.6.4-1 1-1h2.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.9v.1"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2zM8 6.5v3M8 11.3v.1"/></symbol>
+  <symbol id="i-git" viewBox="0 0 16 16"><circle cx="4.5" cy="3.8" r="1.6"/><circle cx="4.5" cy="12.2" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M4.5 5.4v5.2M11.5 7.1c0 2.2-2.5 2.4-5.4 3.1"/></symbol>
+  <symbol id="i-quiet" viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3 5.5 5.5 0 1 0 13 9.6z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- ================= side bar ================= -->
+  <nav class="side" aria-label="App sections">
+    <div class="brand"><span class="logo" aria-hidden="true"><svg class="ico"><use href="#i-dash"/></svg></span>Work Assistant</div>
+    <div class="lbl">Work</div>
+    <button class="nav" data-page="dash" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-dash"/></svg>Dashboard</button>
+    <button class="nav" data-page="todo"><svg class="ico" aria-hidden="true"><use href="#i-todo"/></svg>To do<span class="nbadge high" id="todo-n" title="6 open, 2 of them high"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg>6</span></button>
+    <button class="nav" data-page="ideas"><svg class="ico" aria-hidden="true"><use href="#i-idea"/></svg>Ideas</button>
+    <div class="lbl">Assistant</div>
+    <button class="nav claude" data-page="ask"><svg class="ico" aria-hidden="true"><use href="#i-claude"/></svg>Ask Claude</button>
+    <div class="lbl">Messages</div>
+    <div class="slack-wrap">
+      <button class="nav slack glow" id="nav-slack" aria-haspopup="true" aria-expanded="false" aria-controls="slack-dd"><svg class="ico" aria-hidden="true"><use href="#i-slack"/></svg><span id="slack-label">Slack</span><span class="badge" id="slack-n">4</span></button>
+      <div class="slack-dd" id="slack-dd" hidden>
+        <div class="dd-head"><b>Slack</b><small>Click one to open it in Slack</small></div>
+        <div class="dd-list">
+          <div class="dd-label">Mentions · 2</div>
+          <a class="dd-item" href="#slack" title="Open in Slack"><span class="av">PR</span>
+            <span class="dd-txt"><b>Priya R.</b> <span class="dd-where">in #demo-team</span><span class="dd-tag">DEMO-118</span><span class="dd-msg">@you the firewall rule is in, can you run the backup again?</span></span>
+            <span class="dd-ago">4 min</span></a>
+          <a class="dd-item" href="#slack" title="Open in Slack"><span class="av">TL</span>
+            <span class="dd-txt"><b>Tom L.</b> <span class="dd-where">in #demo-changes</span><span class="dd-msg">@you is the port audit done for Friday?</span></span>
+            <span class="dd-ago">1 h</span></a>
+          <div class="dd-label">Direct messages · 2</div>
+          <a class="dd-item" href="#slack" title="Open in Slack"><span class="av">DK</span>
+            <span class="dd-txt"><b>Dana K.</b> <span class="dd-where">+2 more</span><span class="dd-msg">Northeast markets only. Can you confirm the columns today?</span></span>
+            <span class="dd-ago">12 min</span></a>
+          <a class="dd-item" href="#slack" title="Open in Slack"><span class="av">ML</span>
+            <span class="dd-txt"><b>Maya L.</b> <span class="dd-where">group DM</span><span class="dd-msg">Sharing the March circuit file in a minute.</span></span>
+            <span class="dd-ago">2 h</span></a>
+          <div class="dd-older">+3 older: open Slack to see them</div>
+        </div>
+      </div>
+    </div>
+    <div class="later">
+      <div class="lbl">Coming later</div>
+      <button class="nav" type="button" disabled aria-disabled="true"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg>Morning brief</button>
+      <button class="nav" type="button" disabled aria-disabled="true"><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg>Calendar</button>
+    </div>
+  </nav>
+
+  <main class="main">
+    <!-- ================= Dashboard ================= -->
+    <section class="content" id="page-dash">
+      <div class="dash-head">
+        <div>
+          <div class="date" id="date">Sunday · 20 December 2026</div>
+          <h2>Your projects</h2>
+          <p class="summary" id="summary">10 open · <b style="color:var(--critical)">1 critical</b> · <b style="color:var(--pending)">3 pending</b> · <b style="color:var(--quiet)">2 gone quiet</b> · <b style="color:var(--active)">1 ready to complete</b></p>
+        </div>
+        <div class="actions">
+          <button class="btn claude" data-page="ask"><svg class="ico" aria-hidden="true"><use href="#i-claude"/></svg>Ask Claude</button>
+          <button class="btn primary" id="new-project" data-open="np"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New project</button>
+        </div>
+      </div>
+
+      <div class="tiles" role="tablist" id="tabs">
+        <button role="tab" data-tab="all" aria-selected="true" style="--c:var(--text)"><span class="tl">All open</span><span class="n">10</span></button>
+        <button role="tab" data-tab="critical" aria-selected="false" style="--c:var(--critical)"><span class="tl"><span class="dot"></span>Critical</span><span class="n">1</span></button>
+        <button role="tab" data-tab="pending" aria-selected="false" style="--c:var(--pending)"><span class="tl"><span class="dot"></span>Pending</span><span class="n">3</span></button>
+        <button role="tab" data-tab="quiet" aria-selected="false" style="--c:var(--quiet)"><span class="tl"><span class="dot"></span>Gone quiet</span><span class="n">2</span></button>
+        <button role="tab" data-tab="completed" aria-selected="false" style="--c:var(--active)"><span class="tl"><span class="dot"></span>Completed</span><span class="n">3</span></button>
+      </div>
+
+      <div class="toolbar">
+        <label class="search"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="search" id="dash-q" placeholder="Search name, ticket, working on, next step…" aria-label="Search projects" autocomplete="off"></label>
+        <select id="dash-status" aria-label="Status filter"><option value="">Any status</option><option>Active</option><option>Pending</option></select>
+        <select id="dash-prio" aria-label="Priority filter"><option value="">Any priority</option><option>Critical</option><option>High</option><option>Normal</option></select>
+        <button class="linkbtn" id="dash-clear">Clear filters</button>
+      </div>
+
+      <div id="list">
+        <!-- the open projects, critical first -->
+        <div class="plist" id="list-open">
+          <div class="prow head"><span class="lbl">Project</span><span class="lbl">Status</span><span class="lbl">Priority</span><span class="lbl">Working on</span><span class="lbl">Next step</span><span class="lbl">Blocked by</span><span class="lbl">Updated</span></div>
+
+          <div class="prow-wrap" data-in="all critical">
+            <button type="button" class="prow" data-open="ov">
+              <span class="c"><span class="pline"><span class="pname clip">Late orders report</span><span class="behind" title="handoff.md is older than the newest commit"><svg class="ico" aria-hidden="true"><use href="#i-warn"/></svg>notes are behind</span></span>
+                <span class="pline pjira"><span>DEMO-101</span><span class="pgit clip" title="last commit · branch · files not committed"><svg class="ico" aria-hidden="true"><use href="#i-git"/></svg><span class="clip">355ae38 · main · 2 unsaved</span></span></span></span>
+              <span class="c"><span class="pill st-active">active</span></span>
+              <span class="c"><span class="prio pr-critical"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>critical</span></span>
+              <span class="c next"><span class="mline"><span class="mnum">M3 of 5</span><span class="mbar" style="--p:40%" aria-hidden="true"><i></i></span></span><span class="clip">the hourly job</span></span>
+              <span class="c next"><span class="mnum">M4 of 5</span><span class="clip">email the report</span></span>
+              <span class="c"><span class="none">—</span></span>
+              <span class="c"><span class="ago">today</span></span>
+            </button><span class="pend" title="Claude has not closed this ticket yet"><span class="wait">In progress</span></span>
+          </div>
+
+          <div class="prow-wrap" data-in="all pending">
+            <button type="button" class="prow" data-open="ov">
+              <span class="c"><span class="pline"><span class="pname clip">Router config backup</span></span>
+                <span class="pline pjira"><span>DEMO-118</span><span class="pgit clip"><svg class="ico" aria-hidden="true"><use href="#i-git"/></svg><span class="clip">9c1e7f2 · fix/retry · clean</span></span></span></span>
+              <span class="c"><span class="pill st-pending">pending</span></span>
+              <span class="c"><span class="prio pr-high"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>high</span></span>
+              <span class="c next"><span class="mline"><span class="mnum">M2 of 4</span><span class="mbar" style="--p:25%" aria-hidden="true"><i></i></span></span><span class="clip">retry on timeout</span></span>
+              <span class="c next"><span class="mnum">M3 of 4</span><span class="clip">the restore test</span></span>
+              <span class="c"><span class="blk"><span class="by">you</span>waiting for the firewall rule</span></span>
+              <span class="c"><span class="ago">2 days ago</span></span>
+            </button><span class="pend"><span class="wait">In progress</span></span>
+          </div>
+
+          <div class="prow-wrap" data-in="all quiet">
+            <button type="button" class="prow" data-open="ov">
+              <span class="c"><span class="pline"><span class="pname clip">Switch inventory sync</span></span>
+                <span class="pline pjira"><span>DEMO-097</span><span class="pgit clip"><svg class="ico" aria-hidden="true"><use href="#i-git"/></svg><span class="clip">4fa2c80 · main · 5 unsaved</span></span></span></span>
+              <span class="c"><span class="pill st-active">active</span></span>
+              <span class="c"><span class="prio pr-high"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>high</span></span>
+              <span class="c next"><span class="mline"><span class="mnum">M4 of 6</span><span class="mbar" style="--p:50%" aria-hidden="true"><i></i></span></span><span class="clip">compare with the last run</span></span>
+              <span class="c next"><span class="mnum">M5 of 6</span><span class="clip">the weekly email</span></span>
+              <span class="c"><span class="none">—</span></span>
+              <span class="c"><span class="ago q" title="Gone quiet: nothing new for a while"><svg class="ico" aria-hidden="true"><use href="#i-quiet"/></svg>16 days ago</span></span>
+            </button><span class="pend"><span class="wait">In progress</span></span>
+          </div>
+
+          <div class="prow-wrap" data-in="all">
+            <button type="button" class="prow" data-open="ov">
+              <span class="c"><span class="pline"><span class="pname clip">Port audit script</span></span>
+                <span class="pline pjira"><span>DEMO-124</span><span class="pgit clip"><svg class="ico" aria-hidden="true"><use href="#i-git"/></svg><span class="clip">71b0a4d · main · clean</span></span></span></span>
+              <span class="c"><span class="pill st-active">active</span></span>
+              <span class="c"><span class="prio pr-normal"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>normal</span></span>
+              <span class="c next"><span class="mline"><span class="mnum">6 of 6 done</span><span class="mbar full" style="--p:100%" aria-hidden="true"><i></i></span></span><span class="clip">closed with the creator</span></span>
+              <span class="c next"><span class="none">—</span></span>
+              <span class="c"><span class="none">—</span></span>
+              <span class="c"><span class="ago">1 day ago</span></span>
+            </button><button type="button" class="pend" data-open="cp" title="Move to Completed" aria-label="Complete Port audit script: move it to Completed"><span class="go"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Complete</span></button>
+          </div>
+
+          <div class="prow-wrap" data-in="all pending">
+            <button type="button" class="prow" data-open="ov">
+              <span class="c"><span class="pline"><span class="pname clip">Ticket export to CSV</span></span>
+                <span class="pline pjira"><span>DEMO-131</span><span class="pgit clip"><svg class="ico" aria-hidden="true"><use href="#i-git"/></svg><span class="clip">e02d9b6 · main · clean</span></span></span></span>
+              <span class="c"><span class="pill st-pending">pending</span></span>
+              <span class="c"><span class="prio pr-normal"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>normal</span></span>
+              <span class="c next"><span class="mline"><span class="mnum">M1 of 3</span><span class="mbar" style="--p:0%" aria-hidden="true"><i></i></span></span><span class="clip">the column list</span></span>
+              <span class="c next"><span class="mnum">M2 of 3</span><span class="clip">the export job</span></span>
+              <span class="c"><span class="blk"><span class="by">log</span>Dana must confirm the columns</span></span>
+              <span class="c"><span class="ago">3 days ago</span></span>
+            </button><span class="pend"><span class="wait">In progress</span></span>
+          </div>
+
+          <div class="prow-wrap" data-in="all pending">
+            <button type="button" class="prow" data-open="ov">
+              <span class="c"><span class="pline"><span class="pname clip">Circuit ID cleanup</span></span>
+                <span class="pline pjira"><span>DEMO-140</span><span class="pgit clip"><svg class="ico" aria-hidden="true"><use href="#i-git"/></svg><span class="clip">b7d3e15 · main · 1 unsaved</span></span></span></span>
+              <span class="c"><span class="pill st-pending">pending</span></span>
+              <span class="c"><span class="prio pr-normal"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>normal</span></span>
+              <span class="c next"><span class="mline"><span class="mnum">M2 of 5</span><span class="mbar" style="--p:20%" aria-hidden="true"><i></i></span></span><span class="clip">match the old IDs</span></span>
+              <span class="c next"><span class="mnum">M3 of 5</span><span class="clip">the dry run list</span></span>
+              <span class="c"><span class="blk"><span class="by">you</span>needs the March file from Maya</span></span>
+              <span class="c"><span class="ago">5 days ago</span></span>
+            </button><span class="pend"><span class="wait">In progress</span></span>
+          </div>
+
+          <div class="prow-wrap" data-in="all">
+            <button type="button" class="prow" data-open="ov">
+              <span class="c"><span class="pline"><span class="pname clip">Vendor contact list</span></span>
+                <span class="pline pjira"><span>no Jira</span></span></span>
+              <span class="c"><span class="pill st-active">active</span></span>
+              <span class="c"><span class="prio pr-normal"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>normal</span></span>
+              <span class="c next"><span class="clip">Collect the missing phone numbers</span></span>
+              <span class="c next"><span class="clip">Ask the NOC lead for the list</span></span>
+              <span class="c"><span class="none">—</span></span>
+              <span class="c"><span class="ago">4 days ago</span></span>
+            </button><span class="pend"><span class="wait">In progress</span></span>
+          </div>
+
+          <div class="prow-wrap" data-in="all quiet">
+            <button type="button" class="prow" data-open="ov">
+              <span class="c"><span class="pline"><span class="pname clip">Weekly capacity chart</span></span>
+                <span class="pline pjira"><span>no Jira</span></span></span>
+              <span class="c"><span class="pill st-idea">idea</span></span>
+              <span class="c"><span class="prio pr-normal"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>normal</span></span>
+              <span class="c next"><span class="none">—</span></span>
+              <span class="c next"><span class="clip">Write the requirements</span></span>
+              <span class="c"><span class="none">—</span></span>
+              <span class="c"><span class="ago q" title="Gone quiet: nothing new for a while"><svg class="ico" aria-hidden="true"><use href="#i-quiet"/></svg>21 days ago</span></span>
+            </button><span class="pend"><span class="wait">In progress</span></span>
+          </div>
+
+          <div class="pfoot"><span id="list-count">Showing 1–8 of 10</span>
+            <nav class="pager" aria-label="Pages"><button disabled>‹ Prev</button><button aria-current="page">1</button><button>2</button><button>Next ›</button></nav></div>
+        </div>
+
+        <!-- the Completed tab -->
+        <div class="plist" id="list-done" hidden>
+          <div class="prow head done"><span class="lbl">Project</span><span class="lbl">Finished</span><span class="lbl">How it ended</span></div>
+          <div class="prow-wrap"><div class="prow cdone">
+              <span class="c"><span class="pname clip">Fiber outage summary</span><span class="pjira">DEMO-088</span></span>
+              <span class="c"><span class="ago">12/14/2026</span></span>
+              <span class="c"><span class="clip">The report runs every Monday at 07:00. Dana checked the first two.</span></span>
+            </div><span class="pend"><button type="button" class="btn sm" aria-label="Restore Fiber outage summary to the dashboard">Restore</button></span></div>
+          <div class="prow-wrap"><div class="prow cdone">
+              <span class="c"><span class="pname clip">VLAN name checker</span><span class="pjira">DEMO-073</span></span>
+              <span class="c"><span class="ago">12/02/2026</span></span>
+              <span class="c"><span class="clip">The script is in PROD_SCRIPTS. Three sites checked, no wrong name left.</span></span>
+            </div><span class="pend"><button type="button" class="btn sm" aria-label="Restore VLAN name checker to the dashboard">Restore</button></span></div>
+          <div class="prow-wrap"><div class="prow cdone">
+              <span class="c"><span class="pname clip">Old ticket archive</span><span class="pjira">no Jira</span></span>
+              <span class="c"><span class="ago">11/20/2026</span></span>
+              <span class="c"><span class="clip">412 tickets moved, the list sent to the team.</span></span>
+            </div><span class="pend"><button type="button" class="btn sm" aria-label="Restore Old ticket archive to the dashboard">Restore</button></span></div>
+          <div class="pfoot"><span>Showing 1–3 of 3</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= To do ================= -->
+    <section class="content" id="page-todo" hidden>
+      <div class="dash-head"><div>
+        <div class="date">Sunday · 20 December 2026</div>
+        <h2>To do</h2>
+        <p class="summary">6 open · <b style="color:var(--critical)">2 high</b> · 2 done</p>
+      </div></div>
+      <div class="todo-col">
+        <form class="todo-add" id="todo-add" autocomplete="off" onsubmit="return false">
+          <textarea id="todo-new" rows="1" placeholder="Add a todo…" aria-label="New todo"></textarea>
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <div class="tcard">
+          <div class="thead"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg><span class="lbl crit">High · 2</span></div>
+          <ul class="tlist">
+            <li class="trow"><button class="tcheck" type="button" role="checkbox" aria-checked="false" title="Mark done" aria-label="Send the firewall request for the backup job"></button>
+              <span class="ttext">Send the firewall request for the backup job</span>
+              <button class="ticon tflag on" type="button" title="High: click to make it normal" aria-label="High: click to make it normal"><svg class="ico"><use href="#i-flag"/></svg></button>
+              <button class="tedit" type="button"><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+              <button class="ticon tdel" type="button" title="Delete" aria-label="Delete"><svg class="ico"><use href="#i-x"/></svg></button></li>
+            <li class="trow"><button class="tcheck" type="button" role="checkbox" aria-checked="false" title="Mark done" aria-label="Answer Dana about the column list"></button>
+              <span class="ttext">Answer Dana about the column list</span>
+              <button class="ticon tflag on" type="button" title="High: click to make it normal" aria-label="High: click to make it normal"><svg class="ico"><use href="#i-flag"/></svg></button>
+              <button class="tedit" type="button"><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+              <button class="ticon tdel" type="button" title="Delete" aria-label="Delete"><svg class="ico"><use href="#i-x"/></svg></button></li>
+          </ul>
+        </div>
+        <div class="tcard">
+          <div class="thead"><span class="lbl">Normal · 4</span></div>
+          <ul class="tlist">
+            <li class="trow"><button class="tcheck" type="button" role="checkbox" aria-checked="false" title="Mark done" aria-label="Book the change window for Friday"></button>
+              <span class="ttext">Book the change window for Friday</span>
+              <button class="ticon tflag" type="button" title="Make it high" aria-label="Make it high"><svg class="ico"><use href="#i-flag"/></svg></button>
+              <button class="tedit" type="button"><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+              <button class="ticon tdel" type="button" title="Delete" aria-label="Delete"><svg class="ico"><use href="#i-x"/></svg></button></li>
+            <!-- a todo being changed -->
+            <li class="trow editing"><button class="tcheck" type="button" role="checkbox" aria-checked="false" disabled aria-label="Ask Maya for the March circuit file"></button>
+              <div class="tfield"><textarea id="todo-edit" rows="1" aria-label="Change the todo">Ask Maya for the March circuit file</textarea></div>
+              <button class="btn primary sm" type="button">Save</button>
+              <button class="btn sm" type="button">Cancel</button></li>
+            <li class="trow"><button class="tcheck" type="button" role="checkbox" aria-checked="false" title="Mark done" aria-label="Read the new backup policy"></button>
+              <span class="ttext">Read the new backup policy</span>
+              <button class="ticon tflag" type="button" title="Make it high" aria-label="Make it high"><svg class="ico"><use href="#i-flag"/></svg></button>
+              <button class="tedit" type="button" disabled><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+              <button class="ticon tdel" type="button" title="Delete" aria-label="Delete"><svg class="ico"><use href="#i-x"/></svg></button></li>
+            <li class="trow"><button class="tcheck" type="button" role="checkbox" aria-checked="false" title="Mark done" aria-label="Clean the old test folders"></button>
+              <span class="ttext">Clean the old test folders</span>
+              <button class="ticon tflag" type="button" title="Make it high" aria-label="Make it high"><svg class="ico"><use href="#i-flag"/></svg></button>
+              <button class="tedit" type="button" disabled><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+              <button class="ticon tdel" type="button" title="Delete" aria-label="Delete"><svg class="ico"><use href="#i-x"/></svg></button></li>
+          </ul>
+        </div>
+        <div class="tcard done">
+          <!-- click "Clear done" to see the question it asks -->
+          <div class="thead" id="done-head"><span class="lbl">Done · 2</span><button class="btn clear" type="button" data-swap="done-head done-ask">Clear done</button></div>
+          <div class="thead" id="done-ask" hidden><div class="tconfirm"><span class="q">Delete 2 done todos for good?</span>
+            <button class="btn danger solid" type="button" data-swap="done-head done-ask">Yes, delete</button>
+            <button class="btn" type="button" data-swap="done-head done-ask">Cancel</button></div></div>
+          <ul class="tlist">
+            <li class="trow"><button class="tcheck" type="button" role="checkbox" aria-checked="true" title="Not done yet" aria-label="Send the port audit list"><svg class="ico"><use href="#i-check"/></svg></button>
+              <span class="ttext">Send the port audit list</span>
+              <button class="ticon tdel" type="button" title="Delete" aria-label="Delete"><svg class="ico"><use href="#i-x"/></svg></button></li>
+            <li class="trow"><button class="tcheck" type="button" role="checkbox" aria-checked="true" title="Not done yet" aria-label="Renew the lab VPN login"><svg class="ico"><use href="#i-check"/></svg></button>
+              <span class="ttext">Renew the lab VPN login</span>
+              <button class="ticon tdel" type="button" title="Delete" aria-label="Delete"><svg class="ico"><use href="#i-x"/></svg></button></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Ideas ================= -->
+    <section class="content" id="page-ideas" hidden>
+      <div class="dash-head"><div>
+        <div class="date">Sunday · 20 December 2026</div>
+        <h2>Ideas</h2>
+        <p class="summary">3 ideas, newest first</p>
+      </div></div>
+      <div class="todo-col">
+        <form class="todo-add" id="idea-add" autocomplete="off" onsubmit="return false">
+          <textarea id="idea-new" rows="1" aria-label="New idea" placeholder="Type an idea… First line = its name. Shift+Enter = new line, Enter = save"></textarea>
+          <button class="btn primary" type="submit">Add</button>
+          <button class="ticon info" type="button" id="idea-info" data-toggle="idea-help" aria-expanded="true" aria-controls="idea-help" title="How to change an idea" aria-label="How to change an idea" style="height:var(--ctl-h);width:var(--ctl-h)"><svg class="ico"><use href="#i-info"/></svg></button>
+        </form>
+        <p class="idea-help" id="idea-help">To change an idea, delete it and add it again.</p>
+        <div class="tcard"><ul class="tlist" aria-label="Ideas, newest first">
+          <li class="irow"><div class="itext"><div class="ihead"><b class="iname">Daily link-flap digest</b><span class="idate">12/19/2026</span></div>
+              <p class="idetails">One email at 07:00 with the ports that flapped more than 5 times in a day.</p></div>
+            <button class="btn sm istart" type="button" data-open="np" title="Opens New project with this idea filled in">Start as project</button>
+            <button class="ticon tdel" type="button" title="Delete" aria-label="Delete idea: Daily link-flap digest"><svg class="ico"><use href="#i-x"/></svg></button></li>
+          <li class="irow"><div class="itext"><div class="ihead"><b class="iname">One page for all site contacts</b><span class="idate">12/16/2026</span></div>
+              <p class="idetails">Who to call per site, taken from the vendor list and the on-call sheet.</p></div>
+            <button class="btn sm istart" type="button" data-open="np" title="Opens New project with this idea filled in">Start as project</button>
+            <button class="ticon tdel" type="button" title="Delete" aria-label="Delete idea: One page for all site contacts"><svg class="ico"><use href="#i-x"/></svg></button></li>
+          <!-- an idea after its × was clicked: it asks first -->
+          <li class="irow asking"><div class="itext"><div class="ihead"><b class="iname">Check config drift before every change</b><span class="idate">12/10/2026</span></div></div>
+            <div class="tconfirm"><span class="q">Delete this idea for good?</span>
+              <button class="btn danger solid" type="button">Yes, delete</button>
+              <button class="btn" type="button">Cancel</button></div></li>
+        </ul></div>
+      </div>
+    </section>
+
+    <!-- ================= Ask Claude (all projects) ================= -->
+    <section class="content" id="page-ask" hidden>
+      <div class="dash-head"><div>
+        <div class="date">Reads the note of every open project</div>
+        <h2>Ask Claude</h2>
+        <p class="summary">For meetings, drafts and raw files, ask in the project's card.</p>
+      </div></div>
+      <div class="ask-box" id="ask-chat">
+        <div class="c-head"><span class="spark"><svg class="ico" aria-hidden="true"><use href="#i-claude"/></svg></span><div><b>Ask Claude</b><small>about all your open projects</small></div></div>
+        <div class="c-log" aria-live="polite">
+          <div class="msg claude"><p>I can read the note of every open project. What do you need?</p></div>
+          <div class="msg you">Which projects are blocked?</div>
+          <div class="msg claude"><p>Three projects are blocked right now:</p>
+            <ul><li><b>Router config backup</b>: you are waiting for the firewall rule.</li>
+              <li><b>Ticket export to CSV</b>: Dana must confirm the columns.</li>
+              <li><b>Circuit ID cleanup</b>: it needs the March file from Maya.</li></ul>
+            <p>Late orders report is the only critical one, and nothing blocks it.</p></div>
+        </div>
+        <div class="c-foot">
+          <div class="chips"><button type="button" class="chip">What should I work on this morning?</button><button type="button" class="chip">Which projects are blocked?</button><button type="button" class="chip">Quick summary</button><button type="button" class="chip">My next steps</button></div>
+          <div class="c-note">Answers only. To change a project, ask in its card.</div>
+          <form class="c-ask" onsubmit="return false"><input placeholder="Ask about your projects…" aria-label="Your question" autocomplete="off"><button class="btn primary">Send</button></form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= small parts (mock-up only) ================= -->
+    <section class="content" id="page-states" hidden>
+      <div class="dash-head"><div><div class="date">Mock-up only: not a page of the app</div><h2>Small parts</h2>
+        <p class="summary">Messages and empty states that show only now and then. M8 copies their look from here.</p></div></div>
+      <div class="states">
+        <div><span class="lbl">A warning with a close button</span>
+          <div class="alert warn has-x" role="status"><span><b>Port audit script:</b> the repo moved, but its old folder is still there.</span><button type="button" class="x" aria-label="Close this message"><svg class="ico"><use href="#i-x"/></svg></button></div></div>
+        <div><span class="lbl">An error</span>
+          <div class="alert bad"><span><b>Could not restore.</b> The folder DEMO-088 already exists in work_repos. Rename it, then try again.</span></div></div>
+        <div><span class="lbl">An empty tab</span>
+          <div class="empty"><b>Nothing here.</b>No open project matches this tab.</div></div>
+        <div><span class="lbl">Filters that match nothing</span>
+          <div class="plist"><div class="nomatch" style="border-top:0"><b>No projects match these filters.</b><button class="btn primary">Clear filters</button></div></div></div>
+        <div><span class="lbl">A card of a project with no repo: you type Working on and Next step</span>
+          <div class="grid"><label class="wide">Working on<textarea id="f-working_on" rows="1">Collect the missing phone numbers</textarea></label>
+            <label class="wide">Next step<textarea id="f-next" rows="1">Ask the NOC lead for the list</textarea></label></div></div>
+        <div><span class="lbl">An empty To do page</span>
+          <div class="tempty"><span class="circle"><svg class="ico"><use href="#i-check"/></svg></span><b>All clear.</b><p>No todos yet. Add one above when something comes up.</p></div></div>
+        <div><span class="lbl">The short message after a save</span>
+          <div><div class="toast" role="status"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Saved Claude's changes</div></div>
+          <span class="lbl" style="padding-top:var(--s3)">Buttons</span>
+          <div class="row"><button class="btn primary">Main</button><button class="btn">Plain</button><button class="btn claude">Claude</button><button class="btn complete">Complete</button><button class="btn danger">Delete</button><button class="btn danger solid">Yes, delete</button><button class="btn" disabled style="color:var(--text-off)">Off</button></div>
+          <span class="lbl" style="padding-top:var(--s3)">New project when work_repos is missing</span>
+          <label class="np-check"><input type="checkbox" disabled><span style="color:var(--text-off)">Work project<span class="hint">Greyed: settings.ini has no work_repos folder. Add it, then restart the app.</span></span></label>
+          <span class="lbl" style="padding-top:var(--s3)">Slack button, nothing new</span>
+          <div style="width:208px"><button class="nav slack"><svg class="ico" aria-hidden="true"><use href="#i-slack"/></svg>Slack</button></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= the open card ================= -->
+<div class="overlay" id="ov" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <header class="m-head" id="m-head">
+      <div class="t"><div class="path">projects\DEMO-101\</div>
+        <h2 id="m-title">Late orders report</h2>
+        <div class="pills"><span class="pill st-active" id="m-status">active</span><span class="prio pr-critical"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>critical</span><span class="pill plain mono">DEMO-101</span><span class="pill plain">updated today</span>
+          <span class="pjira pgit" title="last commit · branch · files not committed"><svg class="ico" aria-hidden="true"><use href="#i-git"/></svg>355ae38 · main · 2 unsaved</span>
+          <span class="behind" title="handoff.md is older than the newest commit"><svg class="ico" aria-hidden="true"><use href="#i-warn"/></svg>notes are behind</span></div></div>
+      <button class="btn" id="m-back" data-close><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg>Dashboard</button>
+      <button class="x" id="m-close" data-close aria-label="Close project" style="height:var(--ctl-h);width:var(--ctl-h)"><svg class="ico"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="m-body">
+      <!-- left: the project's pages and files -->
+      <aside class="col" id="m-tree" aria-label="Project files">
+        <div class="tree-actions"><button class="btn sm" id="t-new" data-toggle="newfile"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New file</button><button class="btn sm"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>Upload</button></div>
+        <div class="newfile" id="newfile" hidden>
+          <label>Folder<select id="nf-dir"><option>meetings</option><option>drafts</option><option>raw</option></select></label>
+          <label>File name<input id="nf-name" value="2026-12-20.md"></label>
+          <div class="row"><button class="btn primary sm" data-toggle="newfile">Create</button><button class="btn sm" data-toggle="newfile">Cancel</button></div>
+        </div>
+        <button class="item ov" data-sel="overview" aria-current="true"><svg class="ico" aria-hidden="true"><use href="#i-fields"/></svg><span class="nm">Overview &amp; fields</span></button>
+        <button class="item" data-sel="page" aria-current="false"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg><span class="nm">overview</span><span class="ext">md</span></button>
+        <button class="item" data-sel="page" aria-current="false"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg><span class="nm">handoff</span><span class="ext">md</span></button>
+        <button class="item" data-sel="page" aria-current="false"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg><span class="nm">requirements</span><span class="ext">md</span></button>
+        <div class="folder"><span>meetings\</span><span>2</span></div>
+        <button class="item" data-sel="file" aria-current="false"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg><span class="nm">2026-12-15</span><span class="ext">md</span></button>
+        <button class="item" data-sel="file" aria-current="false"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg><span class="nm">2026-12-18</span><span class="ext">md</span></button>
+        <div class="folder"><span>drafts\</span><span>1</span></div>
+        <button class="item" data-sel="file" id="tree-file" aria-current="false"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg><span class="nm">email-to-dana</span><span class="ext">md</span></button>
+        <div class="folder"><span>raw\</span><span>2</span></div>
+        <button class="item" data-sel="file" aria-current="false"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg><span class="nm">late-orders-sample</span><span class="ext">csv</span></button>
+        <button class="item" data-sel="picture" id="tree-picture" aria-current="false"><svg class="ico" aria-hidden="true"><use href="#i-image"/></svg><span class="nm">job-error</span><span class="ext">png</span></button>
+        <div class="drop" id="drop">Drop files here or paste a screenshot (Ctrl+V). They go to <span class="mono">raw\</span>.</div>
+      </aside>
+
+      <!-- middle: what is chosen on the left -->
+      <section class="col" id="m-view">
+        <!-- view 1: Overview & fields -->
+        <div class="col" data-view="overview" style="gap:var(--s4);overflow:visible;flex:1">
+          <div class="v-head"><h3>Overview &amp; fields</h3><span class="meta">stored in overview.md</span></div>
+          <div class="box" id="msg"><h4>Note or blocker</h4>
+            <textarea id="msg-text" rows="1" aria-label="Note or blocker" placeholder="e.g. Dana said: Northeast markets only"></textarea>
+            <div class="row msg-btns"><button class="btn sm primary" id="msg-note">Note</button><button class="btn sm" id="msg-blocker">Blocker</button><button class="btn sm" id="msg-unblock">Unblock</button><span class="hint">Goes into the handoff's Last update: Claude reads it in its next session there.</span></div>
+            <div class="blocked">Blocked by <span class="by">you</span>the sample file has no order dates</div>
+          </div>
+          <div class="pair">
+            <div class="box facts" id="v-synced"><h4>From the handoff and the milestones</h4>
+              <span class="k">Status</span><span class="v"><span class="pill st-active">active</span></span>
+              <span class="k">Working on</span><span class="v">M3 of 5 · the hourly job</span>
+              <span class="k">Next step</span><span class="v">M4 of 5 · email the report</span></div>
+            <div class="box"><h4>Goal</h4><p>Every hour, list the orders that are more than 2 days late and email the list to the Northeast team.</p></div>
+          </div>
+          <div class="grid">
+            <label class="wide">Project name<input id="f-title" value="Late orders report"></label>
+            <label>Priority<select id="f-priority"><option selected>critical</option><option>high</option><option>normal</option></select><span class="hint">Only you set this. Claude never changes it.</span></label>
+            <label>Jira<input id="f-jira" class="mono" value="DEMO-101"></label>
+            <label class="wide">Tags<input id="f-tags" value="reports, orders"></label>
+          </div>
+          <div class="row"><button class="btn sm" id="v-openfolder"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Open notes folder</button><button class="btn sm" id="v-jira"><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg>Open in Jira</button></div>
+          <div class="box"><h4>History</h4>
+            <ul class="log" id="v-log">
+              <li><span class="who">2026-12-20</span><span>M2 ticked (355ae38), 14 tests pass.</span></li>
+              <li><span class="who">2026-12-18</span><span><span>Dana said: Northeast markets only. The report goes out at 07:00, and a second one at 13:00 when more than 20 orders…</span> <button class="linkbtn" type="button" aria-expanded="false">Read more</button></span></li>
+              <li><span class="who">2026-12-15</span><span>Plan approved, 5 milestones.</span></li>
+            </ul></div>
+          <div class="savebar">
+            <!-- click "Save changes" to see the warning for a page that changed elsewhere -->
+            <div class="alert warn" id="v-conflict" hidden><span><b>This project changed since you opened it.</b> Someone (maybe Claude Code) saved overview.md or handoff.md after you opened it here.</span>
+              <div class="row"><button class="btn sm" id="v-reload" data-toggle="v-conflict">Load the new version</button><button class="btn sm" id="v-force" data-toggle="v-conflict">Save mine anyway</button></div>
+              <span class="hint">"Save mine anyway" first copies their version to <span class="mono">archive\</span>, so nothing is lost.</span></div>
+            <div class="foot"><button class="btn primary" id="v-save" data-toggle="v-conflict">Save changes</button></div>
+          </div>
+        </div>
+
+        <!-- view 2: a text file, open for editing -->
+        <div class="col" data-view="file" style="gap:var(--s4);overflow:visible;flex:1" hidden>
+          <!-- click "Rename" to see the name box -->
+          <div class="v-head"><h3 id="v-name">email-to-dana.md</h3><input id="v-rename" value="email-to-dana.md" aria-label="New file name" hidden><span class="meta">drafts\ · 1.2 KB</span></div>
+          <textarea class="editor" id="v-text" spellcheck="false">Hi Dana,
+
+The late orders report now runs every hour.
+It lists the orders that are more than 2 days late, Northeast markets only.
+
+Two questions before I switch on the email:
+1. Is 07:00 the right time for the first one?
+2. Who else should get it?
+
+Thanks</textarea>
+          <div class="savebar">
+            <!-- click "Delete" to see the question it asks -->
+            <div class="alert bad" id="v-confirm" hidden><span><b>Delete email-to-dana.md?</b> Nothing is deleted for good: the file moves to this project's <span class="mono">archive\drafts\</span> folder.</span>
+              <div class="row"><button class="btn danger solid sm" id="v-del-yes" data-toggle="v-confirm">Yes, move to archive</button><button class="btn sm" id="v-del-no" data-toggle="v-confirm">Cancel</button></div></div>
+            <div class="foot"><button class="btn primary" id="v-savefile">Save</button><button class="btn" id="v-undo">Undo changes</button><button class="btn" id="v-renamebtn" data-swap="v-name v-rename v-renamebtn v-rename-ok v-rename-no">Rename</button><button class="btn" id="v-rename-ok" data-swap="v-name v-rename v-renamebtn v-rename-ok v-rename-no" hidden>Save name</button><button class="btn" id="v-rename-no" data-swap="v-name v-rename v-renamebtn v-rename-ok v-rename-no" hidden>Cancel</button><span class="sp"></span><button class="btn danger" id="v-del" data-toggle="v-confirm">Delete</button></div>
+          </div>
+        </div>
+
+        <!-- view 3: a picture -->
+        <div class="col" data-view="picture" style="gap:var(--s4);overflow:visible;flex:1" hidden>
+          <div class="v-head"><h3>job-error.png</h3><span class="meta">raw\ · 86 KB</span></div>
+          <div class="imgprev"><svg viewBox="0 0 520 260" role="img" aria-label="job-error.png (a made-up screenshot)"><rect class="shot-bg" width="520" height="260"/><rect class="shot-bar" width="520" height="28"/><rect class="shot-line" x="20" y="52" width="220" height="8" rx="4"/><rect class="shot-line" x="20" y="72" width="340" height="8" rx="4"/><rect class="shot-err" x="20" y="104" width="480" height="64" rx="6"/><rect class="shot-line" x="36" y="122" width="260" height="8" rx="4"/><rect class="shot-line" x="36" y="142" width="180" height="8" rx="4"/><rect class="shot-line" x="20" y="196" width="300" height="8" rx="4"/><rect class="shot-line" x="20" y="216" width="160" height="8" rx="4"/></svg></div>
+          <div class="savebar"><div class="foot"><button class="btn">Rename</button><span class="sp"></span><button class="btn danger">Delete</button></div></div>
+        </div>
+
+        <!-- view 4: a page of the second brain, read only -->
+        <div class="col" data-view="page" style="gap:var(--s4);overflow:visible;flex:1;padding-bottom:var(--s4)" hidden>
+          <div class="v-head"><h3>handoff.md</h3><span class="meta">read only: a page of the second brain</span></div>
+          <textarea class="editor" readonly spellcheck="false"># DEMO-101: handoff
+
+## Now working on
+M3 of 5 · the hourly job
+
+## Next up
+M4 of 5 · email the report
+
+## Last update
+- 2026-12-20 — M2 ticked (355ae38), 14 tests pass
+- 2026-12-18 — Dana said: Northeast markets only
+- 2026-12-15 — plan approved, 5 milestones</textarea>
+        </div>
+      </section>
+
+      <!-- right: Ask Claude about this project -->
+      <aside class="col" id="m-claude" aria-label="Ask Claude">
+        <div class="c-head"><span class="spark"><svg class="ico" aria-hidden="true"><use href="#i-claude"/></svg></span><div><b>Ask Claude</b><small>about this project only</small></div></div>
+        <div class="c-log" aria-live="polite">
+          <div class="msg claude"><p>I can read Late orders report: its 3 pages, 2 meeting files, 1 draft file and 2 raw files. What do you need?</p></div>
+          <div class="msg you">Update this project from the raw files</div>
+          <div class="msg claude"><p>The sample file shows the orders have no order date in 14 rows. I suggest this:</p>
+            <div class="proposal"><b>Suggested changes</b>
+              <ul><li><span class="k">tags</span> <s>reports, orders</s> → <span>reports, orders, northeast</span></li>
+                <li><span class="k">History</span> 14 sample rows have no order date: asked Dana.</li>
+                <li><details><summary><span class="k">New meeting note</span> in meetings\, named by today's date</summary><p class="note-text">Dana: Northeast markets only. First email at 07:00.</p></details></li></ul>
+              <div class="row"><button type="button" class="btn sm primary">Approve</button><button type="button" class="btn sm">Reject</button></div></div></div>
+        </div>
+        <div class="c-foot">
+          <div class="chips"><button type="button" class="chip">Update this project from the raw files</button><button type="button" class="chip">My next steps</button><button type="button" class="chip">Summarize this project</button></div>
+          <form class="c-ask" onsubmit="return false"><input placeholder="Ask about this project…" aria-label="Your question" autocomplete="off"><button class="btn primary">Send</button></form>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ================= New project ================= -->
+<div class="overlay" id="np" hidden>
+  <form class="modal small" id="np-form" role="dialog" aria-modal="true" aria-labelledby="np-title-h" onsubmit="return false">
+    <header class="m-head"><div class="t"><div class="path">projects\&lt;ID&gt;\</div><h2 id="np-title-h">New project</h2></div>
+      <button type="button" class="x" id="np-cancel" data-close aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></header>
+    <div class="np-body">
+      <label>Ticket ID or short name <span class="hint">Becomes the folder name, never renamed. Spaces become _</span>
+        <input id="np-id" class="mono" autocomplete="off" placeholder="ABC-123"></label>
+      <label>Project name <span class="hint">Optional. Empty = same as the ID. You can change it later.</span>
+        <input id="np-title" autocomplete="off"></label>
+      <label class="np-check"><input type="checkbox" id="np-work" checked>
+        <span>Work project<span class="hint">Also makes work_repos\&lt;ID&gt;\ for the code, and the ticket's requirements.md in the brain. Untick for personal projects.</span></span></label>
+      <div class="np-work-fields" id="np-work-fields">
+        <label>Created by <span class="hint">Optional. Who opened the ticket.</span><input id="np-by" autocomplete="off"></label>
+        <label>Ticket description <span class="hint">Optional. Paste it from Jira: it goes into requirements.md, where Claude reads it.</span>
+          <textarea id="np-desc" rows="4"></textarea></label>
+      </div>
+    </div>
+    <div class="np-foot"><button class="btn primary" type="submit" id="np-create">Create</button></div>
+  </form>
+</div>
+
+<!-- ================= Move to Completed? ================= -->
+<div class="overlay" id="cp" hidden>
+  <div class="modal small" role="alertdialog" aria-modal="true" aria-labelledby="cp-title" aria-describedby="cp-text">
+    <header class="m-head"><div class="t"><h2 id="cp-title">Move to Completed?</h2></div>
+      <button type="button" class="x" id="cp-cancel-x" data-close aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></header>
+    <div class="np-body">
+      <p id="cp-text"><b>Port audit script</b> leaves the dashboard and goes to the Completed tab. Its folder <b>DEMO-124</b> moves from work_repos to the folder below. Restore brings both back.</p>
+      <label id="cp-where">Folder for completed projects
+        <input id="cp-folder" class="mono" type="text" spellcheck="false" autocomplete="off" value="C:\Users\you\Desktop\PROD_SCRIPTS">
+        <span class="hint">Asked only once. The app puts a small hidden file in it and finds it from then on. Made if it is not there yet.</span></label>
+      <div class="row"><button type="button" class="btn complete" id="cp-yes" data-close><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Move to Completed</button>
+        <button type="button" class="btn" id="cp-cancel" data-close>Cancel</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Mock-up only: this script just shows and hides things, so every view can be looked at. It saves nothing.
+const $ = id => document.getElementById(id);
+const PAGES = ["dash", "todo", "ideas", "ask", "states"];
+
+// Side bar: show one page, and mark its button.
+function showPage(name) {
+  PAGES.forEach(p => { $("page-" + p).hidden = p !== name; });
+  document.querySelectorAll(".nav[data-page]").forEach(n =>
+    n.dataset.page === name ? n.setAttribute("aria-current", "page") : n.removeAttribute("aria-current"));
+}
+
+// The 5 tiles: mark the chosen one, show its rows. Completed has its own list.
+function pickTab(tab) {
+  document.querySelectorAll("#tabs [data-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  const done = tab === "completed";
+  $("list-done").hidden = !done;
+  $("list-open").hidden = done;
+  $("dash-status").hidden = $("dash-prio").hidden = done;      // Completed has no status or priority to filter on
+  const rows = [...document.querySelectorAll("#list-open [data-in]")];
+  rows.forEach(r => { r.hidden = !r.dataset.in.split(" ").includes(tab); });
+  const shown = rows.filter(r => !r.hidden).length;
+  $("list-count").textContent = tab === "all" ? "Showing 1–8 of 10" : `Showing 1–${shown} of ${shown}`;
+  document.querySelector("#list-open .pager").hidden = tab !== "all";
+  // rows slide in, one after the other
+  const list = done ? $("list-done") : $("list-open");
+  list.classList.remove("anim");
+  void list.offsetWidth;                 // lets the browser start the slide again
+  list.querySelectorAll(".prow-wrap:not([hidden])").forEach((r, i) => { r.style.animationDelay = i * 40 + "ms"; });
+  list.classList.add("anim");
+}
+
+// The open card: show one of its four views in the middle.
+function showView(name, button) {
+  document.querySelectorAll("#m-view [data-view]").forEach(v => { v.hidden = v.dataset.view !== name; });
+  document.querySelectorAll("#m-tree .item").forEach(i => i.setAttribute("aria-current", String(i === button)));
+}
+
+const openBox = id => { $(id).hidden = false; };
+const closeAll = () => document.querySelectorAll(".overlay").forEach(o => { o.hidden = true; });
+function slack(open) {
+  $("slack-dd").hidden = !open;
+  $("nav-slack").setAttribute("aria-expanded", String(open));
+}
+
+document.addEventListener("click", e => {
+  const at = selector => e.target.closest(selector);
+  if (at("#nav-slack")) return slack($("slack-dd").hidden);
+  if (!at("#slack-dd")) slack(false);                             // a click anywhere else closes the Slack list
+  if (at("[data-page]")) return showPage(at("[data-page]").dataset.page);
+  if (at("[data-tab]")) return pickTab(at("[data-tab]").dataset.tab);
+  if (at("[data-sel]")) return showView(at("[data-sel]").dataset.sel, at("[data-sel]"));
+  if (at("[data-close]")) return closeAll();
+  if (at("[data-open]")) return openBox(at("[data-open]").dataset.open);
+  if (at("[data-toggle]")) { const box = $(at("[data-toggle]").dataset.toggle); box.hidden = !box.hidden; return; }
+  if (at("[data-swap]")) return at("[data-swap]").dataset.swap.split(" ").forEach(id => { $(id).hidden = !$(id).hidden; });
+  if (e.target.classList.contains("overlay")) closeAll();         // a click on the dark veil closes the card
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") { closeAll(); slack(false); } });
+
+// The address can name a view, e.g. mockup-index.html#todo (the list is at the top of this file).
+const ROUTES = {
+  dash: () => {}, completed: () => pickTab("completed"),
+  card: () => openBox("ov"),
+  "card-file": () => { openBox("ov"); showView("file", $("tree-file")); },
+  "card-picture": () => { openBox("ov"); showView("picture", $("tree-picture")); },
+  "card-page": () => { openBox("ov"); showView("page", document.querySelectorAll("#m-tree .item")[2]); },
+  "card-warn": () => { openBox("ov"); $("v-conflict").hidden = false; },
+  todo: () => showPage("todo"), ideas: () => showPage("ideas"), ask: () => showPage("ask"), states: () => showPage("states"),
+  slack: () => slack(true), new: () => openBox("np"), complete: () => openBox("cp"),
+};
+function route() {
+  closeAll(); slack(false); showPage("dash"); pickTab("all");
+  showView("overview", document.querySelector("#m-tree .item.ov"));
+  (ROUTES[location.hash.slice(1)] || ROUTES.dash)();
+}
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

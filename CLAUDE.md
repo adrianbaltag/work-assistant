@@ -85,6 +85,8 @@ Parked ideas and known gaps: `raw/TODO.md` there.
   is read in every session. Both READMEs get every ticket-flow change.
 - `check_setup.py`: setup checks; `SLACK_SCOPES` must match `slack-app-manifest.json` (a test enforces it).
 - `static/*.js`, `templates/index.html`: the page. The user doesn't write JS: keep it plain and commented.
+- `design-system/mockup-index.html`: the approved mock-up of the page's new look (redesign M7, made-up data). The
+  page copies its values from it; change it only on the user's word. `#states` in its address = the small parts.
 
 ## Rules
 
