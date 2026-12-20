@@ -26,59 +26,6 @@ REQUIREMENTS = "# DEMO-1 — requirements\n\n## Milestones\n- [ ] M1 — go · D
 PENDING = "PENDING (Dana, 2026-11-17): waiting for the lab key. M2 — parse the file"
 
 
-# ---------- notes.dashboard: who blocks a project (worked out, never stored) ----------
-
-def row(**fields):
-    return {"id": "A", "status": "active", "priority": "normal", "updated": NOW.timestamp(), **fields}
-
-
-def shown(**fields):
-    return notes.dashboard([row(**fields)], NOW)[0]
-
-
-def test_no_blocker_means_not_blocked_and_the_status_as_saved():
-    p = shown()
-    assert (p["blockers"], p["blocked"], p["shown_status"], p["linked"]) == ([], False, "active", False)
-
-
-def test_my_blocker_blocks_the_project_with_the_label_you():
-    p = shown(my_blocker="waiting for Dana")
-    assert p["blockers"] == [{"by": "you", "text": "waiting for Dana"}]
-    assert p["blocked"] is True and p["shown_status"] == "pending"
-    assert p["status"] == "active"                       # the saved status is not touched
-
-
-def test_a_pending_log_blocks_a_linked_project_with_the_label_log(tmp_path):
-    p = shown(source="work_repos", folder=str(tmp_path), status="pending", blocked_by="waiting for the lab key")
-    assert p["blockers"] == [{"by": "log", "text": "waiting for the lab key"}]
-    assert p["blocked"] is True and p["shown_status"] == "pending" and p["linked"] is True
-
-
-def test_both_blockers_show_both_labels_and_one_alone_still_blocks(tmp_path):
-    linked = {"source": "work_repos", "folder": str(tmp_path)}
-    both = shown(**linked, status="pending", blocked_by="lab key", my_blocker="waiting for Dana")
-    assert [b["by"] for b in both["blockers"]] == ["you", "log"]
-    only_you = shown(**linked, status="active", blocked_by="", my_blocker="waiting for Dana")
-    assert only_you["shown_status"] == "pending" and [b["by"] for b in only_you["blockers"]] == ["you"]
-    only_log = shown(**linked, status="pending", blocked_by="lab key", my_blocker="")
-    assert only_log["shown_status"] == "pending" and [b["by"] for b in only_log["blockers"]] == ["log"]
-    neither = shown(**linked, status="active", blocked_by="", my_blocker="")
-    assert neither["shown_status"] == "active" and neither["blocked"] is False
-
-
-def test_a_card_with_no_claude_folder_has_no_log_blocker():
-    """Its status and blocked_by are typed by hand on the card: shown as saved, with no label."""
-    p = shown(status="pending", blocked_by="typed by hand")
-    assert p["blockers"] == [] and p["shown_status"] == "pending" and p["linked"] is False
-    info_only = shown(folder="work_repos\\TEST-101")       # folder: alone is just information
-    assert info_only["linked"] is False
-
-
-def test_a_card_stays_linked_while_its_work_folder_is_away(tmp_path):
-    p = shown(source="work_repos", folder=str(tmp_path / "gone"), status="pending", blocked_by="lab key")
-    assert p["linked"] is True and [b["by"] for b in p["blockers"]] == ["log"]
-
-
 # ---------- the app: POST /api/projects/<id>/message ----------
 
 URL = "/api/projects/DEMO-1"

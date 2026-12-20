@@ -4,6 +4,10 @@ From a vague ticket to a clear, confirmed problem, then milestones built one per
 One plugin holds the skills, the code reviewer and the hooks, so there is one thing to install.
 Version 1.0.0: a project's notes live in your second brain, the repo holds code only.
 Version 1.0.1: the two agents that judge (`code-reviewer`, `summary-checker`) run on Opus.
+Version 1.0.2: session start names the team's word list (`GLOSSARY.md` at the top of the brain), bring-in
+refuses a folder name the brain can't take and says how to move a joined folder's notes into the brain, the
+ticket start writes no starter `handoff.md` over an old ticket's own handoff, and `skill_runs.py` lost the
+parts only the old hooks used.
 
 It belongs to the Work Assistant app and needs its folder: `brain_projects.py`, `second_brain.py`
 and `settings.ini` live there, not in the plugin.
@@ -33,7 +37,7 @@ and `settings.ini` live there, not in the plugin.
 | `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. Runs on Opus. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. Runs on Opus. |
-| the hooks | Four, no more. Session start hands Claude the time, the brain index, your To do list and, in a repo, its brain folder in short. Two guards refuse a force push, `git add .` / `commit -a`, and a secret written into the brain. |
+| the hooks | Four, no more. Session start hands Claude the time, where the team's word list is (`GLOSSARY.md` at the top of the brain, when there is one), the brain index, your To do list and, in a repo, its brain folder in short. Two guards refuse a force push, `git add .` / `commit -a`, and a secret written into the brain. |
 | `plain-short` (output style) | Optional. Plain, simple English and short replies. Pick it with `/output-style` -> `ticket-flow:plain-short`; it is never switched on for you. |
 
 ## Where the notes are
@@ -115,6 +119,7 @@ is, in one move (`bring_in.py` in the app folder, started by `scripts/run_bring_
 committed or not. Then the ticket start runs for it: the missing starter files and its brain folder,
 each only when missing. Claude says the new place and changes nothing else in the folder. It stops,
 with nothing moved, when a folder of that name is already in `work_repos` (capitals don't count),
+when the name has a space or another sign the brain can't take in a folder name (rename the folder first),
 when the project is on the dashboard's Completed tab (click Restore there first), when the folder is on
 another drive, when a file in it is open in another program, or when Claude was opened in that
 folder. Open Claude in the moved folder next.
@@ -136,6 +141,10 @@ move. Before you start, close every editor and terminal that is in either folder
 
 After the join:
 
+- The script's last lines name the notes that now sit in the repo (`requirements.md`, `handoffs/`) and the
+  command that moves them into the brain. The ticket's own handoff becomes the brain's `handoff.md`: the
+  ticket start writes no starter one when the folder holds an old handoff. Run it in the Work Assistant folder, with `--dry-run` first: it
+  prints where each file goes and changes nothing. `python tools/move_to_brain.py "<the folder>" --dry-run`
 - If the project shows on the Completed tab, click **Restore**.
 - Open Claude in the joined folder. Ask it to compare the backup's `CLAUDE.md` with the one there
   and suggest lines to add.

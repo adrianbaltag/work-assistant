@@ -13,7 +13,10 @@ What --key makes, each only when it is missing (it never overwrites):
     `Layout: old` line in CLAUDE.md): plan-milestones offers that one a tidy instead. No notes file: the notes
     (requirements.md, plan.md, handoff.md, review-notes.md) are pages in the brain folder;
   - in the brain: projects/<KEY>/ with overview.md and its index line (brain_projects.new_project), and
-    handoff.md, from the same shapes; meetings/ and drafts/ go there too, when there is something to put in. No brain_folder= in settings.ini: skipped, with one line. A brain that can't take the folder
+    handoff.md, from the same shapes; meetings/ and drafts/ go there too, when there is something to put in.
+    A folder that still holds an old handoff (handoffs/HANDOFF.md or tracking_log.md) gets no starter handoff.md:
+    tools/move_to_brain.py makes the brain's handoff.md from the old one, and never writes over a page that is
+    there. No brain_folder= in settings.ini: skipped, with one line. A brain that can't take the folder
     (no `## projects` heading, say): said in one line, the repo's files stay.
 --layout, at the plan step, which knows the language (setup rethink M30), each only when it is missing:
   - python: script/src/ (main.py and its modules go here; job_kit.py copied in), script/standalone/ (glue.py writes
@@ -50,6 +53,9 @@ KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")          # the brain's page nam
 NOTHING_MADE = "Nothing was made."
 NOTHING_TO_MAKE = "Nothing to make: every starter file and folder is already there."
 NO_BRAIN = "Second brain: no brain_folder= in settings.ini, so no project folder was made."
+OLD_HANDOFFS = ("handoffs/HANDOFF.md", "tracking_log.md")    # what tools/move_to_brain.py turns into handoff.md
+NO_STARTER_HANDOFF = ("Second brain: no starter handoff.md: the folder holds {}, and tools/move_to_brain.py makes "
+                      "the brain's handoff.md from it (run it on this folder, with --dry-run first).")
 JOB_KIT = HOME / "tools"                                  # job_kit.py + test_job_kit.py: copied, never rewritten
 PYTEST_INI = "[pytest]\npythonpath = src\ntestpaths = tests\n"
 LAYOUTS = {                                               # kind: (folders, {file: where its text comes from})
@@ -199,19 +205,20 @@ def make_layout(work, kind):
 # ---------- the brain folder ----------
 
 def find_brain(home):
-    """(the brain folder, work_repos text) from settings.ini, or (None, the line to print) when there is none."""
+    """(the brain folder, the work_repos_folder= text, "") from settings.ini, or (None, "", the line to print) when
+    there is no brain to write to."""
     try:
         settings = notes.load_settings(Path(home) / "settings.ini")
     except SystemExit as err:
         log.warning("Second brain folder skipped: %s", err)
-        return None, f"Second brain: no project folder made: {err}"
+        return None, "", f"Second brain: no project folder made: {err}"
     if not (settings.get(sb.SETTING) or "").strip():
-        return None, NO_BRAIN
+        return None, "", NO_BRAIN
     folder, why = sb.brain_folder(settings)
     if folder is None:
         log.warning("Second brain folder skipped: %s", why)
-        return None, f"Second brain: no project folder made: {why}"
-    return folder, (settings.get("work_repos_folder") or "").strip()
+        return None, "", f"Second brain: no project folder made: {why}"
+    return folder, (settings.get("work_repos_folder") or "").strip(), ""
 
 
 def repo_line(work, key, work_repos):
@@ -222,26 +229,46 @@ def repo_line(work, key, work_repos):
     return str(work)
 
 
+def old_handoff(work):
+    """The old handoff this folder still holds, as its path inside the folder (spelled as on disk), or None.
+    Capitals don't count."""
+    for name in OLD_HANDOFFS:
+        place = Path(work)
+        for part in name.split("/"):
+            try:
+                place = next((inside for inside in place.iterdir() if inside.name.casefold() == part.casefold()), None)
+            except OSError:
+                place = None
+            if place is None:
+                break
+        if place is not None and place.is_file():
+            return place.relative_to(work).as_posix()
+    return None
+
+
 def brain_folder(work, key, home, now, made):
     """Make projects/<KEY>/ (overview.md + index line) and its handoff.md, each when missing. Returns the lines.
+    No starter handoff.md for a folder that holds an old handoff (see old_handoff): one line says so.
 
     Raises Stop when a file can't be written: what this step made is taken back first (the folder, its index line).
     A brain that can't take the folder (no projects heading, a bad index): one line, nothing made there."""
-    brain, why = find_brain(home)
+    brain, work_repos, why = find_brain(home)
     if brain is None:
         return [why]
     folder = brain / bp.PROJECTS / key
     handoff = folder / bp.HANDOFF
+    old = old_handoff(work)             # the move makes handoff.md from it: a starter would be in its way
     made_here, index_before = [], None
     try:
         if not folder.exists():
             index_before = (brain / sb.INDEX).read_bytes()
             overview = filled(shapes()["overview.md"], key, now)
             fields = notes.parse_note(overview)[0]
-            bp.new_project(brain, key, fields.get("title") or key, goal_of(overview), repo=repo_line(work, key, why),
+            bp.new_project(brain, key, fields.get("title") or key, goal_of(overview),
+                           repo=repo_line(work, key, work_repos),
                            jira=key if notes.TICKET_ID.fullmatch(key) else "")    # old-scripts: no Jira
             made_here.append(bp.OVERVIEW)
-        if not handoff.exists():
+        if not handoff.exists() and old is None:
             write_new(handoff, filled(shapes()["handoff.md"], key, now))
             made_here.append(bp.HANDOFF)
     except (ValueError, FileExistsError, sb.BrainError) as err:
@@ -255,9 +282,10 @@ def brain_folder(work, key, home, now, made):
             except (OSError, ValueError) as back:
                 log.warning("Second brain: the index line of %s could not be taken back: %s", key, back)
         raise write_stop(folder, getattr(err, "filename", None) or handoff, err) from err
-    if not made_here:
-        return []
-    return [f"Second brain: made {bp.PROJECTS}/{key}/ ({', '.join(made_here)})"]
+    lines = [f"Second brain: made {bp.PROJECTS}/{key}/ ({', '.join(made_here)})"] if made_here else []
+    if old is not None and not handoff.exists():
+        lines.append(NO_STARTER_HANDOFF.format(old))
+    return lines
 
 
 # ---------- command line ----------

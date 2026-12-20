@@ -196,7 +196,7 @@ def test_an_edit_of_the_notes_outside_a_milestone_makes_no_repo_commit():
 @pytest.mark.parametrize("name", [".gitignore", "CLAUDE.md"])
 def test_the_plan_commit_takes_the_files_the_first_skill_made(name):
     """clear-ticket writes these and commits nothing. Left out, the first build session stops on them."""
-    commit_step = between(section(skill_text("plan-milestones"), "Step 7"), "3. If the repo has `.git`", "4. Tell the engineer")
+    commit_step = between(section(skill_text("plan-milestones"), "Step 7"), "2. If the repo has `.git`", "3. In `handoff.md`")   # M6b: the commit comes before the dated line
 
     assert "git status" in commit_step               # it looks at what is new or changed, it does not guess
     assert f"`{name}`" in commit_step
@@ -1210,11 +1210,13 @@ KEEP_SHORT = "Keep it short: say each thing once, the reason in a few words."
 
 
 def test_one_word_list_for_all_of_work_repos_is_read_first_and_written_by_clear_ticket():
-    """Item 7 (Q2): GLOSSARY.md sits in the folder above the ticket. Both first skills read it; clear-ticket writes it
-    (0.2.4: the second-brain skill too, see below)."""
+    """Item 7 (Q2): one GLOSSARY.md for every project. Both first skills read it; clear-ticket writes it
+    (0.2.4: the second-brain skill too, see below). Redesign M5 put it at the top of the brain; M6b: these two
+    texts still said "the folder above this one"."""
     for name in ("clear-ticket", "plan-milestones"):
         step_1 = one_line(section(skill_text(name), "Step 1"))
-        assert "`GLOSSARY.md` in the folder above this one, if there is one" in step_1
+        assert "`GLOSSARY.md` at the top of the second brain, if there is one" in step_1
+        assert "folder above this one, if there is one: the team's word list" not in step_1
     step_6 = one_line(section(skill_text("clear-ticket"), "Step 6"))
     # M27 (SH L833-838, his "word list goes, domain-modeling writes the glossary"): WORD-LIST.md went, 2 lines stay
     assert "a word the whole team uses means: run `ticket-flow:domain-modeling`" in step_6
@@ -1237,8 +1239,6 @@ def test_closing_names_retro_as_the_one_way_to_give_flow_feedback():
     told = close[close.index("Tell the engineer the ticket is closed"):]
     assert "in one line that `/retro` is the way to say what to change in this flow" in told
     assert told.rstrip().endswith("Stop.") and "?" not in told
-    meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "1.0.1"
 
 
 def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
@@ -1617,9 +1617,12 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_1_0_1():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too
+def test_the_plugin_version_is_1_0_2():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too; 1.0.0: the notes live in the brain (redesign M5); 1.0.1: the two agents that judge run on Opus; 1.0.2: the leftovers (redesign M6b)
+    """The one test that names the version: a bump is one edit here. The docs people install from name it too."""
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "1.0.1"
+    assert meta["version"] == "1.0.2"
+    for doc in ("README.md", "INSTALL.md", "ticket-flow/README.md"):
+        assert "1.0.2" in (PLUGIN.parent / doc).read_text(encoding="utf-8"), doc
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

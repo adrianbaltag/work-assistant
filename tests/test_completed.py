@@ -502,6 +502,20 @@ def test_restore_with_the_folder_gone_brings_the_project_back_and_says_so(folder
     assert "ABC-1" in rows(client) and overview_of(folders[0] / "projects" / "ABC-1")["repo"] == ""
 
 
+def test_restore_with_a_repo_line_of_an_unknown_user_brings_the_project_back_and_says_so(folders, client):
+    """M6b review: `repo: ~nobody-here/x` names no folder on this laptop (no such user). Restore answered with a
+    500; it is the same case as a repo folder that is gone."""
+    project(folders, "ABC-1", CLOSED)
+    complete(client, folders, "ABC-1")
+    brain_projects.set_overview(done_folder(folders, "ABC-1"), {"repo": "~nobody-here/x"})
+
+    restored = client.post("/api/completed/ABC-1/restore")
+
+    assert restored.status_code == 200
+    assert restored.json["warning"] == app_module.FOLDER_MISSING.format("~nobody-here/x")
+    assert "ABC-1" in rows(client) and overview_of(folders[0] / "projects" / "ABC-1")["repo"] == ""
+
+
 def test_restore_with_a_locked_folder_moves_nothing(folders, client, monkeypatch):
     project(folders, "ABC-1", CLOSED, repo=True)
     complete(client, folders, "ABC-1")

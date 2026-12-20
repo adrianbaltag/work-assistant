@@ -3,8 +3,9 @@
     text(cwd, home, now) -> str      cwd = the session's folder, home = the Work Assistant folder (its settings.ini,
                                      brain_projects.py, second_brain.py, todos.py), now = a datetime (New York)
 
-In every folder: the time; the brain index (the folder map when the index is over INDEX_CHARS), with only the last
-LAST_HANDOFFS session handoffs; the open lines of todos.md, numbered, with the line that tells Claude to show them.
+In every folder: the time; one "Team words:" line when the brain has a GLOSSARY.md at its top; the brain index (the
+folder map when the index is over INDEX_CHARS), with only the last LAST_HANDOFFS session handoffs; the open lines of
+todos.md, numbered, with the line that tells Claude to show them.
 In a repo: its brain folder (projects/NAME/, or the folder whose overview.md repo: line names this repo) in short:
 Now working on, Next up, the newest Last update line, the open milestones, the names of the other pages, what
 `brain_projects.check` says about this repo, and "Notes behind" when handoff.md is older than the newest commit.
@@ -22,6 +23,7 @@ CUT_END = "\n... (cut here: the session start text is at most 10,000 characters;
 PART_CHARS = 600            # one short part (a Now working on line) at most, so one long line can't crowd out the rest
 GIT_SECONDS = 5
 HANDOFFS_HEADING = "## session_handoffs"
+GLOSSARY = "GLOSSARY.md"            # the team's word list, at the top of the brain
 TODO_ASK = ("In your first reply, show the user this numbered To do list and ask which one to work on, unless their "
             "first message already names the work.")
 BEHIND = ("Notes behind: handoff.md is older than the newest commit of this repo. In your first reply, offer to write "
@@ -43,13 +45,19 @@ def text(cwd, home, now):
     brain, problem = second_brain.brain_folder(settings)
     if brain is None:
         return capped("\n".join(parts + [f"The second brain can't be found: {problem}"]))
-    parts += [f"Second brain: {brain}. It is the source of truth: look here first (pages below).", "",
-              index_part(brain, second_brain)]
+    parts += [f"Second brain: {brain}. It is the source of truth: look here first (pages below).",
+              *glossary_part(brain), "", index_part(brain, second_brain)]
     parts += todo_part(brain)
     repo = repo_top(cwd)
     if repo is not None:
         parts += ["", *project_part(repo, brain, (settings.get("work_repos_folder") or "").strip())]
     return capped("\n".join(parts))
+
+
+def glossary_part(brain):
+    """One line that names the team's word list, when the brain has one at its top. Looked up on every start."""
+    glossary = Path(brain) / GLOSSARY
+    return [f"Team words: {glossary}"] if glossary.is_file() else []
 
 
 def capped(whole):

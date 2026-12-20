@@ -1,20 +1,22 @@
 ---
 name: bring-in-repo
-description: Moves a project folder that sits outside work_repos into work_repos, whole (every file, committed or not), and does nothing else. Use when the user says "bring in" and a folder path, or asks to move an old repo or script folder into work_repos. Not for an old notes folder, which is the second-brain skill's job.
+description: Moves a project folder that sits outside work_repos into work_repos, whole (every file, committed or not). The ticket start then makes what is missing: CLAUDE.md, .gitignore, the folders script/, queries/ and data/, and the brain folder. Use when the user says "bring in" and a folder path, or asks to move an old repo or script folder into work_repos. Not for an old notes folder, which is the second-brain skill's job.
 ---
 
 <!-- Plan 2026-12-09: move only. Dropped on purpose: writing ticket notes, editing old notes, naming the card,
      a summary step, asking what runs from the old path. -->
 <!-- 2026-12-12, his answer: a numbered list of the work_repos folders; a number = the script joins the repo with
      that ticket folder (one folder, one card); "none of these" = the plain move.
-     Redesign M5: after the move the starter runs the ticket start, so the brain folder is made at once. -->
+     Redesign M5: after the move the starter runs the ticket start, so the brain folder is made at once.
+     Redesign M6b: the description and the last part said the skill only moves; they now name what the ticket
+     start makes. -->
 
 # Bring in a repo
 
 A project that lives outside work_repos is invisible to the ticket flow. This skill brings its
-folder into work_repos. Right after the move, the same starter makes what is missing: the repo's
-starter files (its `CLAUDE.md` with the brain line) and its brain folder `projects/NAME/`, so the
-dashboard shows it at once. From then on the normal flow takes over, with no help from here.
+folder into work_repos. Right after the move, the same starter runs the ticket start for it (what
+that makes: the last part below), so the dashboard shows it at once. From then on the normal flow
+takes over, with no help from here.
 
 The starter is one script, run three ways. Mac:
 
@@ -40,13 +42,20 @@ skill" that Claude Code shows when the skill loads.
    these": run it with the path alone.
 4. **Say what happened**, from the starter's own words.
    - It worked: give the new place, its brain folder, and the backup and the names left in it if it
-     says them. Then one line: "Open Claude in that folder to start work on it."
+     says them. After a join it may end with a line on notes to move into the brain: give that line
+     as it is. Then one line: "Open Claude in that folder to start work on it."
    - It stopped: give the user the message as it is, and stop: it says what is in the way and what
      to do. Never move the folder another way (`mv`, `Move-Item`, a copy): the starter works all or
      nothing, and another way can leave half a folder in each place.
 
-## Only the move
+## The starter does all the writing
 
 Read, write or rename no file in the folder, before or after the move: the starter does all of it.
-No notes of your own, no summary, no question about what uses the old path: the user asked
-for the move alone. The backup is the user's to delete.
+After the move its ticket start makes what is missing, never over a file that is there:
+`CLAUDE.md` (with the brain line) and `.gitignore`; the folders `script/`, `queries/` and `data/`
+(a folder with code in its top folder gets none); and the brain folder `projects/NAME/`
+(`overview.md`, `handoff.md`). A folder that holds an old handoff gets no starter `handoff.md`:
+the notes move makes it from the old one.
+No notes of your own, no summary, no question about what uses the old path: the user asked for
+the folder to come in. The backup is the user's to delete, and the notes move the starter names
+after a join is the user's to run.

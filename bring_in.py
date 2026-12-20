@@ -6,8 +6,12 @@ Two ways, both all or nothing:
   ticket folder steps aside as a backup next to work_repos, the repo moves in under the ticket's name (one rename),
   and the ticket's notes are copied in. A name both have stays the repo's; the notes' one is only in the backup.
   He deletes the backup himself.
-After the move or the join, the folder gets its ticket start (ticket_start.py, key = its name in work_repos): the
-brain folder projects/<name>/ and the missing starter files (CLAUDE.md, .gitignore), never over a file that is there.
+After the move or the join, the folder gets its ticket start (ticket_start.py, key = its name in work_repos), each
+thing only when it is missing, never over a file that is there: the brain folder projects/<name>/ (overview.md and
+its index line, handoff.md), in the folder CLAUDE.md and .gitignore, and the folders script/, queries/ and data/
+(not in a folder with code in its top folder or a tests/ folder). So a name the ticket start can't take as a key (a
+space, say) is refused before the move. After a join, the last lines say how to move the notes the join copied in
+on into the brain (tools/move_to_brain.py).
 No other file in the moved folder is read, written or renamed. The ticket-flow skill bring-in-repo runs this through
 ticket-flow/scripts/run_bring_in.py. Pure Python, no Flask.
 """
@@ -19,6 +23,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import brain_projects
 import notes
 import prod_folder
 import ticket_start
@@ -45,10 +50,19 @@ def taken(work_repos, name):
 def check(folder, work_repos):
     """Raises Stop when this folder must not move in under its own name. Both paths are whole (resolved)."""
     check_folder(folder, work_repos)
+    check_name(folder.name, "Rename the folder, then try again.")
     there = taken(work_repos, folder.name)
     if there is not None:
         raise Stop(f"{there.name} is already in {work_repos}. {NOTHING_MOVED} "
                    "Rename one of the two folders, then try again.")
+
+
+def check_name(name, what_to_do):
+    """Raises Stop when the ticket start can't take this name as its key: the folder would come in and get no
+    brain folder."""
+    if not ticket_start.KEY.match(name):
+        raise Stop(f"The name {name} has a space or another sign in it, and its folder in the second brain "
+                   f"takes letters, digits, - and _ only. {NOTHING_MOVED} {what_to_do}")
 
 
 def check_folder(folder, work_repos):
@@ -147,6 +161,7 @@ def join(folder, work_repos, number):
         raise Stop(f"No number {number} in the list of {work_repos}. {NOTHING_MOVED} "
                    "Ask for the list again and pick one of its numbers.")
     ticket = folders[number - 1]
+    check_name(ticket.name, "Rename that folder in work_repos, then ask for the list again.")
     not_standing_in(ticket)
     backup = work_repos.parent / f"{ticket.name}{BACKUP_END}"
     if os.path.lexists(backup):
@@ -257,7 +272,10 @@ def main(argv, settings_path=notes.SETTINGS_FILE):
     except OSError as err:          # --list on a work_repos that can't be listed
         return fail(f"Could not list {work_repos} ({err.strerror or err}). Check settings.ini "
                     "work_repos_folder=, then try again.")
-    return start_ticket(new_place, Path(settings_path).parent)
+    code = start_ticket(new_place, Path(settings_path).parent)
+    if code == 0 and args.into is not None:
+        say_notes_to_move(new_place)
+    return code
 
 
 def start_ticket(folder, home):
@@ -277,6 +295,17 @@ def say_joined(joined):
         print(f"Both had these, so the repo's stayed and the notes' are only in the backup: "
               f"{', '.join(joined.kept_in_backup)}")
     print(f"The notes folder as it was: {joined.backup}. Delete it yourself once nothing in it is missing.")
+
+
+def say_notes_to_move(folder):
+    """After a join: the notes that now sit in the repo, and the command that moves them on into the brain."""
+    found = [brain_projects.found_in(folder, name) for name in brain_projects.NOTES_IN_REPO]
+    names = sorted((place.relative_to(folder).as_posix() + ("/" if place.is_dir() else "")
+                    for place in found if place is not None), key=str.casefold)
+    if names:
+        print(f"The folder now holds notes: {', '.join(names)}. Notes belong in the second brain. To "
+              f'move them there, run in the Work Assistant folder: python tools/move_to_brain.py "{folder}" '
+              "--dry-run (it prints the list and changes nothing), then the same line without --dry-run.")
 
 
 def fail(message):

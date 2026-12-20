@@ -72,6 +72,9 @@ folder `projects/<TICKET-KEY>/` with `overview.md`, `handoff.md` (the dashboard 
 from them) and the empty folders `meetings/` and `drafts/` ("Folder layout"). It never overwrites a file, and it makes no folders when code already sits in the top
 folder: that is an old ticket, and `ticket-flow:plan-milestones` offers to tidy it ("Tidy an old ticket").
 A ticket pasted in chat then goes into the brain folder's `requirements.md` (Step 1, item 1).
+A folder that still holds an old handoff, from before the brain, gets no starter `handoff.md`:
+the script's line names the notes move that makes it from the old one. Give that line to the
+engineer and write no `handoff.md` by hand, because the move never writes over a page that is there.
 One line to the engineer is enough: "I set up the folder.", plus any line the script printed
 about the second brain.
 
@@ -101,7 +104,8 @@ about the second brain.
    and label it **Guess (team default)**. Step 4 checks all of them with the engineer in one
    message. No such file, or it cannot be read: carry on and do not mention it. The file is
    optional.
-4. `GLOSSARY.md` in the folder above this one, if there is one: the team's word list. Use its
+4. `GLOSSARY.md` at the top of the second brain, if there is one (session start names it on its
+   `Team words:` line): the team's word list. Use its
    words, and a fog word it already settles is not asked again.
 
 Then say you have read it, and that four questions come first, one at a time, and that

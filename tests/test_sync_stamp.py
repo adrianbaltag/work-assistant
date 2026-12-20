@@ -3,7 +3,7 @@
 All folders are fake (tmp_path), all text is made up, nothing touches the network.
 """
 import os
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 
@@ -97,49 +97,6 @@ def test_newest_change_survives_a_dangling_symlink(tmp_path):
     except OSError:
         pytest.skip("this machine cannot make symlinks")
     assert notes.newest_change(folder) == 1000
-
-
-def test_dashboard_never_shows_a_negative_number_of_days():
-    future = (NOW + timedelta(days=2)).timestamp()
-    rows = notes.dashboard([{"id": "A", "status": "active", "priority": "normal", "updated": future}], NOW)
-    assert rows[0]["days_ago"] == 0 and not rows[0]["quiet"]
-
-
-def test_a_work_card_counts_the_work_folders_files_too(tmp_path):
-    work = work_project(tmp_path, "DEMO-1")
-    old = (NOW - timedelta(days=20)).timestamp()
-    recent = (NOW - timedelta(days=1)).timestamp()
-    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_repos"), ("folder", work)])
-    os.utime(work / "report.py", (recent, recent))
-    project = notes.read_project(card)
-    assert notes.dashboard([project], NOW)[0]["days_ago"] == 1
-
-
-def test_a_card_that_is_not_a_work_card_ignores_its_folder_field(tmp_path):
-    other = tmp_path / "somewhere"
-    other.mkdir()
-    (other / "a.md").write_text("x", encoding="utf-8")
-    old = (NOW - timedelta(days=20)).timestamp()
-    os.utime(other / "a.md", (NOW.timestamp(), NOW.timestamp()))
-    card = make_card(tmp_path, "DEMO-1", old, extra=[("folder", other)])
-    assert notes.dashboard([notes.read_project(card)], NOW)[0]["days_ago"] == 20
-
-
-def test_a_missing_work_folder_is_ignored(tmp_path):
-    old = (NOW - timedelta(days=20)).timestamp()
-    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_repos"), ("folder", tmp_path / "nope")])
-    assert notes.dashboard([notes.read_project(card)], NOW)[0]["days_ago"] == 20
-
-
-def test_the_work_folders_hidden_files_do_not_count(tmp_path):
-    work = work_project(tmp_path, "DEMO-1")
-    (work / ".claude").mkdir()
-    (work / ".claude" / "milestone-x.json").write_text("{}", encoding="utf-8")
-    old = (NOW - timedelta(days=20)).timestamp()
-    for f in (work / "report.py", work / ".claude" / "milestone-x.json"):
-        os.utime(f, (old if f.name == "report.py" else NOW.timestamp(),) * 2)
-    card = make_card(tmp_path, "DEMO-1", old, extra=[("source", "work_repos"), ("folder", work)])
-    assert notes.dashboard([notes.read_project(card)], NOW)[0]["days_ago"] == 20
 
 
 # ---------- 7. the loop and the reminder ----------

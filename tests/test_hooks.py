@@ -177,6 +177,23 @@ def test_session_start_lists_the_open_todos_numbered(setup, tmp_path):
     assert "show the user this numbered To do list and ask which one to work on" in text
 
 
+def team_words(text):
+    return [line for line in text.splitlines() if line.startswith("Team words:")]
+
+
+def test_session_start_names_the_glossary_when_the_brain_has_one(setup, tmp_path):
+    home, brain, _ = setup
+    (brain / "GLOSSARY.md").write_text("# Team words\n\n- **Late order**: an order past its due day.\n", encoding="utf-8")
+    text = session_start.text(tmp_path, home, NOW)
+    assert team_words(text) == [f"Team words: {brain / 'GLOSSARY.md'}"]
+    assert "Late order" not in text                             # the page is named, not handed
+
+
+def test_session_start_names_no_glossary_when_the_brain_has_none(setup, tmp_path):
+    home, _, _ = setup
+    assert team_words(session_start.text(tmp_path, home, NOW)) == []
+
+
 def test_in_a_repo_session_start_hands_the_short_parts(setup):
     home, brain, work_repos = setup
     repo = make_repo(work_repos)

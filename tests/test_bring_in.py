@@ -229,19 +229,99 @@ def test_bring_in_makes_the_brain_folder_after_the_move(repo, work_repos, tmp_pa
 
 def test_a_join_makes_the_brain_folder_under_the_tickets_name(repo, ticket, work_repos, tmp_path, capsys):
     assert bring_in.main([str(repo), "--into", "1"], settings_path=settings_file(tmp_path, work_repos)) == 0
-    assert (tmp_path / "brain" / "projects" / "ABC-123" / "handoff.md").is_file()
+    folder = tmp_path / "brain" / "projects" / "ABC-123"
+    assert (folder / "overview.md").is_file()
+    assert not (folder / "handoff.md").exists()       # M6b: the ticket's own HANDOFF.md becomes it, at the notes move
 
 
-def test_a_ticket_start_that_fails_after_the_move_says_the_folder_is_in(repo, work_repos, tmp_path, capsys):
-    (repo.parent / "OLD REPORT").mkdir()                   # a space: not a name the brain takes
-    folder = repo.parent / "OLD REPORT"
+def test_a_ticket_start_that_fails_after_the_move_says_the_folder_is_in(repo, work_repos, tmp_path, capsys,
+                                                                        monkeypatch):
+    def locked(path, text):                                # a starter file that can't be written
+        raise PermissionError(13, "Permission denied", str(path))
 
-    assert bring_in.main([str(folder)], settings_path=settings_file(tmp_path, work_repos)) == 1
+    monkeypatch.setattr(bring_in.ticket_start, "write_new", locked)
 
-    assert (work_repos / "OLD REPORT").is_dir()
+    assert bring_in.main([str(repo)], settings_path=settings_file(tmp_path, work_repos)) == 1
+
+    assert (work_repos / "OLD_REPORT").is_dir()
     said = capsys.readouterr()
     assert "Moved" in said.out
     assert "is in work_repos now, but its ticket start stopped" in said.err and "run_ticket_start.py" in said.err
+
+
+def test_a_folder_name_with_a_space_says_to_rename_it_first(repo, work_repos, tmp_path, capsys):
+    """The ticket start takes the folder's name as the key, and the brain takes no space in a folder name: so the
+    folder is refused before the move, not left in work_repos with no brain folder."""
+    folder = repo.parent / "OLD REPORT"
+    folder.mkdir()
+    (folder / "report.py").write_text("x = 1\n", encoding="utf-8")
+
+    assert bring_in.main([str(folder)], settings_path=settings_file(tmp_path, work_repos)) == 1
+
+    said = capsys.readouterr()
+    assert "OLD REPORT" in said.err and "Rename the folder" in said.err and "Nothing was moved" in said.err
+    assert "Moved" not in said.out
+    assert files_in(folder) == ["report.py"] and list(work_repos.iterdir()) == []
+    assert not (tmp_path / "brain" / "projects" / "OLD REPORT").exists()
+
+
+def test_join_says_how_to_move_the_copied_notes_into_the_brain(repo, ticket, work_repos, tmp_path, capsys):
+    assert bring_in.main([str(repo), "--into", "1"], settings_path=settings_file(tmp_path, work_repos)) == 0
+
+    said = capsys.readouterr().out
+    last = said[said.index("Second brain: made projects/ABC-123/"):]     # after the ticket start's lines
+    assert "The folder now holds notes: handoffs/, requirements.md." in last
+    assert "tools/move_to_brain.py" in last and f'"{work_repos / "ABC-123"}"' in last
+    assert "--dry-run" in last
+
+
+OLD_HANDOFF = ("# Handoff\n\n## Now working on\nM2 - email the report\n\n## Next up\nM3 - the hourly job\n\n"
+               "## Last update\n- 2026-12-01 - M1 ticked\n")
+
+
+def test_after_a_join_the_old_handoff_becomes_the_brains_handoff(tmp_path, work_repos, capsys):
+    """M6b review: the ticket start wrote a starter handoff.md into the brain before the notes moved, and
+    move_to_brain.py never writes over a brain page: the real handoff landed in raw/ and the dashboard showed
+    "Understand the ticket". A join, then the move the join names, on a real git repo in a made-up folder."""
+    import subprocess
+    import sys
+    sys.path.insert(0, str(REPO / "tools"))
+    import move_to_brain
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(code), *args], capture_output=True, encoding="utf-8", check=True)
+
+    notes_folder = work_repos / "ABC-123"
+    (notes_folder / "handoffs").mkdir(parents=True)
+    (notes_folder / "handoffs" / "HANDOFF.md").write_text(OLD_HANDOFF, encoding="utf-8")
+    code = tmp_path / "elsewhere" / "old_repo"
+    code.mkdir(parents=True)
+    (code / "report.py").write_text("x = 1\n", encoding="utf-8")
+    git("init", "-q")
+    for key, value in (("user.email", "sam@example.com"), ("user.name", "Sam"), ("commit.gpgsign", "false")):
+        git("config", key, value)
+    git("add", "report.py")
+    git("commit", "-q", "-m", "first")
+    settings = settings_file(tmp_path, work_repos)
+
+    assert bring_in.main([str(code), "--into", "1"], settings_path=settings) == 0
+    assert move_to_brain.main([str(work_repos / "ABC-123")], settings_path=settings) == 0
+
+    folder = tmp_path / "brain" / "projects" / "ABC-123"
+    handoff = (folder / "handoff.md").read_text(encoding="utf-8")
+    assert "M2 - email the report" in handoff and "2026-12-01 - M1 ticked" in handoff
+    assert "Understand the ticket" not in handoff
+    assert not (folder / "raw" / "handoffs").exists()
+    assert not (work_repos / "ABC-123" / "handoffs").exists()          # the notes left the repo
+
+
+def test_a_join_that_copied_no_notes_names_no_move(repo, work_repos, tmp_path, capsys):
+    (work_repos / "ABC-123").mkdir()
+    (work_repos / "ABC-123" / "CLAUDE.md").write_text("notes rules\n", encoding="utf-8")
+
+    assert bring_in.main([str(repo), "--into", "1"], settings_path=settings_file(tmp_path, work_repos)) == 0
+
+    assert "move_to_brain" not in capsys.readouterr().out
 
 
 def test_the_command_says_a_stop_in_plain_words_and_returns_1(repo, work_repos, tmp_path, capsys):
@@ -571,6 +651,20 @@ def test_the_join_stops_for_the_same_reasons_as_the_move(repo, ticket, work_repo
     assert "No folder" in join_stopped(tmp_path / "elsewhere" / "NOT_THERE", work_repos, 1)
     assert "already in" in join_stopped(ticket, work_repos, 1)
     everything_as_it_was(repo, ticket, work_repos)
+
+
+def test_a_join_into_a_folder_whose_name_has_a_space_moves_nothing(repo, work_repos):
+    """M6b review: the join's key is the ticket folder's name. With a space in it the repo moved in and joined, and
+    only then the ticket start stopped: a repo with no brain folder. Now it is refused before anything moves."""
+    notes_folder = work_repos / "OLD NOTES"
+    notes_folder.mkdir()
+    (notes_folder / "requirements.md").write_text("# Requirements\n", encoding="utf-8")
+
+    message = join_stopped(repo, work_repos, 1)
+
+    assert "OLD NOTES" in message and "Rename" in message and "Nothing was moved" in message
+    assert files_in(repo) == REPO_FILES and files_in(notes_folder) == ["requirements.md"]
+    assert sorted(path.name for path in work_repos.parent.iterdir()) == ["elsewhere", "work_repos"]    # no backup
 
 
 def test_a_backup_already_there_moves_nothing(repo, ticket, work_repos):

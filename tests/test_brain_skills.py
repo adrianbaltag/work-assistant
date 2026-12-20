@@ -1,9 +1,8 @@
-"""Redesign M5: the plugin's skill and agent texts point at the brain, name only the four hooks, and ship as 1.0.0.
+"""Redesign M5: the plugin's skill and agent texts point at the brain, and name only the four hooks.
 
 A project's notes (requirements.md, plan.md, handoff.md, review-notes.md) are pages in its brain folder,
 projects/NAME/. These tests read the texts git tracks, so a clone (what a fresh install gets) is what is checked.
 """
-import json
 import re
 import subprocess
 import sys
@@ -54,15 +53,28 @@ def test_no_skill_names_a_notes_file_in_the_repo():
 # What the four hooks do (ticket-flow/hooks/hooks.json): session start hands the time, the brain index, the To do
 # list and the repo's brain folder; the Bash guard refuses a force push, `git add .` and `commit -a`; the write
 # guard refuses a secret written into the brain. A line that says "hook" must be about one of these.
-FOUR_HOOKS = ("session start", "sessionstart", "force push", "git add .", "commit -a", "secret")
+FOUR_HOOKS = ("session start", "sessionstart", "force push", "git add .", "commit -a")
 # "hook" in its plain sense, or about a hook that is not ours: these lines claim nothing about the plugin.
 NOT_OURS = ("pre-commit", "a ruff rule or a hook", "ruff or a hook", "sharper hook", "a hook or a library",
             "not shipped here", "status hook's")
 
 
+# Places a secret could also be written, where no hook of ours looks.
+OTHER_PLACES = re.compile(r"\b(repos?|commits?|work folders?|ticket folders?|work_repos)\b")
+
+
+def claims_a_gone_hook(line):
+    """True when a line that says "hook" is about none of the four hooks (and not about somebody else's hook)."""
+    low = line.lower()
+    if any(word in low for word in NOT_OURS):
+        return False
+    if "secret" in low:                         # the write guard looks only at the brain: a line that names
+        return "brain" not in low or bool(OTHER_PLACES.search(low))     # another place claims a guard we don't have
+    return not any(word in low for word in FOUR_HOOKS)
+
+
 def test_no_skill_claims_a_hook_that_is_gone():
-    claims = [(path, line) for path, line in lines_with(r"\bhooks?\b")
-              if not any(word in line.lower() for word in FOUR_HOOKS + NOT_OURS)]
+    claims = [(path, line) for path, line in lines_with(r"\bhooks?\b") if claims_a_gone_hook(line)]
     gates = [(path, line) for path, line in lines_with(r"\bgates?\b") if "fuzzy gate" not in line]
     assert claims + gates == []
 
@@ -119,10 +131,9 @@ def test_every_skill_label_passes_the_label_check():
     assert [(result.name, result.problems) for result in results if result.problems] == []
 
 
-# ---------- 14. version 1.0.1 (M5 shipped 1.0.0), and the pack is what git tracks ----------
+# ---------- 14. the pack is what git tracks (the version: test_the_plugin_version_is_1_0_2, test_ticket_flow.py) ----------
 
-def test_the_plugin_is_1_0_1_and_the_pack_matches_git():   # 1.0.1: the two agents that judge run on Opus
-    assert json.loads(read(".claude-plugin/plugin.json"))["version"] == "1.0.1"
+def test_the_pack_matches_git():
     shipped = {p for p in tracked() if (PLUGIN / p).exists()}
     assert [entry for entry in check_pack.PACK if entry not in shipped] == []
     must_list = {p for p in shipped if re.fullmatch(r"skills/[^/]+/SKILL\.md|agents/[^/]+\.md|scripts/[^/]+\.py"

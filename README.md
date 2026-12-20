@@ -442,13 +442,15 @@ Good to know:
 - **Bring in a project from outside work_repos.** Say "bring in `<folder path>`", with the whole path
   of the folder. The folder moves into `work_repos` as it is, in one move: every file, committed or
   not, and Claude says the new place. Then its missing starter files and brain folder are made. It
-  stops, with nothing moved, when a folder of that name is already in `work_repos`, when the project is
+  stops, with nothing moved, when a folder of that name is already in `work_repos`, when the name has a
+  space or another sign the brain can't take in a folder name (rename the folder first), when the project is
   on the Completed tab (click **Restore** there first), when the folder is on another drive, when a file
   in it is open in another program, or when Claude itself was opened in that folder. Then open Claude
   in the moved folder.
   First Claude shows the folders in `work_repos` as a numbered list and asks which one is this
   project's (a ticket folder with only its notes, say). Pick its number and the script joins the two:
-  one folder, one brain folder. Say "none of these" and the folder comes in under its own name. The steps are
+  one folder, one brain folder. Its last lines name the notes that now sit in the repo and the command
+  that moves them into the brain (the ticket's own handoff becomes the brain's `handoff.md`). Say "none of these" and the folder comes in under its own name. The steps are
   in `ticket-flow/README.md` under "The project already has a folder in work_repos".
 - **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
   what the code does, A to Z: one short story in simple words, every branch and special case in the
@@ -491,7 +493,7 @@ python --version
 
 It should print `Python 3.10` or newer.
 
-**3. Install the ticket-flow plugin (1.0.1).** One plugin holds the skills, the code reviewer and the
+**3. Install the ticket-flow plugin (1.0.2).** One plugin holds the skills, the code reviewer and the
 four hooks. It is installed from the app folder you already have, so nothing is downloaded:
 
 ```powershell
@@ -616,7 +618,7 @@ move to `old/`, nothing is deleted:
 | `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. Runs on Opus. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
 | `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. Runs on Opus. |
-| the hooks | Four. Session start hands Claude the time, the brain index, your To do list and, in a repo, its brain folder in short. Two guards refuse a force push, `git add .` / `commit -a`, and a secret written into the brain. |
+| the hooks | Four. Session start hands Claude the time, where the team's word list is (`GLOSSARY.md` at the top of the brain, when there is one), the brain index, your To do list and, in a repo, its brain folder in short. Two guards refuse a force push, `git add .` / `commit -a`, and a secret written into the brain. |
 | `plain-short` (output style) | Optional. Plain, simple English and short replies. In Claude Code type `/output-style` and pick `ticket-flow:plain-short`. It is never switched on for you. |
 
 You don't have to remember the names: you can just say "clear this ticket", "plan the milestones" or "build the next milestone".

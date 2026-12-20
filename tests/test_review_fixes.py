@@ -139,15 +139,6 @@ def test_newest_change_stops_at_the_depth_it_is_given(tmp_path):
     assert notes.newest_change(tmp_path) > near                   # no limit: the deep file is the newest
 
 
-def test_a_work_cards_days_ago_looks_two_levels_into_its_work_folder(tmp_path):
-    work = tmp_path / "work_repos" / "DEMO-42"
-    aged(work / "src" / "pkg" / "near.py", 5)
-    aged(work / "src" / "pkg" / "deep" / "deep.py", 1)
-    card = {"id": "DEMO-42", "status": "active", "priority": "normal", "source": "work_repos",
-            "folder": str(work), "updated": NOW.timestamp() - 9 * 86400}
-    assert notes.dashboard([card], NOW)[0]["days_ago"] == 5
-
-
 # ---------- settings review 1: one bad note must not stop the start or crash the setup check ----------
 
 def settings_file(tmp_path, body):
@@ -165,7 +156,6 @@ def test_the_settings_check_counts_work_repos_folders_without_opening_any_page(t
     def locked(*args, **kwargs):
         raise PermissionError(13, "in use")
     monkeypatch.setattr(brain_projects, "read_overview", locked)       # every page is open in another program
-    monkeypatch.setattr(notes, "read_project", locked)
     ini = settings_file(tmp_path, f"brain_folder={brain}\nwork_repos_folder={work}\n")
     _, _, findings = app_module.validate_settings(ini)
     assert [f.text for f in findings if f.level == "bad"] == []
@@ -206,13 +196,16 @@ def warnings_in(caplog):
     return [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
 
 
-def test_a_note_that_is_not_utf8_is_logged_once(tmp_path, caplog):
-    make_project(tmp_path, "DEMO-2", CP1252_NOTE)
+def test_the_same_problem_is_logged_once_not_on_every_refresh(caplog):
     with caplog.at_level(logging.WARNING):
-        notes.list_projects(tmp_path)
-        notes.list_projects(tmp_path)
+        notes.log_once("DEMO-2/note.md", "not saved as UTF-8")
+        notes.log_once("DEMO-2/note.md", "not saved as UTF-8")
     told = warnings_in(caplog)
     assert len(told) == 1 and "DEMO-2" in told[0] and "UTF-8" in told[0]
+    with caplog.at_level(logging.WARNING):
+        notes.log_once("DEMO-2/note.md", None)                  # the problem is gone: it may be said again later
+        notes.log_once("DEMO-2/note.md", "not saved as UTF-8")
+    assert len(warnings_in(caplog)) == 2
 
 
 # ---------- third review: an empty-looking log line, and a card that could not be archived ----------

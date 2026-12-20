@@ -1,23 +1,22 @@
 """skill_runs.py - remembers each skill run, so a correction made during one becomes a fix that lasts. It never
 edits a skill.
 
+    python3 skill_runs.py log <skill> --project <folder>              a skill ran: Claude logs it by hand
+                                                                      (its session = today's date, or --session <id>)
     python3 skill_runs.py note <skill> "<what the user corrected>"   right when the user corrects a skill's work
     python3 skill_runs.py clean <skill>                               the skill ran with no correction
     python3 skill_runs.py answer <skill> one-time|every-time|skip     the user's answer to "one-time, or every time?"
     python3 skill_runs.py fixed <skill> "<the line added>"            after the approved one-line edit to the skill
     python3 skill_runs.py report [--session <id>]                     for retro: runs, open notes, repeat problems
-    python3 skill_runs.py log <skill> --session <id> --project <folder>   the hook does this
-    python3 skill_runs.py gate --session <id>                         the Stop hook does this (exit 2 = blocked)
 
-How it works: the door logs a run when the Skill tool runs or the user types /<skill>. The run is then open. At
-Stop, the gate blocks while a run of this session has no `clean` or `note` yet, and once more while a note has
-no answer. At most 2 blocks per run, then it lets go and the run stays open (it never loops; that cap, not
-Claude Code's stop_hook_active, is its guard). An every-time answer stays open until `fixed` or `skip`, and is
-named at each session start.
+How it works: nothing logs a run by itself. The retro skill's text says when Claude runs `log`; the run is then
+open (check) until `clean` or `note`. A note waits for its answer (ask). An every-time answer stays open until
+`fixed` or `skip`. `report` lists the runs of a session, every note still open, and each skill corrected in two
+sessions or more. A run logged by hand has the day as its session (2026-12-20), so "two sessions" means two days.
 A command on a skill goes to its newest run that is still open (else its newest run).
 
 The log: Claude Code's folder, state/skill-runs.jsonl (one JSON line per event). Not .claude/state/ of a project.
-A log that cannot be read or written never stops a session: the hook logs a warning and lets go.
+A log that cannot be read is read as empty; a `log` that cannot be written leaves a warning and goes on.
 """
 import argparse
 import datetime
@@ -30,7 +29,6 @@ from pathlib import Path
 log = logging.getLogger("skill_runs")
 
 LOG_NAME = "skill-runs.jsonl"
-MAX_BLOCKS = 2
 ANSWERS = ("one-time", "every-time", "skip")
 OPEN = ("check", "ask", "every-time")            # check = needs clean or note; ask = a note needs its answer
 EVERY_TIME_NEXT = ("Next: show the user one line for the {skill} skill and where it goes. After their OK, add it with "
@@ -82,14 +80,14 @@ def read(claude):
 
 
 def runs(claude):
-    """Each run as a dict (id, skill, session, project, status, notes, blocks), oldest first."""
+    """Each run as a dict (id, skill, session, project, status, notes), oldest first."""
     found = {}
     for number, line in enumerate(read(claude)):
         kind = line.get("kind")
         if kind == "log":
             found[number] = {"id": number, "skill": line.get("skill"), "session": line.get("session"),
                              "project": line.get("project"), "stamp": line.get("stamp", ""), "status": "check",
-                             "notes": [], "blocks": 0}
+                             "notes": []}
             continue
         run = found.get(line.get("run"))
         if run is None:
@@ -103,8 +101,6 @@ def runs(claude):
             run["status"] = "every-time" if line.get("text") == "every-time" else "closed"
         elif kind == "fixed":
             run["status"] = "closed"
-        elif kind == "blocked":
-            run["blocks"] += 1
     return list(found.values())
 
 
@@ -112,13 +108,13 @@ def target(claude, skill):
     """The run a command on this skill is about: its newest open run, else its newest run."""
     mine = [run for run in runs(claude) if run["skill"] == skill]
     if not mine:
-        raise Refusal(f"The skill {skill} did not run (no log line): check the name, as the gate or report shows it.")
+        raise Refusal(f"The skill {skill} did not run (no log line): check the name, as report shows it.")
     still_open = [run for run in mine if run["status"] in OPEN]
     return (still_open or mine)[-1]
 
 
 def log_run(claude, session, project, skill):
-    """The hook: a skill ran. Never raises."""
+    """A skill ran. Never raises."""
     try:
         write(claude, {"kind": "log", "session": session, "project": str(project or ""), "skill": skill})
     except OSError as error:
@@ -153,46 +149,6 @@ def fixed(claude, skill, line):
     write(claude, {"kind": "fixed", "run": target(claude, skill)["id"], "text": line.strip()})
 
 
-def ask_text(run):
-    skill = run["skill"]
-    if run["status"] == "check":
-        return (f"- Skill {skill} ran. Record one: {COMMAND} clean {skill}   or   "
-                f"{COMMAND} note {skill} \"<what the user corrected>\"")
-    return (f"- Skill {skill} has a note ({run['notes'][-1]}). Ask the user: one-time, or every time? Then record: "
-            f"{COMMAND} answer {skill} one-time|every-time")
-
-
-def waiting(claude, session):
-    """This session's runs the gate would still ask about (read only)."""
-    return [run for run in runs(claude)
-            if run["session"] == session and run["status"] in ("check", "ask") and run["blocks"] < MAX_BLOCKS]
-
-
-def gate(claude, session):
-    """The Stop check: the message that blocks the stop, or None. Each run is blocked at most MAX_BLOCKS times."""
-    asking = waiting(claude, session)
-    if not asking:
-        return None
-    try:
-        for run in asking:
-            write(claude, {"kind": "blocked", "run": run["id"]})
-    except OSError as error:            # a block that can't be counted could loop: let go instead
-        log.warning("The skill runs gate could not count its block, so it lets go: %s", error)
-        return None
-    return "Before you stop, record each skill run of this session:\n" + "\n".join(ask_text(run) for run in asking)
-
-
-def open_line(claude):
-    """At session start: the notes still open, in one line, or None."""
-    still = [run for run in runs(claude) if run["status"] in ("ask", "every-time")]
-    if not still:
-        return None
-    named = ", ".join(f"{run['skill']} ({'every time' if run['status'] == 'every-time' else 'no answer yet'}: "
-                      f"{run['notes'][-1] if run['notes'] else '?'})" for run in still)
-    return (f"Skill fixes still open: {named}. Ask the user for the one line to add (and its place), or record skip: "
-            f"{COMMAND} answer <skill> skip")
-
-
 def report(claude, session=None):
     """For retro's row "Skills that ran": this session's runs, open notes, skills corrected in 2+ sessions."""
     every = runs(claude)
@@ -214,24 +170,6 @@ def report(claude, session=None):
     return lines
 
 
-def known_skill(name, claude, cwd, plugin_skills):
-    """Is /<name> a skill (not a built-in command like /clear)? A skill folder with a SKILL.md says so."""
-    plugin, _, bare = name.rpartition(":")
-    places = [Path(plugin_skills)] if plugin == "ticket-flow" else []
-    if not plugin:
-        places = [Path(claude) / "skills", Path(cwd) / ".claude" / "skills", Path(plugin_skills)]
-    return bool(bare) and any((place / bare / "SKILL.md").is_file() for place in places)
-
-
-def typed_skill(prompt, claude, cwd, plugin_skills):
-    """The skill the user typed as /<name> at the start of the message, or None."""
-    words = (prompt or "").strip().split()
-    if not words or not words[0].startswith("/"):
-        return None
-    name = words[0][1:]
-    return name if known_skill(name, claude, cwd or ".", plugin_skills) else None
-
-
 def parse(argv):
     top = argparse.ArgumentParser(prog="skill_runs.py")
     actions = top.add_subparsers(dest="action", required=True)
@@ -243,8 +181,7 @@ def parse(argv):
     reply = actions.add_parser("answer")
     reply.add_argument("skill")
     reply.add_argument("word")
-    for name in ("report", "gate"):
-        actions.add_parser(name).add_argument("--session")
+    actions.add_parser("report").add_argument("--session")
     logged = actions.add_parser("log")
     logged.add_argument("skill")
     logged.add_argument("--session")
@@ -252,8 +189,8 @@ def parse(argv):
     return top.parse_args(argv)
 
 
-def main(argv=None, claude=None):
-    """Returns the exit code: 0 done, 1 refused, 2 the gate blocks."""
+def main(argv=None, claude=None, today=None):
+    """Returns the exit code: 0 done, 1 refused. today = the day as YYYY-MM-DD (given by the tests)."""
     args = parse(sys.argv[1:] if argv is None else argv)
     claude = Path(claude) if claude else claude_folder()
     try:
@@ -267,13 +204,9 @@ def main(argv=None, claude=None):
             answer(claude, args.skill, args.word)
         elif args.action == "report":
             print("\n".join(report(claude, args.session)))
-        elif args.action == "log":
-            log_run(claude, args.session, args.project, args.skill)
         else:
-            message = gate(claude, args.session)
-            if message:
-                sys.stderr.write(message + "\n")
-                return 2
+            session = args.session or today or datetime.date.today().isoformat()
+            log_run(claude, session, args.project, args.skill)
         if args.action in ("note", "fixed", "clean", "answer"):
             print(f"Recorded: {args.action} {args.skill}")
         if args.action == "answer" and args.word == "every-time":

@@ -37,7 +37,7 @@ Review the session, not the code. The goal: fewer mistakes and fewer tokens next
 | About me | the global `CLAUDE.md` |
 | One project | that project's `CLAUDE.md` |
 | A lasting fact | the second brain, with the `ticket-flow:second-brain` skill |
-| A word | `GLOSSARY.md`: the one at the top of the work folder, or a repo's own outside it |
+| A word | `GLOSSARY.md` at the top of the second brain, with the `ticket-flow:domain-modeling` skill |
 | Something a script can check | a test, a ruff rule or a hook |
 | The plugin | Mac: built in the plugin. Work: one line in `retro_issues/` (below) |
 | A line that did nothing | delete it |
@@ -63,7 +63,7 @@ Never type a time stamp yourself: the script makes every one.
 ## Skill fixes
 
 `skill_runs.py` (in `scripts/` here) keeps each skill run. Nothing logs a run by itself any more, so when the user
-corrects a skill's work, log the run first: `log <skill> --session manual --project <working folder>`.
+corrects a skill's work, log the run first: `log <skill> --project <working folder>`.
 
 - The user corrects a skill's work: `note <skill> "<what was corrected>"` right away. No correction: `clean <skill>`.
 - After a note, ask "one-time, or every time?" and record `answer <skill> one-time|every-time`.

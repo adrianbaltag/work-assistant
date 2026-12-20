@@ -8,12 +8,6 @@ import notes
 from test_notes import make_project
 
 
-def test_project_folders_are_listed_a_to_z_ignoring_capitals(tmp_path):
-    for name in ("Zeta-1", "boss_rpa", "DEMO-1"):
-        make_project(tmp_path, name)
-    assert [f.name for f in notes.project_folders(tmp_path)] == ["boss_rpa", "DEMO-1", "Zeta-1"]
-
-
 def test_a_projects_files_are_listed_z_to_a_ignoring_capitals(tmp_path):
     """Newest name first (the names start with a date), so the order is Z to A."""
     project = make_project(tmp_path, "P")

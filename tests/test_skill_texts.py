@@ -372,7 +372,7 @@ def test_retro_where_a_fix_goes_has_seven_rows():
 
 def test_retro_glossary_row_uses_the_one_place():
     row = next(line for line in read("retro").splitlines() if line.startswith("| A word |"))
-    assert "top of the work folder" in row
+    assert "top of the second brain" in row and "work folder" not in row      # M6b: the place since redesign M5
 
 
 def test_retro_runs_everywhere():
@@ -666,3 +666,60 @@ def test_the_whole_suite_is_not_run_after_every_test_or_repair(name, file, marke
     for old in ("Run the WHOLE suite", "Fix only that. Run the whole suite.", "Run all the tests.",
                 "leaves it when the whole suite passes", "Run the whole suite, then the command"):
         assert old not in text
+
+
+# --- redesign M6b: the bring-in-repo text says what the ticket start makes ---------------------------
+
+STARTER_MADE = ("`CLAUDE.md`", "`.gitignore`", "`script/`", "`queries/`", "`data/`", "brain folder")
+
+
+def test_bring_in_repo_text_names_what_the_ticket_start_makes():
+    """M5 review: the description said the skill "does nothing else", but the ticket start that runs after the move
+    makes the starter files and folders. The description is the trigger, so it must say what really happens."""
+    import bring_in
+    text = read("bring-in-repo")
+    description = frontmatter(text)["description"]
+    last_part = text.rsplit("\n## ", 1)[1]                  # the part after the steps: what may touch the folder
+    for old in ("does nothing else", "Only the move", "the move alone"):
+        assert old not in text, old
+    for where, said in (("the description", description), ("the last part", last_part)):
+        for made in STARTER_MADE:
+            assert made.strip("`") in said, f"{where} does not name {made}"
+    docstring = " ".join(bring_in.__doc__.split())
+    for made in STARTER_MADE:
+        assert made.strip("`") in docstring, f"bring_in.py's docstring does not name {made}"
+
+
+# --- redesign M6b: the gone-hook check is not fooled by one word -------------------------------------
+
+def test_the_gone_hook_check_catches_a_hook_that_guards_the_repo():
+    """M5 review: any line with the word "secret" passed the check in tests/test_brain_skills.py. The secret guard
+    only looks at writes into the brain, so a line about a secret anywhere else claims a hook that is not there."""
+    from test_brain_skills import claims_a_gone_hook
+    assert claims_a_gone_hook("a hook refuses a secret in the repo")
+    assert not claims_a_gone_hook("a hook refuses a secret written into the brain")
+    assert not claims_a_gone_hook("A hook refuses a force push.")
+    assert claims_a_gone_hook("a hook checks the branch before every commit")
+
+
+def test_the_gone_hook_check_is_not_fooled_by_the_word_brain():
+    """M6b review: "brain" anywhere in the line was enough. A line that names another place a secret could be
+    written (the repo, a commit, a work folder) claims a guard that is not there, whatever else it says."""
+    from test_brain_skills import claims_a_gone_hook
+    assert claims_a_gone_hook("a hook refuses a secret in the repo, not in the brain")
+    assert claims_a_gone_hook("A hook keeps secrets out of every commit and out of the brain.")
+    assert not claims_a_gone_hook("A hook refuses any write into the brain that holds a secret-shaped value.")
+
+
+# --- redesign M6b, step 10: what plan.md M5 asked of plan-milestones and the text did not say -----------
+
+def test_plan_milestones_keeps_the_notes_in_step_with_the_commits():
+    """M5: "the dated line goes into handoff.md after the commit. A session that finds the notes behind offers the
+    missing lines." The text wrote the dated line first and then made the "Ticket set up" commit: handoff.md was
+    older than the newest commit, so the first build session was told "Notes behind" for nothing."""
+    text = read("plan-milestones")
+    step_0 = text[text.index("## Step 0"):text.index("## Step 1")]
+    assert "Notes behind" in step_0 and "`ticket-flow:handoff`" in step_0
+    approved = text[text.index("On their yes, in this order:"):text.index("## Changing the plan later")]
+    assert approved.index('git commit -m "Ticket set up"') < approved.index("plan approved, <N> milestones")
+    assert "after the commit" in approved

@@ -92,11 +92,15 @@ def repo_of(folder, work_repos):
     """Where the project's code is: the overview's repo: line when it has one (a full path, ~ allowed), else
     work_repos/NAME.
     None = no repo to look at: the repo: line is no full path (it would be read against the folder the app started
-    in), or there is no repo: line and no work_repos folder is set."""
+    in, or it starts with the ~name of a user this laptop does not know), or there is no repo: line and no
+    work_repos folder is set."""
     folder = Path(folder)
     named = read_overview(folder)["repo"]
     if named:
-        repo = Path(named).expanduser()
+        try:
+            repo = Path(named).expanduser()
+        except RuntimeError:                    # ~nobody/x: no such user, so no home folder to put in its place
+            return None
         return repo if repo.is_absolute() else None
     return Path(work_repos) / folder.name if str(work_repos or "").strip() else None
 

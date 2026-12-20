@@ -1,6 +1,7 @@
-"""Read project notes from the projects folder. Pure Python, no Flask.
+"""The fields block of a note or an overview, settings.ini, and safe file operations. Pure Python, no Flask.
+The projects themselves are read in brain_projects.py (the second brain).
 
-Each project is a folder (named after its ticket ID) holding a note.md:
+The fields block, as in an old card's note.md or a project's overview.md:
 
     ---
     title: Fix the RAN alarms
@@ -15,25 +16,19 @@ import re
 import shutil
 import sys
 import uuid
-from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 SETTINGS_FILE = Path(__file__).parent / "settings.ini"
 NOTE_FILE = "note.md"
 ARCHIVE_FOLDER = "_archive"     # archived projects, inside the projects folder
 FILE_ARCHIVE = "archive"        # archived files, inside one project folder
-DEFAULTS = {"status": "active", "priority": "normal"}
 STATUSES = ("active", "pending", "idea")     # "done" = archived, not a status
 NEW_STATUSES = ("active", "pending")         # + New project: ideas get their own page (G5)
 QUIET_DAYS = 7               # untouched this long = "gone quiet"
 IGNORED_FILES = {"desktop.ini", "thumbs.db"}     # the system makes these: they are no change of yours (lower case)
 WORK_FOLDER_DEPTH = 2        # a work card's days-ago also looks this many folder levels into its work folder
-WORK_SOURCE = "work_repos"   # source: work_repos = the card follows a Claude work folder (its folder: line)
-WORK_SOURCES = (WORK_SOURCE, "work_jira")   # work_jira = the old name: cards made before the rename still count
 OLD_WORK_FOLDER_KEY = "work_jira_folder"    # the old settings.ini name of work_repos_folder=: still read
 SYNCED_FIELDS = ("status", "blocked_by", "working_on", "next")   # on such a card the sync fills these in: not yours to edit
-MY_BLOCKER = "my_blocker"    # card field: why YOU blocked the project (the card's Blocker button). Empty = not blocked.
-                             # Its own line, so the sync (which rewrites status: and blocked_by:) never touches it.
 HISTORY_HEADING = "## History"
 HISTORY_LINE = re.compile(r"(\d{4}-\d{2}-\d{2}) · (.+?) · (.*)")    # 2026-10-14 · you · text
 FILE_DIRS = ("sessions", "raw")    # the only sub-folders the card shows and edits
@@ -168,16 +163,6 @@ def newest_change(folder, max_depth=None):
     return newest
 
 
-def read_project(folder):
-    """Read one project folder into a dict: id, fields (with defaults), body, updated."""
-    folder = Path(folder)
-    text = (folder / NOTE_FILE).read_text(encoding="utf-8-sig")
-    fields, body = parse_note(text)
-    project = {**DEFAULTS, "title": folder.name, **fields}
-    project.update(id=folder.name, body=body, updated=newest_change(folder))
-    return project
-
-
 log = logging.getLogger(__name__)
 _logged = {}        # key -> the problem last written to the terminal for it
 
@@ -194,23 +179,6 @@ def log_once(key, problem):
         log.warning("%s: %s", key, problem)
 
 
-def read_or_problem(folder):
-    """read_project, but a note that isn't UTF-8 (e.g. saved as cp1252) gives a row with a plain "problem".
-
-    working_on carries the same text, so the dashboard row shows it with no change to the page.
-    One bad note must not blank the whole list.
-    """
-    try:
-        project = read_project(folder)
-        log_once(str(Path(folder) / NOTE_FILE), None)
-        return project
-    except UnicodeDecodeError:
-        log_once(str(Path(folder) / NOTE_FILE), "not saved as UTF-8, so the card shows a problem row")
-        problem = NOT_UTF8.format(f"{Path(folder).name}\\{NOTE_FILE}")
-        return {**DEFAULTS, "title": Path(folder).name, "id": Path(folder).name, "body": "",
-                "updated": newest_change(folder), "problem": problem, "working_on": problem}
-
-
 def by_name(path):
     """Sort key for folders and files: A-Z by name, capitals don't count.
 
@@ -218,71 +186,6 @@ def by_name(path):
     so the two laptops would show a different order.
     """
     return (path.name.casefold(), path.name)
-
-
-def project_folders(projects_folder):
-    """The project folders in the projects folder, sorted by name. Opens no note.
-
-    A project is a sub-folder with a note.md. Skips _archive and hidden folders.
-    """
-    return [folder for folder in sorted(Path(projects_folder).iterdir(), key=by_name)
-            if (folder.is_dir()
-                and folder.name != ARCHIVE_FOLDER
-                and not folder.name.startswith(".")
-                and (folder / NOTE_FILE).is_file())]
-
-
-def list_projects(projects_folder):
-    """All projects in the projects folder, sorted by id (see project_folders for what counts as one)."""
-    return [read_or_problem(folder) for folder in project_folders(projects_folder)]
-
-
-def linked_folder(fields):
-    """The Claude work folder this card follows (source: work_repos + folder:), as text. "" = it follows none.
-
-    The folder may be away right now (VPN off): the card is still linked, the sync fills it again later.
-    """
-    work = str(fields.get("folder") or "").strip()
-    return work if fields.get("source") in WORK_SOURCES else ""
-
-
-def blockers(project):
-    """Who blocks this project now: [{"by": "you" or "log", "text": the reason}]. Worked out, never stored.
-
-    "you" = the card's my_blocker line (the Blocker button). "log" = tracking_log.md says PENDING: the sync
-    copied that into status / blocked_by, so only a linked card has it. Both can be on at once.
-    """
-    found = []
-    mine = str(project.get(MY_BLOCKER) or "").strip()
-    if mine:
-        found.append({"by": "you", "text": mine})
-    reason = str(project.get("blocked_by") or "").strip()
-    if linked_folder(project) and (project["status"] == "pending" or reason):
-        found.append({"by": "log", "text": reason})
-    return found
-
-
-def dashboard(projects, now):
-    """Add days_ago, quiet, linked, blockers, blocked and shown_status to each project, sorted for the dashboard.
-
-    Critical projects first, then the longest-untouched. Ideas never go quiet.
-    A card that follows a work folder (source: work_repos) counts that folder's files too.
-    days_ago is never negative (a clock ahead on a network drive).
-    shown_status = what the page shows: "pending" while anyone blocks the project (see blockers),
-    else the saved status. status itself stays what note.md says.
-    """
-    for p in projects:
-        updated, work = p["updated"], linked_folder(p)
-        if work and Path(work).is_dir():
-            updated = max(updated, newest_change(work, WORK_FOLDER_DEPTH))
-        last = datetime.fromtimestamp(updated).date()
-        p["days_ago"] = max(0, (now.date() - last).days)
-        p["quiet"] = p["status"] != "idea" and p["days_ago"] >= QUIET_DAYS
-        p["linked"] = bool(work)
-        p["blockers"] = blockers(p)
-        p["blocked"] = bool(p["blockers"])
-        p["shown_status"] = "pending" if p["blocked"] else p["status"]
-    return sorted(projects, key=lambda p: (p["priority"] != "critical", -p["days_ago"]))
 
 
 # ---------- editing note.md (slice 3) ----------
@@ -345,17 +248,6 @@ def read_history(text):
 def plain_name(name):
     """True for a plain, visible file or folder name: no "../", no slashes, no leading dot."""
     return bool(name) and name == Path(name).name and not name.startswith(".")
-
-
-def find_project(projects_folder, project_id):
-    """The folder of this project, or None if the ID is not a plain, open project.
-
-    Stops IDs like "../x" from reaching files outside the projects folder.
-    """
-    if not plain_name(project_id) or project_id == ARCHIVE_FOLDER:
-        return None
-    folder = Path(projects_folder) / project_id
-    return folder if (folder / NOTE_FILE).is_file() else None
 
 
 def file_stamp(path):
@@ -466,7 +358,7 @@ def list_files(folder):
 def file_path(folder, dir, name):
     """folder/dir/name, or None if dir is not sessions/raw or name is not a plain, visible file name.
 
-    Like find_project: stops names like "../note.md" from reaching other files.
+    Stops names like "../note.md" from reaching other files.
     """
     if dir not in FILE_DIRS or not plain_name(name):
         return None
@@ -545,7 +437,7 @@ def archived_name(name):
 
 
 def find_archived(projects_folder, project_id):
-    """The folder of this archived project, or None. Same safety checks as find_project."""
+    """The folder of this archived project, or None. A plain name only (see plain_name)."""
     if not plain_name(project_id):
         return None
     folder = Path(projects_folder) / ARCHIVE_FOLDER / project_id

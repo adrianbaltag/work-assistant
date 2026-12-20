@@ -1084,6 +1084,19 @@ def test_a_repo_line_that_is_no_full_path_is_no_repo_and_the_check_names_it(tmp_
     assert "projects/alarms-notes/overview.md" in problems[0] and "alarms" in problems[0] and "full path" in problems[0]
 
 
+def test_a_repo_line_with_an_unknown_user_is_a_plain_problem_not_a_crash(tmp_path):
+    brain, work_repos = in_step(tmp_path)
+    unknown = OVERVIEW.replace("repo:", "repo: ~nobody-here/x")     # a ~name of no user on this laptop
+    folder = project(brain, "alarms-notes", unknown, requirements=PLANNED)
+    assert bp.repo_of(folder, work_repos) is None
+    row = bp.read_project(folder, work_repos, NOW)
+    assert (row["linked"], row["git"], row["repo"]) == (False, None, "~nobody-here/x")
+    problems = bp.check(brain, work_repos)
+    assert len(problems) == 1
+    assert "repo: line in projects/alarms-notes/overview.md" in problems[0]
+    assert "~nobody-here/x" in problems[0] and "write the full path" in problems[0]
+
+
 # ---------- note 4: a brain folder with other capitals than its repo, the same answer on both laptops ----------
 
 @pytest.mark.parametrize("normcase", [os.path.normcase, str.lower], ids=["this laptop", "as Windows folds capitals"])

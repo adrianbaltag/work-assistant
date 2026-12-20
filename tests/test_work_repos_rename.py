@@ -40,14 +40,6 @@ def test_no_work_folder_line_at_all_stays_missing(tmp_path):
     assert "work_repos_folder" not in ini(tmp_path, "")
 
 
-# ---------- cards ----------
-
-def test_an_old_work_jira_card_still_follows_its_folder():
-    assert notes.linked_folder({"source": "work_jira", "folder": "C:\\w\\DEMO-1"}) == "C:\\w\\DEMO-1"
-    assert notes.linked_folder({"source": "work_repos", "folder": "C:\\w\\DEMO-1"}) == "C:\\w\\DEMO-1"
-    assert notes.linked_folder({"source": "mine", "folder": "C:\\w\\DEMO-1"}) == ""
-
-
 # ---------- check_setup: hooks pasted by hand before the plugin ----------
 
 def test_pasted_hooks_are_found_under_both_file_names(tmp_path):

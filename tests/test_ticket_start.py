@@ -400,3 +400,24 @@ def test_a_python_layout_is_ready_for_the_glue_check(ticket, home, capsys):
 
     shown = [line for line in capsys.readouterr().out.splitlines() if line.startswith(("src:", "glued:"))]
     assert len(shown) == 2 and shown[0].split(":")[1] == shown[1].split(":")[1] and "passed" in shown[0]
+
+
+# ---------- M6b review: an old ticket's own handoff is not hidden behind a starter one ----------
+
+@pytest.mark.parametrize("old", ["handoffs/HANDOFF.md", "tracking_log.md", "Handoffs/handoff.md"])
+def test_a_folder_that_holds_an_old_handoff_gets_no_starter_handoff(old, ticket, home, capsys):
+    """tools/move_to_brain.py never writes over a brain page: with a starter handoff.md there, the real handoff
+    landed in raw/. So the ticket start leaves handoff.md to the move, and says so."""
+    (ticket / old).parent.mkdir(exist_ok=True)
+    (ticket / old).write_text("# Handoff\n", encoding="utf-8")
+
+    assert run(ticket, home) == 0
+
+    assert sorted(path.name for path in project(home).iterdir()) == ["overview.md"]
+    said = capsys.readouterr().out
+    assert "Second brain: made projects/DEMO-12/ (overview.md)" in said
+    assert f"no starter handoff.md: the folder holds {old}" in said and "tools/move_to_brain.py" in said
+    assert (ticket / old).read_text(encoding="utf-8") == "# Handoff\n"        # the old one is not touched
+    assert run(ticket, home) == 0                                             # a second run makes none either
+    assert not (project(home) / "handoff.md").exists()
+

@@ -862,7 +862,10 @@ def create_app(brain_folder=None, jira_url="", claude=claude_chat.make_client, m
         named = brain_projects.read_overview(folder)["repo"]
         # The real path, once: a hand-edited line like "...\PROD_SCRIPTS\.." must not pass the checks below as
         # PROD_SCRIPTS and then move Documents (Windows tidies ".." away when it renames).
-        moved = Path(named).expanduser().resolve() if named else None
+        try:
+            moved = Path(named).expanduser().resolve() if named else None
+        except RuntimeError:                  # ~nobody/x: no such user on this laptop, so no folder to bring back
+            moved = Path(named)
         if moved and not moved.is_dir():      # you moved PROD_SCRIPTS since? Look in the one the tag file marks now
             now_at = prod_folder.find(user_home, not_here(), work_near, prod_roots)
             if now_at and (now_at / moved.name).is_dir():

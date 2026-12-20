@@ -44,6 +44,9 @@ Python developer would do anyway.
 
 Read `requirements.md` and look at its Status line.
 
+**Notes behind.** Session start says "Notes behind": offer the missing `## Last update` lines once,
+the way `ticket-flow:handoff` says under "Notes behind". Nothing waits for it: a no, and you go on.
+
 | What you find | Do this |
 |---|---|
 | The engineer says the ticket is done (dropped, or done another way) | Stop. It can close at any stage: the next step is `ticket-flow:build-milestone`, "Closing the ticket". |
@@ -84,7 +87,8 @@ behind, or moved, without the engineer.
    run, what is read-only. Use a line from it where `requirements.md` is silent. No such
    file: carry on and do not mention it.
 4. The ticket's `CLAUDE.md`. Its rules apply to the plan.
-5. `GLOSSARY.md` in the folder above this one, if there is one: the team's word list. The plan
+5. `GLOSSARY.md` at the top of the second brain, if there is one (session start names it on its
+   `Team words:` line): the team's word list. The plan
    uses its words.
 
 New code and its tests go in `script/` (the folder layout: `ticket-flow:clear-ticket`, "Folder
@@ -265,13 +269,13 @@ On their yes, in this order:
 
 1. In `requirements.md`, add one line right under the `## Milestones` heading:
    `Plan approved by <engineer> (YYYY-MM-DD)`
-2. In `handoff.md`: put the first milestone under `## Now working on` and the second
-   under `## Next up`, each as its ID and short name. Add under `## Last update`:
-   `YYYY-MM-DD — plan approved, <N> milestones`.
-3. If the repo has `.git` and `git status` shows `.gitignore` or `CLAUDE.md` as new or changed,
+2. If the repo has `.git` and `git status` shows `.gitignore` or `CLAUDE.md` as new or changed,
    commit them by name: `git add CLAUDE.md .gitignore`, then `git commit -m "Ticket set up"`.
    The first skill made them and nothing has committed them yet: left out, the first build
    session would stop on them as leftover changes. Never push.
+3. In `handoff.md`, after the commit, so the notes are never behind the code: put the first
+   milestone under `## Now working on` and the second under `## Next up`, each as its ID and
+   short name. Add under `## Last update`: `YYYY-MM-DD — plan approved, <N> milestones`.
 4. Tell the engineer: the plan is done, and building M1 starts in a new session (or `/clear`). Then stop. Do
    not start building here.
 

@@ -31,7 +31,6 @@ Parked ideas and known gaps: `raw/TODO.md` there.
 
 - `app.py`: Flask routes, `load_settings`, `create_app` (fakes injected in tests).
 - `notes.py`: the `---` fields block (`parse_note`, `set_fields`), settings and file ops, pure Python, no Flask.
-  Some old card readers are still in it, unused (`dashboard`, `list_projects`, `read_project`).
 - `brain_projects.py`: a project's pages in the second brain, `projects/NAME/` (`overview.md`, `handoff.md`,
   `requirements.md`): reads them into a dashboard row (status, working on, next, the git line and `notes_behind`
   are worked out on every read, never stored), writes them, and `python brain_projects.py check` prints what
@@ -43,11 +42,13 @@ Parked ideas and known gaps: `raw/TODO.md` there.
   back, the repo only from a tagged folder.
 - `bring_in.py`: moves a folder from outside work_repos into it, whole (one rename, never a copy), or joins it with
   the ticket folder he picks from `--list` (`--into N`: notes folder -> backup next to work_repos, repo in under the
-  ticket's name, notes copied in; all or nothing), then the ticket start for it; the plugin's `scripts/run_bring_in.py` starts it for the
-  bring-in-repo skill. Pure Python, no Flask.
+  ticket's name, notes copied in; all or nothing), then the ticket start for it (so a name that is no ticket key, a
+  space say, is refused before the move); after a join its last lines name `tools/move_to_brain.py` for the notes
+  now in the repo. The plugin's `scripts/run_bring_in.py` starts it for the bring-in-repo skill. Pure Python, no Flask.
 - `ticket_start.py`: `--key`: a repo's missing starter files (`CLAUDE.md` with the brain line, `.gitignore`; shapes in
   clear-ticket's `STARTER-FILES.md`), its folders, and the brain folder `projects/<key>/` (`overview.md` + its index
-  line, `handoff.md`), each only when missing, all taken back when a write fails; `scripts/run_ticket_start.py` starts it.
+  line, `handoff.md`; no starter `handoff.md` when the repo holds an old handoff, which `tools/move_to_brain.py` turns
+  into it), each only when missing, all taken back when a write fails; `scripts/run_ticket_start.py` starts it.
   `--layout python|cold_fusion` (plan-milestones Step 5): `script/src` + `standalone` + `tests` + `pytest.ini`, or
   `script/cold_fusion`; `job_kit.py` copied from `tools/`.
 - `tools/check_pack.py`: `PACK` = the one list of what the plugin must hold; clones the repo, installs it into an empty
@@ -69,8 +70,8 @@ Parked ideas and known gaps: `raw/TODO.md` there.
   `script/tests` on src and on the glued file (`glue_shim.py` loads it under every src module name).
 - `ticket-flow/`: the Claude Code plugin (skills in `skills/`, agents in `agents/`, `hooks/hooks.json`, the `plain-short`
   output style in `output-styles/`; `PACK` in `tools/check_pack.py` lists every file it must hold). Four hooks, every
-  one runs `scripts/door.py`: SessionStart hands `scripts/session_start.py`'s text (time, brain index, To do, the
-  repo's brain folder in short); PreToolUse on Bash and on Write|Edit|MultiEdit|NotebookEdit runs `scripts/guards.py`
+  one runs `scripts/door.py`: SessionStart hands `scripts/session_start.py`'s text (time, the
+  `Team words:` line when the brain has a `GLOSSARY.md`, brain index, To do, the repo's brain folder in short); PreToolUse on Bash and on Write|Edit|MultiEdit|NotebookEdit runs `scripts/guards.py`
   (force push, `git add .` / `commit -a`, a secret written into the brain). A crash refuses nothing and is logged in
   `~/.claude/state/ticket-flow-errors.log`. `scripts/run_hook.py` finds the Work Assistant folder (it holds
   `brain_projects.py`). `skills/flowchart/scripts/check_chart.py` = the 7 chart checks. Bump `version` in
