@@ -15,7 +15,7 @@ INDEX = """# Second brain: index
 
 ## projects
 Holds: one page per open project.
-- [RRH | 5517](projects/rrh.md): the radio head swap.
+- [PUMP | 4242](projects/pump.md): the pump swap.
 - [Big report](projects/big.md): a long page.
 
 ## people
@@ -38,7 +38,7 @@ def brain(tmp_path):
     for name in ("projects", "people"):
         (folder / name).mkdir(parents=True)
     (folder / sb.INDEX).write_text(INDEX, encoding="utf-8")
-    (folder / "projects" / "rrh.md").write_text("# RRH\nThe RRH lives on rack 4.\n", encoding="utf-8")
+    (folder / "projects" / "pump.md").write_text("# PUMP\nThe PUMP lives on shelf 2.\n", encoding="utf-8")
     (folder / "projects" / "big.md").write_text("# Big\n" + "x" * 3990 + "\n", encoding="utf-8")
     (folder / "people" / "dana.md").write_text("# Dana\nDana owns the lab.\n", encoding="utf-8")
     return folder
@@ -52,14 +52,14 @@ def marks(claude):
 
 def test_page_names_split_the_bracket_text(brain):
     assert sb.page_names(sb.read_index(brain)) == {
-        "projects/rrh.md": ["RRH", "5517"], "projects/big.md": ["Big report"], "people/dana.md": ["Dana"]}
+        "projects/pump.md": ["PUMP", "4242"], "projects/big.md": ["Big report"], "people/dana.md": ["Dana"]}
 
 
 def test_named_pages_whole_word_capitals_ignored(brain):
     index = sb.read_index(brain)
-    assert [p["link"] for p in sb.named_pages("check the rrh page", index)] == ["projects/rrh.md"]
-    assert [p["link"] for p in sb.named_pages("ticket 5517 please", index)] == ["projects/rrh.md"]
-    assert sb.named_pages("the rrhx box, 55170", index) == []
+    assert [p["link"] for p in sb.named_pages("check the pump page", index)] == ["projects/pump.md"]
+    assert [p["link"] for p in sb.named_pages("ticket 4242 please", index)] == ["projects/pump.md"]
+    assert sb.named_pages("the pumpx box, 42420", index) == []
     assert [p["link"] for p in sb.named_pages("Ask DANA and the big report", index)] == [
         "projects/big.md", "people/dana.md"]
 
@@ -74,9 +74,9 @@ def test_a_short_name_does_not_match_inside_a_word(brain):
 # ---------- milestone 7b: the code-fact note ----------
 
 def code_fact(brain, source, stamp_at=NOW, extra=""):
-    """Add a fact read from the code to rrh.md, the way brain_save.py writes it."""
+    """Add a fact read from the code to pump.md, the way brain_save.py writes it."""
     line = f"- {sb.stamp(stamp_at)}, read from the code ({source}): the job writes app.log.{extra}\n"
-    with (brain / "projects" / "rrh.md").open("a", encoding="utf-8") as page:
+    with (brain / "projects" / "pump.md").open("a", encoding="utf-8") as page:
         page.write(line)
 
 
@@ -103,5 +103,5 @@ def test_a_code_fact_file_that_cannot_be_read_is_logged_and_skipped(brain, claud
         return real_stat(self, *args, **kwargs)
     monkeypatch.setattr(Path, "stat", locked)
 
-    assert sb.stale_code_facts((brain / "projects" / "rrh.md").read_text(encoding="utf-8")) == []
+    assert sb.stale_code_facts((brain / "projects" / "pump.md").read_text(encoding="utf-8")) == []
     assert "Code fact not checked" in caplog.text and "locked.py" in caplog.text

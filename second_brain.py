@@ -287,7 +287,7 @@ def stale_code_facts(text):
 
 
 def log_use(folder, action, page, now=None):
-    """Add one line to usage.log: `12/14/2026 09:12 EST  handed  projects/rrh.md`. True when written.
+    """Add one line to usage.log: `12/14/2026 09:12 EST  handed  projects/pump.md`. True when written.
 
     Never makes the brain folder. A problem is logged and gives False: a missing line must never stop a hook.
     """
@@ -547,7 +547,7 @@ def live_text(text):
 
 def page_names(index):
     """Each page's names, {link: [names]}, from its index line's bracket text split by `|`:
-    `- [RRH | 5517](projects/rrh.md): ...` -> {"projects/rrh.md": ["RRH", "5517"]}. A page listed twice: first line."""
+    `- [PUMP | 4242](projects/pump.md): ...` -> {"projects/pump.md": ["PUMP", "4242"]}. A page listed twice: first line."""
     names = {}
     for category in index["categories"].values():
         for page in category["pages"]:
@@ -558,7 +558,7 @@ def page_names(index):
 
 def named_pages(prompt, index):
     """The pages (read_index page dicts, in index order) with a name in the prompt as a whole word, capitals ignored:
-    "check the rrh page" names RRH; "write a memo" does not name `me`."""
+    "check the pump page" names PUMP; "write a memo" does not name `me`."""
     prompt = prompt or ""
     pages, seen = [], set()
     names = page_names(index)

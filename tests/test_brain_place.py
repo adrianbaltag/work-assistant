@@ -204,10 +204,10 @@ def test_stamp_with_no_time_uses_now():
 def test_log_use_adds_one_line(tmp_path):
     folder = tmp_path / "_2nd_brain"
     folder.mkdir()
-    assert sb.log_use(folder, "handed", "projects/rrh.md", utc("12/14/2026 14:12")) is True
+    assert sb.log_use(folder, "handed", "projects/pump.md", utc("12/14/2026 14:12")) is True
     assert sb.log_use(folder, "saved", "people/me.md", utc("12/14/2026 14:13")) is True
     assert (folder / sb.USAGE_LOG).read_text(encoding="utf-8") == (
-        "12/14/2026 09:12 EST  handed  projects/rrh.md\n12/14/2026 09:13 EST  saved  people/me.md\n")
+        "12/14/2026 09:12 EST  handed  projects/pump.md\n12/14/2026 09:13 EST  saved  people/me.md\n")
 
 
 def test_log_use_with_a_missing_folder_makes_nothing_and_logs_why(tmp_path, caplog):
