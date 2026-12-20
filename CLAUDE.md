@@ -31,6 +31,7 @@ Parked ideas and known gaps: `raw/TODO.md` there.
 
 - `app.py`: Flask routes, `load_settings`, `create_app` (fakes injected in tests).
 - `notes.py`: the `---` fields block (`parse_note`, `set_fields`), settings and file ops, pure Python, no Flask.
+  `remove_tree` deletes a folder that may hold a git repo (its files are read-only on Windows).
 - `brain_projects.py`: a project's pages in the second brain, `projects/NAME/` (`overview.md`, `handoff.md`,
   `requirements.md`): reads them into a dashboard row (status, working on, next, the milestone count, the git line and `notes_behind`
   are worked out on every read, never stored), writes them, and `python brain_projects.py check` prints what
@@ -65,7 +66,8 @@ Parked ideas and known gaps: `raw/TODO.md` there.
 - `second_brain.py`: the second brain (`brain_folder=` in settings.ini, its own place): starter folder, index check,
   secret shapes, `usage.log` + New York stamp; a project folder (it holds `overview.md`) has one index line and
   no heading (`project_folder_map`); `move_project_folder` (✓ Complete / Restore move
-  `projects/NAME/` and its index line, all or nothing). Pure Python.
+  `projects/NAME/` and its index line, all or nothing). `plain_text` reads a brain file with `\n` line ends
+  (a file saved on Windows has `\r\n`); `index.md` is saved through `write_whole`, `\n` too. Pure Python.
 - `ticket-flow/scripts/glue.py`: a ticket's `script/src` -> one file in `script/standalone/`; `--check` runs
   `script/tests` on src and on the glued file (`glue_shim.py` loads it under every src module name).
 - `ticket-flow/`: the Claude Code plugin (skills in `skills/`, agents in `agents/`, `hooks/hooks.json`, the `plain-short`

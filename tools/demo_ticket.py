@@ -12,7 +12,6 @@ Made-up content only: this repo is public.
 
 import argparse
 import re
-import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -226,7 +225,7 @@ def make(work_repos, brain, state, now):
         for path in ours:
             try:
                 if path.exists():
-                    shutil.rmtree(path)
+                    notes.remove_tree(path)
             except OSError:
                 stayed.append(f"Still there: {path}")
         if len(ours) > 1:
@@ -268,7 +267,7 @@ def remove(work_repos, brain, name):
     for path in found:
         try:
             if path.is_dir():
-                shutil.rmtree(path)
+                notes.remove_tree(path)
             else:
                 path.unlink()
             gone.append(path)

@@ -1,5 +1,7 @@
 """notes.py, no Flask: the fields block of a note, newest_change, and saving files safely."""
 import os
+import stat
+import sys
 from datetime import datetime
 
 import pytest
@@ -364,3 +366,65 @@ def test_path_hint_for_a_mac_path_on_windows_shows_the_windows_form():
                                               ("//server/share/projects", "win32")])
 def test_path_hint_is_empty_when_the_path_fits_the_laptop(folder, platform):
     assert notes.path_hint(folder, platform, "/home") == ""
+
+
+# ---------- redesign M8b: the suite passes on Windows ----------
+
+@pytest.fixture
+def windows_unlink(monkeypatch):
+    """os.unlink as Windows does it: a read-only file is refused ("Access is denied"). Git's object files are."""
+    real_unlink = os.unlink
+
+    def unlink(path, *, dir_fd=None):
+        if not os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode & stat.S_IWRITE:
+            raise PermissionError(13, "Access is denied", path)
+        real_unlink(path, dir_fd=dir_fd)
+    monkeypatch.setattr(os, "unlink", unlink)
+
+
+def git_like_folder(root):
+    """A folder with a subfolder that holds a read-only file, as a git repo's .git/objects does."""
+    locked = root / "repo" / ".git" / "objects" / "pack-1.idx"
+    locked.parent.mkdir(parents=True)
+    locked.write_text("x", encoding="utf-8")
+    os.chmod(locked, 0o444)
+    return root / "repo", locked
+
+
+def test_a_read_only_file_is_made_writable_and_the_delete_is_tried_again(tmp_path, windows_unlink):
+    _, locked = git_like_folder(tmp_path)
+    try:
+        os.unlink(str(locked))
+    except PermissionError:
+        refused = sys.exc_info()                    # what rmtree hands its onerror
+
+    notes.writable_then_retry(os.unlink, str(locked), refused)
+
+    assert not locked.exists()
+
+
+def test_remove_tree_deletes_a_folder_with_a_read_only_file_in_a_subfolder(tmp_path, windows_unlink):
+    repo, _ = git_like_folder(tmp_path)
+    notes.remove_tree(repo)
+    assert not repo.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no folder that its mode keeps closed")
+def test_a_folder_that_cannot_be_opened_stops_the_delete_with_the_first_error(tmp_path):
+    closed = tmp_path / "notes" / "closed"
+    closed.mkdir(parents=True)
+    os.chmod(closed, 0o000)                         # no read right: rmtree cannot open it
+    try:
+        with pytest.raises(PermissionError):
+            notes.remove_tree(tmp_path / "notes")
+        assert stat.S_IMODE(os.lstat(closed).st_mode) == 0o000      # its mode is left as it was
+    finally:
+        os.chmod(closed, 0o700)
+
+
+def test_a_missing_settings_file_names_brain_folder_not_projects_folder(tmp_path):
+    with pytest.raises(SystemExit) as err:
+        notes.load_settings(tmp_path / "settings.ini")
+    said = str(err.value)
+    assert "brain_folder=" in said
+    assert "projects_folder" not in said

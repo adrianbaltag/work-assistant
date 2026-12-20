@@ -165,7 +165,7 @@ def make_starter(folder):
             return False
         for name in CATEGORIES:
             (folder / name).mkdir(parents=True, exist_ok=True)
-        (folder / INDEX).write_text(starter_index(), encoding="utf-8")
+        write_whole(folder / INDEX, starter_index())   # plain \n line ends on Windows too
     except OSError as err:
         log.warning("Second brain not made in %s: %s", folder, err)
         raise BrainError(f"Couldn't make {INDEX} in {folder} ({err.strerror or err}): close it in other programs, "
@@ -189,7 +189,7 @@ def add_categories(folder):
     try:
         for name in missing:
             (folder / name).mkdir(exist_ok=True)
-        (folder / INDEX).write_text(text.rstrip("\n") + "\n" + added, encoding="utf-8")
+        write_whole(folder / INDEX, text.rstrip("\n") + "\n" + added)   # plain \n: write_text gave \r\n on Windows
     except OSError as err:
         log.warning("Second brain categories not added in %s: %s", folder, err)
         raise BrainError(f"Couldn't add the new folders to {INDEX} ({err.strerror or err}): close it in other "
@@ -312,11 +312,17 @@ def starter_index():
     return "\n".join(parts) + "\n"
 
 
+def plain_text(path):
+    """The file as UTF-8 text with plain line ends: every \\r\\n becomes \\n (a file saved on Windows reads like
+    one saved on the Mac). Read as bytes, so Python adds nothing. OSError / UnicodeDecodeError when it can't be read."""
+    return Path(path).read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
 def read_text(folder):
-    """index.md as text. BrainError when it is missing or cannot be read."""
+    """index.md as text, with plain line ends. BrainError when it is missing or cannot be read."""
     file = Path(folder) / INDEX
     try:
-        return file.read_bytes().decode("utf-8")
+        return plain_text(file)
     except FileNotFoundError as err:
         raise BrainError(f"{file.parent.name} has no {INDEX}: make it, with one `## <category>` heading and a "
                          "`Holds:` line per folder.") from err
@@ -579,7 +585,7 @@ def open_items(folder):
     if not file.is_file():
         return []
     items = []
-    for line in file.read_bytes().decode("utf-8").splitlines():
+    for line in plain_text(file).splitlines():
         found = OPEN_ITEM.match(line)
         if found:
             items.append({"title": found["title"], "link": found["link"]})

@@ -934,6 +934,16 @@ def test_story_save_writes_story_md_into_the_finished_projects_folder(home, caps
     assert "Saved: the story of late-orders, in completed_projects/late-orders/story.md." in capsys.readouterr().out
 
 
+def test_a_draft_saved_on_windows_lands_with_plain_line_ends(home, capsys):
+    folder = finished(home)
+    wrapped = "The late orders report lists every order\r\nthat left the warehouse after its promised day.\r\n"
+    (brain_of(home) / ".drafts" / "late-orders.md").write_bytes(wrapped.encode("utf-8"))
+
+    assert run(home, "story", "save", "late-orders") == 0
+
+    assert b"\r" not in (folder / "story.md").read_bytes()
+
+
 def test_story_save_for_a_project_that_is_not_finished_is_refused(home, capsys):
     finished(home)
     before = snapshot(brain_of(home))

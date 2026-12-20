@@ -630,9 +630,17 @@ def row_or_problem(folder, work_repos, now):
         notes.log_once(f"Project {folder}", None)
         return row
     except Exception as err:        # anything: this runs on every dashboard refresh
-        problem = str(err) if isinstance(err, PageProblem) else CANT_SHOW.format(folder.name, err)
+        problem = str(err) if isinstance(err, PageProblem) else CANT_SHOW.format(folder.name, plain_why(err))
         notes.log_once(f"Project {folder}", f"shown as a problem row ({type(err).__name__}: {err})")
         return problem_row(folder, problem)
+
+
+def plain_why(err):
+    """An error in plain words: "Permission denied: C:\\...\\overview.md", not "[Errno 13] ..." with the path's
+    backslashes doubled (str() of an OSError quotes the path as Python code)."""
+    if isinstance(err, OSError) and err.strerror:
+        return f"{err.strerror}: {err.filename}" if err.filename else err.strerror
+    return str(err)
 
 
 def problem_row(folder, problem):

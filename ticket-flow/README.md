@@ -8,6 +8,8 @@ Version 1.0.2: session start names the team's word list (`GLOSSARY.md` at the to
 refuses a folder name the brain can't take and says how to move a joined folder's notes into the brain, the
 ticket start writes no starter `handoff.md` over an old ticket's own handoff, and `skill_runs.py` lost the
 parts only the old hooks used.
+Version 1.0.3: brain saves read a page or a draft saved on Windows with plain line ends, so the saved page
+gets no extra blank lines.
 
 It belongs to the Work Assistant app and needs its folder: `brain_projects.py`, `second_brain.py`
 and `settings.ini` live there, not in the plugin.

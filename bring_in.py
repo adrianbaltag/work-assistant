@@ -215,7 +215,7 @@ def remove(paths):
     for path in paths:
         try:
             if path.is_dir() and not path.is_symlink():
-                shutil.rmtree(path)
+                notes.remove_tree(path)
             elif os.path.lexists(path):
                 path.unlink()
         except OSError as err:

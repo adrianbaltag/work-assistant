@@ -6,6 +6,7 @@ test_review_fixes.py, test_ticket_gate.py, test_reopen.py and test_hooks_handoff
 """
 import os
 import subprocess
+import sys
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -733,6 +734,20 @@ def test_one_unreadable_page_gives_a_problem_row_and_the_rest_still_show(tmp_pat
     assert "## Next up, ## Last update" in rows["torn"]["problem"] and "Put the headings back" in rows["torn"]["problem"]
 
 
+def test_a_project_that_cannot_be_read_says_why_in_plain_words(tmp_path, monkeypatch):
+    brain, work_repos = made_up(tmp_path)
+    project(brain, "locked", handoff=HANDOFF)
+    where = r"C:\Users\me\_2nd_brain\projects\locked\overview.md"      # a Windows path: backslashes
+
+    def denied(folder):
+        raise PermissionError(13, "Permission denied", where)
+    monkeypatch.setattr(bp, "read_overview", denied)
+    problem = bp.list_projects(brain, work_repos, NOW)[0]["problem"]
+    assert "Permission denied" in problem
+    assert problem.count(where) == 1
+    assert "[Errno" not in problem and "\\\\" not in problem
+
+
 def test_projects_sort_critical_first_then_longest_untouched(tmp_path):
     brain, work_repos = made_up(tmp_path)
     for name, priority, days in [("fresh", "normal", 1), ("stale", "high", 9), ("urgent", "critical", 2),
@@ -1099,6 +1114,7 @@ def test_a_repo_line_that_is_no_full_path_is_no_repo_and_the_check_names_it(tmp_
     assert "projects/alarms-notes/overview.md" in problems[0] and "alarms" in problems[0] and "full path" in problems[0]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows gives every ~name a folder under C:\\Users: no unknown user")
 def test_a_repo_line_with_an_unknown_user_is_a_plain_problem_not_a_crash(tmp_path):
     brain, work_repos = in_step(tmp_path)
     unknown = OVERVIEW.replace("repo:", "repo: ~nobody-here/x")     # a ~name of no user on this laptop

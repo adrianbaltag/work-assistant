@@ -234,6 +234,21 @@ def test_a_short_index_is_handed_over_whole(tmp_path):
     assert sb.index_for_claude(brain(tmp_path)) == GOOD_INDEX
 
 
+def windows_brain(tmp_path):
+    """A fake brain whose index.md was saved on Windows: every line ends in \\r\\n (written as bytes)."""
+    folder = brain(tmp_path)
+    (folder / sb.INDEX).write_bytes(GOOD_INDEX.replace("\n", "\r\n").encode("utf-8"))
+    return folder
+
+
+def test_read_text_gives_plain_line_ends_for_an_index_saved_on_windows(tmp_path):
+    assert "\r" not in sb.read_text(windows_brain(tmp_path))
+
+
+def test_index_for_claude_has_plain_line_ends_for_an_index_saved_on_windows(tmp_path):
+    assert sb.index_for_claude(windows_brain(tmp_path)) == GOOD_INDEX
+
+
 def test_a_long_index_is_cut_to_its_headings_and_holds_lines(tmp_path):
     many = "".join(f"- [Page {n}](servers/page-{n}.md): a long line about page number {n}, to fill it.\n"
                    for n in range(100))

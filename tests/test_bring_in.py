@@ -10,6 +10,7 @@ import pytest
 import bring_in
 import second_brain as sb
 from test_ticket_flow_hooks import copied_plugin, pointer
+from test_notes import git_like_folder, windows_unlink  # noqa: F401  (windows_unlink is a fixture)
 
 PLUGIN = Path(__file__).resolve().parent.parent / "ticket-flow"
 
@@ -807,3 +808,11 @@ def test_the_starter_refuses_a_shape_it_does_not_know(argv, tmp_path, capsys):
 
     assert code == 1 and runner.commands == []
     assert "one folder" in capsys.readouterr().err
+
+
+# ---------- redesign M8b: the undo of a failed join deletes a git folder on Windows too ----------
+
+def test_the_undo_of_a_join_deletes_a_copied_repo_with_read_only_files(tmp_path, windows_unlink):
+    repo, _ = git_like_folder(tmp_path)
+    bring_in.remove([repo])
+    assert not repo.exists()

@@ -265,14 +265,14 @@ def full_path(text):
     return str(Path(text).expanduser().resolve())
 
 
-def page_text(category, name, page, what):
+def page_text(sb, category, name, page, what):
     """The page's lines. Refusal when it is missing or cannot be read."""
     if not page.is_file():
         log.warning("Brain save refused: page %s is missing", page)
         raise Refusal(f"Nothing was saved: {category}/{name}.md is not there; make it first with new-page, then "
                       f"{what}.")
     try:
-        return page.read_bytes().decode("utf-8").splitlines()
+        return sb.plain_text(page).splitlines()
     except (OSError, UnicodeDecodeError) as err:
         log.warning("Brain save refused: %s not read: %s", page, err)
         raise Refusal(f"Nothing was saved: {page.name} could not be read; close it in other programs, or save it "
@@ -332,7 +332,7 @@ def add(args, sb, brain, now):
     no_secret(sb, args.fact, args.from_code, args.replaces)
     fact = one_line(args.fact, "the fact")
     page = brain / category / f"{name}.md"
-    lines = page_text(category, name, page, "add the fact")
+    lines = page_text(sb, category, name, page, "add the fact")
     when = sb.stamp(now)
     if args.replaces is not None:
         number = old_line(sb, lines, args.replaces, category, name, page)
@@ -352,7 +352,7 @@ def remove(args, sb, brain, now):
     category, name = page_name(args.page)
     no_secret(sb, args.line)
     page = brain / category / f"{name}.md"
-    lines = page_text(category, name, page, "add facts to it")
+    lines = page_text(sb, category, name, page, "add facts to it")
     number = old_line(sb, lines, args.line, category, name, page)
     lines[number] = f"{lines[number].rstrip()} (removed {sb.stamp(now)})"
     save_lines(page, lines)
@@ -499,7 +499,7 @@ def pages_naming(brain, sb, link):
         if where.as_posix() == sb.INDEX or any(part.startswith(".") for part in where.parts):
             continue
         try:
-            if link in other.read_bytes().decode("utf-8"):
+            if link in sb.plain_text(other):
                 found.append(where.as_posix())
         except (OSError, UnicodeDecodeError):
             continue
@@ -531,7 +531,7 @@ def move(args, sb, brain, now):
         log.warning("Brain save refused: %s is already there", new_link)
         raise Refusal(f"Nothing was saved: {new_link} is already there; pick another folder, or add the facts to "
                       "that page.")
-    lines = page_text(category, name, page, "move it")
+    lines = page_text(sb, category, name, page, "move it")
     index_file = brain / sb.INDEX
     can_write(index_file)
     can_write(page)
@@ -659,7 +659,7 @@ def not_one_paragraph(text):
     return None
 
 
-def story_drafts(brain, name):
+def story_drafts(sb, brain, name):
     """The story and code notes drafts, both read. Refusal when the name is bad or a draft is missing."""
     if not NAME.match(name):
         log.warning("Brain save refused: the project name is not letters, digits, - and _")
@@ -673,7 +673,7 @@ def story_drafts(brain, name):
             raise Refusal(f"Nothing was saved: the draft {DRAFTS}/{file.name} is not there; write the story to "
                           f"{DRAFTS}/{name}.md and the code notes to {DRAFTS}/{name}.notes.md first.")
     try:
-        return files, files[0].read_bytes().decode("utf-8")
+        return files, sb.plain_text(files[0])
     except (OSError, UnicodeDecodeError) as err:
         log.warning("Brain save refused: %s not read: %s", files[0], err)
         raise Refusal(f"Nothing was saved: {files[0].name} could not be read; save it as UTF-8, then try "
@@ -687,7 +687,7 @@ def story(args, sb, brain, now):
         raise story_refusal(1, f"there is no folder {SUMMARIES}/{args.name}",
                             "the story goes into the finished project's own folder: finish the project first "
                             "(✓ Complete on the dashboard moves its folder there), or give the name that folder has")
-    files, text = story_drafts(brain, args.name)
+    files, text = story_drafts(sb, brain, args.name)
     problem = not_one_paragraph(text)
     if problem:
         raise story_refusal(2, problem, "write the story as one plain paragraph, run both helper checks again, "

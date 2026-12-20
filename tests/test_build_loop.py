@@ -13,6 +13,8 @@ import pytest
 
 from tools import build_loop as bl
 
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the build loop runs on the Mac only")
+
 STATE = """# Build loop state
 
 Repo: {repo}

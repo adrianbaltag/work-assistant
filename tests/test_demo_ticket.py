@@ -235,14 +235,14 @@ def test_make_with_no_projects_heading_in_the_index_takes_the_work_folder_away_a
 def test_remove_that_fails_on_a_locked_file_says_what_went_and_what_stayed(folders, monkeypatch):
     work_repos, brain = folders
     folder, made = demo.make(work_repos, brain, "closed", NOW)
-    real_rmtree = demo.shutil.rmtree
+    real_remove_tree = demo.notes.remove_tree
 
-    def rmtree(path):
+    def remove_tree(path):
         if path == made:
             raise PermissionError(13, "Permission denied", str(made / "overview.md"))
-        real_rmtree(path)
+        real_remove_tree(path)
 
-    monkeypatch.setattr(demo.shutil, "rmtree", rmtree)
+    monkeypatch.setattr(demo.notes, "remove_tree", remove_tree)
     with pytest.raises(demo.DemoError) as err:
         demo.remove(work_repos, brain, folder.name)
     said = str(err.value)
@@ -277,7 +277,7 @@ def test_make_whose_clean_up_fails_says_what_stayed_and_how_to_remove_it(folders
         raise PermissionError(13, "Permission denied", str(path))
 
     monkeypatch.setattr(demo.brain_projects, "new_project", locked)     # runs after the work folder was made
-    monkeypatch.setattr(demo.shutil, "rmtree", stuck)
+    monkeypatch.setattr(demo.notes, "remove_tree", stuck)
     with pytest.raises(demo.DemoError) as err:
         demo.make(work_repos, brain, "closed", NOW)
     said = str(err.value)

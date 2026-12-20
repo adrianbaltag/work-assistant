@@ -6,6 +6,7 @@ import logging
 import os
 import pathlib
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -502,6 +503,7 @@ def test_restore_with_the_folder_gone_brings_the_project_back_and_says_so(folder
     assert "ABC-1" in rows(client) and overview_of(folders[0] / "projects" / "ABC-1")["repo"] == ""
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows gives every ~name a folder under C:\\Users: no unknown user")
 def test_restore_with_a_repo_line_of_an_unknown_user_brings_the_project_back_and_says_so(folders, client):
     """M6b review: `repo: ~nobody-here/x` names no folder on this laptop (no such user). Restore answered with a
     500; it is the same case as a repo folder that is gone."""

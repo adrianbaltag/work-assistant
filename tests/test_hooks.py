@@ -436,13 +436,21 @@ def test_without_the_work_assistant_folder_the_guards_still_run(tmp_path):
     assert code == 0 and denied(json.loads(out.getvalue()))
 
 
+def still_there(path):
+    """A file, or a folder that holds a file outside __pycache__. A git pull deletes the tracked files but leaves a
+    folder that holds only __pycache__ (seen on Windows, M8b): that folder is a leftover, not the old code."""
+    if not path.is_dir():
+        return path.exists()
+    return any(p.is_file() and "__pycache__" not in p.relative_to(path).parts for p in path.rglob("*"))
+
+
 def test_the_gates_and_the_old_hooks_are_gone_from_the_plugin():
     gone = ["ticket-flow/scripts/gates", "work_repos_hooks.py", "handoff.py", "dashboard_inbox.py",
             "ticket-flow/startup-note.md", "ticket-flow/skills/ui-standards/scripts/mockup_yes.py", "tests/gates",
             *(f"ticket-flow/scripts/{name}.py" for name in ("swap_handoff", "his_yes", "set_test_command",
                                                              "small_helpers", "doctor_due", "helper_checks",
                                                              "statusline"))]
-    assert [name for name in gone if (REPO / name).exists()] == []
+    assert [name for name in gone if still_there(REPO / name)] == []
     scripts = sorted(path.name for path in (PLUGIN / "scripts").glob("*.py"))
     assert scripts == ["brain_save.py", "door.py", "glue.py", "glue_shim.py", "guards.py", "run_bring_in.py",
                        "run_hook.py", "run_ticket_start.py", "session_start.py"]

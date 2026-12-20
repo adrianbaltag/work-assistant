@@ -344,6 +344,14 @@ def test_the_notes_are_not_behind_right_after_the_move(world, capsys):
     assert "notes moved to the second brain" in bp.read_handoff(page(world, "handoff.md"))["last"][0]
 
 
+def test_the_move_into_a_brain_with_an_index_saved_on_windows_leaves_plain_line_ends(world, capsys):
+    (world.brain / sb.INDEX).write_bytes(sb.starter_index().replace("\n", "\r\n").encode("utf-8"))
+    move(world, capsys, world.repo)
+    saved = (world.brain / sb.INDEX).read_bytes()
+    assert b"\r" not in saved
+    assert saved.decode("utf-8").count(f"(projects/{NAME}/overview.md)") == 1
+
+
 def test_the_check_finds_nothing_after_the_move(world, capsys):
     put(world.repo, {"handoffs/HANDOFF.md": HANDOFF, "docs/research/a.md": "r\n", "Meetings/x.md": "m\n"})
     move(world, capsys, world.repo)

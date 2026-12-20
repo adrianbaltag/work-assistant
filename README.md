@@ -493,7 +493,7 @@ python --version
 
 It should print `Python 3.10` or newer.
 
-**3. Install the ticket-flow plugin (1.0.2).** One plugin holds the skills, the code reviewer and the
+**3. Install the ticket-flow plugin (1.0.3).** One plugin holds the skills, the code reviewer and the
 four hooks. It is installed from the app folder you already have, so nothing is downloaded:
 
 ```powershell

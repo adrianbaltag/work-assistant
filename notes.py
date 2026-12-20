@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import sys
 import uuid
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -51,7 +52,7 @@ def load_settings(path=SETTINGS_FILE):
     path = Path(path)
     if not path.is_file():
         raise SystemExit(f"{path} not found. Copy settings.ini.example to "
-                         "settings.ini and set projects_folder= to your notes folder.")
+                         "settings.ini and set brain_folder= to your second brain folder.")
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
@@ -101,6 +102,23 @@ def path_hint(folder, platform=sys.platform, home=None):
         example = PurePosixPath(home) / "Desktop" / PureWindowsPath(folder).name
         return f" That is a Windows path. On this laptop a path looks like {example} (forward slashes, no C:)."
     return ""
+
+
+def writable_then_retry(func, path, exc_info):
+    """rmtree's onerror: a delete that was refused (PermissionError from os.unlink or os.rmdir) gets the write
+    right added, then one more try. Windows refuses to delete a read-only file ("Access is denied"), and git's
+    object files are read-only. Any other error (a folder that can't be opened, say) is raised as it came, and
+    nothing is changed. A second failure raises."""
+    err = exc_info[1]
+    if func not in (os.unlink, os.rmdir) or not isinstance(err, PermissionError):
+        raise err
+    os.chmod(path, stat.S_IMODE(os.lstat(path).st_mode) | stat.S_IWRITE)     # keeps the other rights
+    func(path)
+
+
+def remove_tree(path):
+    """shutil.rmtree that also deletes a git folder on Windows (read-only files). Python 3.10: onerror, not onexc."""
+    shutil.rmtree(path, onerror=writable_then_retry)
 
 
 def parse_note(text):

@@ -141,12 +141,26 @@ def test_a_new_category_already_there_in_other_capitals_is_not_added_again(tmp_p
     assert "projects" not in sb.add_categories(folder)
 
 
+def test_new_categories_on_an_index_saved_on_windows_double_no_line_end(tmp_path):
+    folder = old_brain(tmp_path)
+    (folder / sb.INDEX).write_bytes(OLD_INDEX.replace("\n", "\r\n").encode("utf-8"))
+    sb.add_categories(folder)
+    saved = (folder / sb.INDEX).read_bytes()
+    assert b"\r" not in saved
+    assert saved.decode("utf-8").startswith(OLD_INDEX)
+
+
+def test_a_new_starter_index_has_plain_line_ends(tmp_path):
+    sb.make_starter(tmp_path / "_2nd_brain")
+    assert b"\r" not in (tmp_path / "_2nd_brain" / sb.INDEX).read_bytes()
+
+
 def test_add_categories_in_a_locked_index_is_a_brain_error(tmp_path, monkeypatch):
     folder = old_brain(tmp_path)
 
     def locked(*_args, **_kwargs):
         raise PermissionError(13, "Permission denied")
-    monkeypatch.setattr(sb.Path, "write_text", locked)
+    monkeypatch.setattr(sb.os, "replace", locked)           # the swap onto an open index.md fails on Windows
     with pytest.raises(sb.BrainError) as err:
         sb.add_categories(folder)
     assert "index.md" in str(err.value) and "close it" in str(err.value)
