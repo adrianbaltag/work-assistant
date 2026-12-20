@@ -77,13 +77,13 @@ def test_resize_keeps_the_top_row_on_screen(js, first, per_page, page):
 # ---------- footer ----------
 
 def test_footer_counts_projects(js):
-    assert js("footerText", 0, 4, 20, 20, False) == "<b>1–4</b> of 20 projects"
-    assert js("footerText", 4, 1, 5, 5, False) == "<b>5</b> of 5 projects"
-    assert js("footerText", 0, 1, 1, 1, False) == "<b>1</b> of 1 project"
+    assert js("footerText", 0, 4, 20, 20, False) == "Showing 1–4 of 20"       # the mock-up's words (redesign M8)
+    assert js("footerText", 4, 1, 5, 5, False) == "Showing 5 of 5"
+    assert js("footerText", 0, 1, 1, 1, False) == "Showing 1 of 1"
 
 
 def test_footer_says_filtered_only_when_filters_are_set(js):
-    assert js("footerText", 0, 4, 6, 20, True) == "<b>1–4</b> of 6 · filtered from 20"
+    assert js("footerText", 0, 4, 6, 20, True) == "Showing 1–4 of 6 · filtered from 20"
 
 
 # ---------- search box + dropdowns ----------
@@ -196,3 +196,71 @@ def test_the_growing_boxes_keep_the_cursor_and_undo_when_line_breaks_are_pasted(
     card = (STATIC / "card.js").read_text(encoding="utf-8")
     assert "oneLineAt(" in card and "setSelectionRange(" in card     # the cursor is put back, not left at the end
     assert 'execCommand("insertText"' in card                         # a paste goes in like typing: Ctrl+Z undoes it
+
+
+# ---------- the milestone bar, the next step, the day (redesign M8) ----------
+
+@pytest.mark.parametrize("done, total, share", [
+    (9, 11, 82),            # a plan with split milestones (M3a, M3b, M6b are lines of their own): 9 of 11 ticked
+    (0, 3, 0),
+    (5, 5, 100),
+    (199, 200, 99),         # never a full bar while one milestone is open
+    (0, 0, None),           # no checklist: no bar
+])
+def test_the_bar_shows_the_share_of_ticked_milestones(js, done, total, share):
+    assert js("milestoneShare", {"milestones_done": done, "milestones_total": total}) == share
+
+
+def test_a_row_without_the_counts_gets_no_bar(js):
+    assert js("milestoneShare", {"working_on": "M8 of 11 · the new page"}) is None
+
+
+@pytest.mark.parametrize("row, words", [
+    ({"next": "M4 · email the report", "milestones_done": 2, "milestones_total": 5}, "M4 of 5 · email the report"),
+    ({"next": "M3b · schedule it", "milestones_done": 2, "milestones_total": 5}, "M3b of 5 · schedule it"),
+    ({"next": "M2", "milestones_done": 0, "milestones_total": 2}, "M2 of 2"),
+    # on the last open milestone, and when all are ticked, the next step is the handoff's own text: left as written
+    ({"next": "M10 · the next ticket", "milestones_done": 8, "milestones_total": 9}, "M10 · the next ticket"),
+    ({"next": "M3 — email the report", "milestones_done": 2, "milestones_total": 2}, "M3 — email the report"),
+    ({"next": "Ask the NOC lead", "milestones_done": 0, "milestones_total": 0}, "Ask the NOC lead"),      # no checklist
+    ({"next": "Mail Dana · today", "milestones_done": 1, "milestones_total": 5}, "Mail Dana · today"),    # no milestone
+    ({}, ""),
+])
+def test_the_next_step_gets_of_n_only_as_a_milestone_of_the_checklist(js, row, words):
+    assert js("nextStepWords", row) == words
+
+
+@pytest.mark.parametrize("text, words", [
+    ("All 5 milestones done", "5 of 5 done"),
+    ("M3 of 5 · the hourly job", "M3 of 5 · the hourly job"),
+    (None, ""),
+])
+def test_all_done_is_written_as_n_of_n_done(js, text, words):
+    assert js("workingOnWords", text) == words
+
+
+def test_search_finds_the_words_the_row_shows(js):
+    rows = [{"title": "Port audit", "working_on": "All 6 milestones done", "next": "",
+             "milestones_done": 6, "milestones_total": 6},
+            {"title": "Late orders", "working_on": "M3 of 5 · the hourly job", "next": "M4 · email the report",
+             "milestones_done": 2, "milestones_total": 5}]
+
+    def found(q):
+        return [p["title"] for p in js("filterProjects", rows, {"q": q, "status": "", "prio": ""})]
+    assert found("6 of 6") == ["Port audit"]              # the row says "6 of 6 done"
+    assert found("milestones done") == ["Port audit"]     # the words in the note still work
+    assert found("M4 of 5") == ["Late orders"]            # the row says "M4 of 5"
+    assert found("M4 · email") == ["Late orders"]
+
+
+@pytest.mark.parametrize("day, shown", [
+    ("2026-12-14", "12/14/2026"), ("", ""), ("someday", "someday"), (None, ""),
+])
+def test_a_day_is_written_month_first(js, day, shown):
+    assert js("usDate", day) == shown
+
+
+def test_the_row_and_the_card_draw_with_these():
+    app_js, card_js = [(STATIC / name).read_text(encoding="utf-8") for name in ("app.js", "card.js")]
+    assert "stepCell(workingOnWords(p.working_on), milestoneShare(p))" in app_js
+    assert "stepCell(nextStepWords(p))" in app_js and "nextStepWords(p)" in card_js

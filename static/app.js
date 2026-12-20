@@ -1,31 +1,45 @@
 // Dashboard: fetch projects from Flask, draw tiles + filters + one page of the list.
-// Python does the logic (sorting, days_ago, quiet); paging.js does the paging maths; this file draws.
+// Python does the logic (sorting, days_ago, quiet, the milestone counts); paging.js does the paging maths and
+// the words of the two milestone cells; this file draws.
 
 const $ = id => document.getElementById(id);
 // Shown when fetch() gets no answer at all (the app was stopped). Used by chat.js and todo.js.
 const REACH_ERROR = "Could not reach the app. Is it still running in the terminal?";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]));
 const ago = n => n === 0 ? "today" : n === 1 ? "1 day ago" : `${n} days ago`;
+// A small line drawing by its name (the drawings are at the top of index.html). aria-hidden: screen readers
+// skip it, the words or the label next to it say what it is.
+const icon = name => `<svg class="ico" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 // A table cell's text: one line (app.css .clip), cut with "…"; hover shows all of it. Empty = a grey dash.
 const clip = s => s ? `<span class="clip" title="${esc(s)}">${esc(s)}</span>` : '<span class="none">—</span>';
+// The thin bar next to "M3 of 5". share = how full, 0 to 100 (milestoneShare in paging.js: the ticked
+// milestones Python counted). A full bar is green.
+const milestoneBar = share =>
+  `<span class="mbar${share === 100 ? " full" : ""}" style="--p:${share}%" aria-hidden="true"><i></i></span>`;
 // A milestone cell, e.g. "M8 of 12 · hourly job runs": the number on its own line (never cut), the name under it.
-// Text without " · " (no checklist in requirements.md) = a plain clip.
-const step = s => {
-  const [num, ...name] = String(s ?? "").split(" · ");
-  if (!name.length) return clip(s);
-  return `<span title="${esc(s)}"><span class="mnum">${esc(num)}</span><span class="clip">${esc(name.join(" · "))}</span></span>`;
+// share = with the thin bar next to the number (Working on, a project with a checklist); null = no bar.
+// Text without " · " and without a bar = a plain clip. The whole text is the cell's hover title.
+const stepCell = (s, share = null) => {
+  const text = String(s ?? "");
+  const [num, ...name] = text.split(" · ");
+  if (!name.length && share === null) return `<span class="c next">${clip(text)}</span>`;
+  const number = `<span class="mnum">${esc(num)}</span>`;
+  return `<span class="c next" title="${esc(text)}">`
+    + (share === null ? number : `<span class="mline">${number}${milestoneBar(share)}</span>`)
+    + (name.length ? `<span class="clip">${esc(name.join(" · "))}</span>` : "") + `</span>`;
 };
-// shown_status = the status the page shows. Python works it out: "pending" while someone blocks the
-// project (you, with the card's Blocker button, or Claude's tracking log), else the status in the note.
-const stripe = p => p.priority === "critical" ? "var(--critical)"
-  : p.shown_status === "pending" ? "var(--pending)" : p.shown_status === "active" ? "var(--active)" : "var(--idea)";
+// Priority: three small bars and the word (the bars alone would be colour and shape only).
+const prio = level => `<span class="prio pr-${esc(level)}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>${esc(level)}</span>`;
 // The "Blocked by" cell of a row: one line per blocker, with who set it in front:
 // "you" (the Blocker button on the card) or "log" (Claude's tracking log says PENDING).
 // A project with no Claude folder shows the Blocked by text typed on its card, with no label.
+// One blocker may take two lines of the row; two blockers get one line each (app.css .blk).
 const blockedBy = p => {
-  const lines = p.blockers.map(b => `<span class="blk clip" title="${esc(b.by)}: ${esc(b.text)}">`
+  const plain = !p.linked && p.blocked_by ? 1 : 0;
+  const cls = p.blockers.length + plain > 1 ? "blk clip" : "blk";
+  const lines = p.blockers.map(b => `<span class="${cls}" title="${esc(b.by)}: ${esc(b.text)}">`
     + `<span class="by">${esc(b.by)}</span>${esc(b.text || "pending")}</span>`);
-  if (!p.linked && p.blocked_by) lines.push(`<span class="blk clip" title="${esc(p.blocked_by)}">${esc(p.blocked_by)}</span>`);
+  if (plain) lines.push(`<span class="${cls}" title="${esc(p.blocked_by)}">${esc(p.blocked_by)}</span>`);
   return lines.join("") || '<span class="none">—</span>';
 };
 
@@ -91,11 +105,11 @@ const longDate = day => day.toLocaleDateString("en-GB", {weekday: "long"}) + " �
 function drawHeader(today) {
   $("date").textContent = longDate(new Date(today + "T12:00:00"));
   const n = k => projects.filter(TABS[k].keep).length;
-  // "ready to complete" = tickets Claude has closed: their row ends in a green "✓ Complete" waiting for you.
+  // "ready to complete" = tickets Claude has closed: their row ends in a green Complete button waiting for you.
   const ready = projects.filter(p => p.ready === "closed" && !p.problem).length;
-  $("summary").innerHTML = `${projects.length} open · <b style="color:var(--critical-text)">${n("critical")} critical</b>`
-    + ` · <b style="color:var(--pending)">${n("pending")} pending</b> · <b style="color:var(--quiet-text)">${n("quiet")} gone quiet</b>`
-    + (ready ? ` · <b style="color:var(--active)">${ready} ready to complete</b>` : "");
+  $("summary").innerHTML = `${projects.length} open · <b class="s-critical">${n("critical")} critical</b>`
+    + ` · <b class="s-pending">${n("pending")} pending</b> · <b class="s-quiet">${n("quiet")} gone quiet</b>`
+    + (ready ? ` · <b class="s-active">${ready} ready to complete</b>` : "");
 }
 
 // How many rows fit between the top of the list and the bottom of the window, so the page never
@@ -165,7 +179,7 @@ function draw(animate = false, focusId = null) {
   const tilesDrew = put($("tabs"), Object.entries(TABS).map(([k, t]) => {
     const n = k === "completed" ? passedDone.length : passed.filter(t.keep).length;
     return `<button role="tab" data-tab="${k}" aria-selected="${k === tab}" class="${n ? "" : "zero"}" style="--c:${t.c}">`
-      + `<span class="tl">${k === "all" ? "" : `<span class="dot" style="--c:${t.c}"></span>`}${t.label}</span><span class="n">${n}</span></button>`;
+      + `<span class="tl">${k === "all" ? "" : '<span class="dot"></span>'}${t.label}</span><span class="n">${n}</span></button>`;
   }).join(""));
   $("dash-clear").hidden = !filtering;
   $("dash-status").hidden = $("dash-prio").hidden = done;
@@ -176,7 +190,7 @@ function draw(animate = false, focusId = null) {
   const rows = done ? passedDone : passed.filter(TABS[tab].keep);
   const labels = done ? ["Project", "Finished", "How it ended"]
     : ["Project", "Status", "Priority", "Working on", "Next step", "Blocked by", "Updated"];
-  const head = `<div class="prow head${done ? " done" : ""}">${labels.map(h => `<span class="c lbl">${h}</span>`).join("")}</div>`;
+  const head = `<div class="prow head${done ? " done" : ""}">${labels.map(h => `<span class="lbl">${h}</span>`).join("")}</div>`;
   const empty = emptyMessage(done ? passedDone.length : passed.length, rows.length, filtering);
   const nothing = done ? "<b>Nothing here.</b>Projects you complete land here. Restore brings one back."
     : "<b>Nothing here.</b>No open project matches this tab.";
@@ -210,31 +224,42 @@ function listHtml(rows, head, filtering, focusId, done = false) {
     + `<button data-go="${page + 1}" data-arrow="next" ${page === pages ? "disabled" : ""}>Next ›</button></nav>`;
 
   // One list line = the row button (click or Enter opens that project's card) and, after it, the row end:
-  // a grey "In progress" label or a green "✓ Complete" button (rowEnd). Two buttons side by side,
+  // a grey "In progress" label or a green Complete button (rowEnd). Two buttons side by side,
   // because a button can't sit inside a button. Tab reaches both. Completed rows: completed.js.
   if (done) return `<div class="plist">${head}${shown.map(doneRow).join("")}<div class="pfoot"><span>${count}</span>${pager}</div></div>`;
   return `<div class="plist">${head}${shown.map((p, i) => `
     <div class="prow-wrap" style="animation-delay:${i * 40}ms">
-    <button type="button" class="prow" data-open="${esc(p.id)}" style="--stripe:${stripe(p)}">
-      <span class="c"><span class="pname clip" title="${esc(p.title)}">${esc(p.title)}</span><span class="pjira clip">${p.jira ? esc(p.jira) : "no Jira"}</span>${gitLine(p)}</span>
+    <button type="button" class="prow" data-open="${esc(p.id)}">
+      <span class="c"><span class="pline"><span class="pname clip" title="${esc(p.title)}">${esc(p.title)}</span>${behindLabel(p)}</span>
+        <span class="pline pjira"><span>${p.jira ? esc(p.jira) : "no Jira"}</span>${gitLine(p)}</span></span>
       <span class="c"><span class="pill st-${esc(p.shown_status)}">${esc(p.shown_status)}</span></span>
-      <span class="c"><span class="pill pr-${esc(p.priority)}">${esc(p.priority)}</span></span>
-      <span class="c next">${step(p.working_on)}</span>
-      <span class="c next">${step(p.next)}</span>
+      <span class="c">${prio(p.priority)}</span>
+      ${stepCell(workingOnWords(p.working_on), milestoneShare(p))}
+      ${stepCell(nextStepWords(p))}
       <span class="c">${blockedBy(p)}</span>
-      <span class="c"><span class="ago ${p.quiet ? "q" : ""}">${ago(p.days_ago)}</span></span>
+      <span class="c">${updated(p)}</span>
     </button>${rowEnd(p)}
     </div>`).join("")}<div class="pfoot"><span>${count}</span>${pager}</div></div>`;
 }
 
-// The git line of a row or the card, from Python (p.git_text, e.g. "355ae38 · main · 2 unsaved"), and a red
-// "notes are behind" label when handoff.md is older than the repo's newest commit. No repo = nothing shown.
-function gitLine(p) {
-  const line = p.git_text ? `<span class="pjira clip mono" title="last commit · branch · files not committed">${esc(p.git_text)}</span>` : "";
-  const behind = p.notes_behind
-    ? `<span class="pjira" style="color:#c62828;font-weight:600" title="handoff.md is older than the newest commit">notes are behind</span>` : "";
-  return line + behind;
+// The git line of a row or the card, from Python (p.git_text, e.g. "355ae38 · main · 2 unsaved"). No repo =
+// nothing shown. inRow = on a list row, where a long line is cut with "…"; the card's head shows all of it.
+function gitLine(p, inRow = true) {
+  if (!p.git_text) return "";
+  const title = 'title="last commit · branch · files not committed"';
+  return inRow ? `<span class="pgit clip" ${title}>${icon("git")}<span class="clip">${esc(p.git_text)}</span></span>`
+    : `<span class="pjira pgit" ${title}>${icon("git")}${esc(p.git_text)}</span>`;
 }
+
+// The red "notes are behind" label: handoff.md is older than the repo's newest commit. An icon and words, not
+// only the colour.
+const behindLabel = p => !p.notes_behind ? ""
+  : `<span class="behind" title="handoff.md is older than the newest commit">${icon("warn")}notes are behind</span>`;
+
+// The Updated cell: "3 days ago". A project gone quiet gets the moon icon and its own colour.
+const updated = p => p.quiet
+  ? `<span class="ago q" title="Gone quiet: nothing new for a while">${icon("quiet")}${ago(p.days_ago)}</span>`
+  : `<span class="ago">${ago(p.days_ago)}</span>`;
 
 // Filters, resize, fonts: draw again from the projects already read. Not after a failed read:
 // the "Could not read your projects" message must stay until the app answers again.
@@ -318,7 +343,7 @@ function askAll() {
   });
 }
 
-// Click a row = open that project's card (card.js). "✓ Complete" and "Restore": completed.js.
+// Click a row = open that project's card (card.js). Complete and Restore: completed.js.
 // Also the page buttons and "Clear filters".
 $("list").addEventListener("click", e => {
   const complete = e.target.closest("[data-complete]");

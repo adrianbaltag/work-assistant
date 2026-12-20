@@ -31,8 +31,8 @@ def test_the_ideas_page_shows_each_idea_newest_first_with_details_and_date(idea_
     expect(names(idea_page)).to_have_text(["Rename old scripts", "A quick one"])
     first = idea_page.locator("#idea-list .irow").first
     expect(first).to_contain_text("They all start with tmp_.")
-    expect(first).to_contain_text("2026-11-21")
-    expect(idea_page.locator("#ideas-summary")).to_have_text("2 ideas")
+    expect(first).to_contain_text("11/21/2026")          # the day as the mock-up writes it; ideas.md keeps 2026-11-21
+    expect(idea_page.locator("#ideas-summary")).to_have_text("2 ideas, newest first")      # the mock-up's words
 
 
 def test_enter_saves_shift_enter_makes_a_new_line_and_the_box_grows(idea_page, folders):

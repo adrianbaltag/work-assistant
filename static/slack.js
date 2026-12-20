@@ -47,7 +47,7 @@ function slackDraw() {
   slackDrawn = key;
   const ok = s.state === "connected";
   const button = $("nav-slack");
-  button.classList.toggle("has-new", s.count > 0);
+  button.classList.toggle("glow", s.count > 0);      // something new: the soft purple edge that breathes (app.css)
   button.classList.toggle("grey", !ok && !s.count);
   $("slack-label").textContent = ok ? "Slack" : `Slack: ${SLACK_STATES[s.state] || s.state}`;
   $("slack-n").textContent = s.count;

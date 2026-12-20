@@ -583,7 +583,7 @@ def test_an_open_ticket_says_in_progress_and_a_closed_one_turns_into_complete(da
 
     requirements.write_text(CLOSED, encoding="utf-8")
     dash.reload()
-    expect(complete_button(dash, "DEMO-42")).to_have_text("✓ Complete")
+    expect(complete_button(dash, "DEMO-42")).to_have_text("Complete")       # the tick is a drawn icon now (the mock-up), not a character
     expect(dash.locator("#summary")).to_contain_text("1 ready to complete")
     complete_button(dash, "DEMO-42").click()
     expect(dash.locator("#cp-text")).to_contain_text("its ticket is closed")

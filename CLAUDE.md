@@ -32,7 +32,7 @@ Parked ideas and known gaps: `raw/TODO.md` there.
 - `app.py`: Flask routes, `load_settings`, `create_app` (fakes injected in tests).
 - `notes.py`: the `---` fields block (`parse_note`, `set_fields`), settings and file ops, pure Python, no Flask.
 - `brain_projects.py`: a project's pages in the second brain, `projects/NAME/` (`overview.md`, `handoff.md`,
-  `requirements.md`): reads them into a dashboard row (status, working on, next, the git line and `notes_behind`
+  `requirements.md`): reads them into a dashboard row (status, working on, next, the milestone count, the git line and `notes_behind`
   are worked out on every read, never stored), writes them, and `python brain_projects.py check` prints what
   does not fit between work_repos and the brain. Pure Python, no Flask. The dashboard reads it (git of all repos
   at once, 5 s per repo in all) and every button writes through it (`refuse_secret`: no secret-shaped text goes
@@ -85,8 +85,13 @@ Parked ideas and known gaps: `raw/TODO.md` there.
   is read in every session. Both READMEs get every ticket-flow change.
 - `check_setup.py`: setup checks; `SLACK_SCOPES` must match `slack-app-manifest.json` (a test enforces it).
 - `static/*.js`, `templates/index.html`: the page. The user doesn't write JS: keep it plain and commented.
+  Icons: the hidden `<svg>` list at the top of `index.html`, drawn with `icon(name)` (`app.js`). Every colour is a
+  token in the one `:root` of `app.css`; `tests/test_css_contrast.py` refuses a colour anywhere else.
 - `design-system/mockup-index.html`: the approved mock-up of the page's new look (redesign M7, made-up data). The
   page copies its values from it; change it only on the user's word. `#states` in its address = the small parts.
+- `tools/mockup_sample.py`: runs the app on the mock-up's made-up data (port 5051, temp folders, a fake Slack, no
+  Claude) for the compare step. `compare_mockup.py` takes its picture at the load event, before the page's data is
+  in: hand it a saved copy of the loaded page, not the address.
 
 ## Rules
 

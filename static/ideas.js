@@ -4,15 +4,13 @@
 // Each change sends the idea's row number + name from the last answer. If the file changed in the
 // meantime (e.g. in another browser tab), Flask answers 409: we show its message and reload the list.
 // There is no edit on purpose: to change an idea, delete it and add it again (the (i) button says so).
-// Uses $, esc, longDate, REACH_ERROR from app.js, fitBox from todo.js, openNewProject from newproject.js.
+// Uses usDate from paging.js, and $, esc, icon, longDate, REACH_ERROR from app.js, fitBox from todo.js, openNewProject from newproject.js.
 
 let ideaList = {ideas: [], count: 0};   // the last answer from Flask
 let ideaConfirm = null;    // the idea whose row asks "Delete this idea for good?": {row, name}, or null
 let ideaBusy = false;      // true while a change is on its way to Flask (ignores double clicks)
 let ideaAsked = 0;         // counts requests; an answer to an older one than the last drawn is ignored
 let ideaDrawn = 0;
-
-const ICON_BULB = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.8 11.5h4.4M6.4 14h3.2M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>';
 
 // Ask Flask: GET with no body, POST (JSON) with one. Same rules as todoFetch in todo.js:
 // returns the answer, or null when a newer answer is already on screen; throws a plain-English Error
@@ -76,11 +74,11 @@ async function ideaSend(path, body) {
 function drawIdeas() {
   $("ideas-date").textContent = longDate(new Date());
   const n = ideaList.count;
-  $("ideas-summary").textContent = `${n} idea${n === 1 ? "" : "s"}`;
+  $("ideas-summary").textContent = `${n} idea${n === 1 ? "" : "s"}` + (n > 1 ? ", newest first" : "");
   const all = ideaList.ideas;
   if (!all.length) {
     ideaConfirm = null;
-    $("idea-list").innerHTML = `<div class="tempty"><span class="circle">${ICON_BULB}</span>
+    $("idea-list").innerHTML = `<div class="tempty"><span class="circle">${icon("idea")}</span>
       <b>No ideas yet.</b><p>Type one above when it comes to you.</p></div>`;
     return;
   }
@@ -92,7 +90,7 @@ function drawIdeas() {
   const row = (idea, i) => {
     const asking = ideaConfirm && ideaConfirm.row === idea.row && ideaConfirm.name === idea.name;
     const text = `<div class="itext"><div class="ihead"><b class="iname">${esc(idea.name)}</b>`
-      + (idea.date ? `<span class="idate">${esc(idea.date)}</span>` : "") + `</div>`
+      + (idea.date ? `<span class="idate">${esc(usDate(idea.date))}</span>` : "") + `</div>`
       + (idea.details ? `<p class="idetails">${esc(idea.details)}</p>` : "") + `</div>`;
     if (asking) {
       return `<li class="irow asking" data-i="${i}">${text}
@@ -101,8 +99,8 @@ function drawIdeas() {
           <button class="btn" type="button" data-act="delete-no">Cancel</button></div></li>`;
     }
     return `<li class="irow" data-i="${i}">${text}
-      <button class="btn istart" type="button" data-act="start" title="Opens New project with this idea filled in">Start as project</button>
-      <button class="ticon tdel" type="button" aria-label="Delete idea: ${esc(idea.name)}" title="Delete" data-act="delete">×</button>
+      <button class="btn sm istart" type="button" data-act="start" title="Opens New project with this idea filled in">Start as project</button>
+      <button class="ticon tdel" type="button" aria-label="Delete idea: ${esc(idea.name)}" title="Delete" data-act="delete">${icon("x")}</button>
     </li>`;
   };
   $("idea-list").innerHTML = `<div class="tcard"><ul class="tlist" aria-label="Ideas, newest first">`

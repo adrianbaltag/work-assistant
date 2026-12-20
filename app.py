@@ -59,13 +59,13 @@ NEED_FOLDER = "Choose the folder for completed projects first."
 FOLDER_LOCKED = ("Could not move the folder {}: a program has a file open in it (VS Code, Claude Code, Excel ...). "
                  "Close that program, then try again. Nothing moved.")
 OTHER_DRIVE = ("Could not move the folder {}: your folder for completed projects is on another drive. Delete the "
-               "hidden .work-assistant-completed file in it, click ✓ Complete again and pick a folder on the same "
+               "hidden .work-assistant-completed file in it, click Complete again and pick a folder on the same "
                "drive as {}. Nothing moved.")
 CANT_MAKE = ("Could not make the folder {} or its small hidden file ({}). Type another folder in the box, or check "
              "that you may save files there. Nothing moved.")
 NOT_IN_WORK_REPOS = ("The folder of {} is at {}, not in your work_repos folder ({}), so nothing moved. Move the folder "
                     "into work_repos (or fix work_repos_folder= in settings.ini and restart the app), then click "
-                    "✓ Complete again.")
+                    "Complete again.")
 ODD_PROD_FOLDER = ("The project says its repo is at {}, which is not a place the app moves folders from (your user "
                    "folder, or work_repos's drive). Nothing moved. Fix or empty the repo: line of its overview.md "
                    "(in completed_projects), then click Restore again.")

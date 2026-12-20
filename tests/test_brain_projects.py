@@ -493,6 +493,21 @@ def row_of(tmp_path, overview=OVERVIEW, repo=True, **pages):
     return bp.read_project(project(brain, overview=overview, **pages), work_repos, NOW)
 
 
+SPLIT = "- [x] M1 — a\n- [x] M2 — b\n- [x] M3a — c\n- [ ] M3b — d\n- [ ] M4 — e\n"      # M3 was split in two
+
+
+def test_the_row_counts_the_ticked_milestones_a_split_one_as_two(tmp_path):
+    row = row_of(tmp_path, handoff=HANDOFF, requirements=SPLIT)
+    assert (row["milestones_done"], row["milestones_total"]) == (3, 5)        # what the page's thin bar shows
+    assert row["working_on"] == "M3b of 5 · d"
+
+
+def test_a_project_with_no_checklist_counts_no_milestones(tmp_path):
+    row = row_of(tmp_path, handoff=HANDOFF)
+    assert (row["milestones_done"], row["milestones_total"]) == (0, 0)
+    assert (bp.problem_row(tmp_path, "x")["milestones_done"], bp.problem_row(tmp_path, "x")["milestones_total"]) == (0, 0)
+
+
 def test_working_on_and_next_come_from_the_milestones(tmp_path):
     row = row_of(tmp_path, handoff=HANDOFF, requirements=PLANNED)          # 3 milestones, M1 ticked
     assert (row["working_on"], row["next"]) == ("M2 of 3 · parse the alarm file", "M3 · email the report")

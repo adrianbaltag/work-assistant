@@ -12,3 +12,8 @@ OPEN_ITEMS.md
 handoffs/HANDOFF.md
 handoffs/HANDOFF-new.md
 COMPLETED_HANDOFFS/
+
+# made by compare_mockup.py next to a mock-up: the two pictures and the round counter
+design-system/*-side-by-side.png
+design-system/*-difference.png
+design-system/*.compare-rounds.txt

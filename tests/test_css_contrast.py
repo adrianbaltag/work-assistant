@@ -1,5 +1,7 @@
 """Small text on the page must be easy to read: WCAG AA, at least 4.5:1 against what is behind it.
 
+The colours are the new look's (redesign M8): the approved mock-up, design-system/mockup-index.html.
+
 The test reads static/app.css itself, so it checks the colours the page really uses. Each case names
 the text's rule and the backgrounds under it, bottom first. A see-through background (8-digit hex)
 is mixed with the one under it, the way the browser does.
@@ -9,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-CSS = (Path(__file__).resolve().parent.parent / "static" / "app.css").read_text(encoding="utf-8")
+REPO = Path(__file__).resolve().parent.parent
+CSS = (REPO / "static" / "app.css").read_text(encoding="utf-8")
 AA = 4.5
 
 
@@ -81,87 +84,169 @@ def winner(*candidates):
     raise AssertionError(f"none of these rules exist: {candidates}")
 
 
-ROW, HOVERED_ROW = (".plist", "background"), (".prow:hover", "background")
-NOTE_BOX, CARD = (".box", "background"), (".modal", "background")
+ROW, HOVERED_ROW = (".plist", "background"), (".prow-wrap:hover", "background")
+BOX, CARD = (".box", "background"), (".modal", "background")
 SLACK_LIST, SLACK_HOVER = (".slack-dd", "background"), (".dd-item:hover", "background")
-PAGE, BUTTON_HOVER = ("body", "background"), (".btn:not([disabled]):hover", "background")
+PAGE, SIDE = ("body", "background"), (".side", "background")
+TODO_CARD, TODO_HEAD = (".tcard", "background"), (".thead", "background")
+ON_A_ROW = [("on a row", [ROW]), ("on a hovered row", [ROW, HOVERED_ROW])]
+
+
+def on_rows(name, text, *over):
+    """The same words on a row and on a hovered row. over = see-through fills between the row and the words."""
+    return [(f"{name} {where}", text, [*under, *over]) for where, under in ON_A_ROW]
+
 
 CASES = [
-    ("error in the Note box", (".err", "color"), [NOTE_BOX]),
-    ("critical tag on a row", (".pr-critical", "--c"), [ROW, (".pr-critical", "--soft")]),
-    ("critical tag on a hovered row", (".pr-critical", "--c"), [HOVERED_ROW, (".pr-critical", "--soft")]),
-    ("Delete button", (".btn.danger", "color"), [CARD, (".btn.danger", "background")]),
-    ("Delete button, hovered", (".btn.danger", "color"),
-     [CARD, winner((".btn.danger:not([disabled]):hover", "background"), BUTTON_HOVER)]),
-    ("Ask Claude button, hovered", (".btn.claude", "color"),
-     [PAGE, winner((".btn.claude:not([disabled]):hover", "background"), BUTTON_HOVER)]),
-    ("Clear done button, hovered", (".btn.clear", "color"),
-     [(".tcard.done", "background"), (".btn.clear:not([disabled]):hover", "background")]),
-    ("title of a red warning",(".alert.bad b", "color"), [CARD, (".alert.bad", "background")]),
-    ("History name tag", (".log .who", "color"), [NOTE_BOX, (".log .who", "background")]),
-    ("Claude name tag in History", (".log .who.c", "color"), [NOTE_BOX, (".log .who.c", "background")]),
-    ("idea tag on a hovered row", (".st-idea", "--c"), [HOVERED_ROW, (".st-idea", "--soft")]),
-    ("idea tag in a card box", (".st-idea", "--c"), [NOTE_BOX, (".st-idea", "--soft")]),
-    ("blocker tag in the card", (".by", "color"), [NOTE_BOX, (".by", "background")]),
-    ("blocker tag on a hovered row", (".by", "color"), [HOVERED_ROW, (".by", "background")]),
+    # the dashboard list
+    *on_rows("active status", (".st-active", "--c"), (".st-active", "--c-bg")),
+    *on_rows("pending status", (".st-pending", "--c"), (".st-pending", "--c-bg")),
+    *on_rows("idea status", (".st-idea", "--c"), (".st-idea", "--c-bg")),
+    *on_rows("priority word", (".prio", "color")),
+    *on_rows("critical priority", (".pr-critical", "color")),
+    *on_rows("Jira key and git line", (".pjira", "color")),
+    *on_rows("notes are behind label", (".behind", "color"), (".behind", "background")),
+    *on_rows("milestone number", (".mnum", "color")),
+    *on_rows("blocker tag", (".by", "color")),
+    *on_rows("updated time", (".ago", "color")),
+    *on_rows("gone-quiet time", (".ago.q", "color")),
+    *on_rows("In progress label", (".wait", "color")),
+    *on_rows("Complete button", (".go", "color"), (".go", "background")),
+    ("Complete button on a row, hovered", ("button.pend:hover .go", "color"), [("button.pend:hover .go", "background")]),
+    ("list footer", (".pfoot", "color"), [ROW]),
+    ("header label of the list", (".lbl", "color"), [(".prow.head", "background")]),
+    # the line under the page title
+    ("critical count in the summary", (".summary .s-critical", "color"), [PAGE]),
+    ("pending count in the summary", (".summary .s-pending", "color"), [PAGE]),
+    ("gone quiet count in the summary", (".summary .s-quiet", "color"), [PAGE]),
+    ("ready count in the summary", (".summary .s-active", "color"), [PAGE]),
+    ("date above the page title", (".date", "color"), [PAGE]),
+    # buttons
+    ("main button", (".btn.primary", "color"), [(".btn.primary", "background")]),
+    ("main button, hovered", (".btn.primary", "color"), [(".btn.primary:where(:not([disabled])):hover", "background")]),
+    ("Ask Claude button", (".btn.claude", "color"), [PAGE, (".btn.claude", "background")]),
+    ("Delete button", (".btn.danger", "color"), [CARD, (".btn", "background")]),
+    ("Delete button, hovered", (".btn.danger", "color"), [CARD, (".btn.danger:where(:not([disabled])):hover", "background")]),
+    ("Move to Completed button", (".btn.complete", "color"), [(".btn.complete", "background")]),
+    ("Move to Completed button, hovered", (".btn.complete", "color"),
+     [(".btn.complete:where(:not([disabled])):hover", "background")]),
+    ("Yes, delete button", (".btn.danger.solid", "color"), [(".btn.danger.solid", "background")]),
+    ("Yes, delete button, hovered", (".btn.danger.solid", "color"),
+     [(".btn.danger.solid:where(:not([disabled])):hover", "background")]),
+    ("link button", (".linkbtn", "color"), [BOX]),
+    # the card
+    ("error in the Note box", (".err", "color"), [BOX]),
+    ("hint under a field", (".hint", "color"), [CARD]),
+    ("hint in the Note box", (".hint", "color"), [BOX]),
+    ("blocker tag in the card", (".by", "color"), [BOX]),
+    ("History date", (".who", "color"), [BOX]),
+    ("idea status in a card box", (".st-idea", "--c"), [BOX, (".st-idea", "--c-bg")]),
+    ("title of a red warning", (".alert.bad", "--c"), [CARD, (".alert.bad", "--c-bg")]),
+    ("title of an amber warning", (".alert.warn", "--c"), [CARD, (".alert.warn", "--c-bg")]),
+    ("file name in the tree", (".item", "color"), [("#m-tree", "background")]),
+    ("folder name in the tree", (".folder", "color"), [("#m-tree", "background")]),
+    ("path above the card's title", (".m-head .path", "color"), [CARD]),
+    # Ask Claude
+    ("ready question", (".chip", "color"), [CARD, (".chip", "background")]),
+    ("field name in Claude's proposal", (".proposal .k", "color"), [CARD, (".proposal", "background")]),
+    ("title of Claude's proposal", (".proposal b", "color"), [CARD, (".proposal", "background")]),
+    ("note under the ready questions", (".c-note", "color"), [CARD]),
+    # the side bar and Slack
+    ("side bar item", (".nav", "color"), [SIDE]),
+    ("current page in the sidebar", ('.nav[aria-current="page"]', "color"), [SIDE, ('.nav[aria-current="page"]', "background")]),
+    ("side bar label", (".lbl", "color"), [SIDE]),
+    ("To do count", (".nbadge", "color"), [(".nbadge", "background")]),
+    ("To do count, something is high", (".nbadge.high", "color"), [SIDE, (".nbadge.high", "background")]),
+    ("Slack count", (".badge", "color"), [SIDE, (".badge", "background")]),
     ("Slack initials", (".av", "color"), [SLACK_LIST, (".av", "background")]),
     ("Slack initials on a hovered row", (".av", "color"), [SLACK_LIST, SLACK_HOVER, (".av", "background")]),
     ("Slack channel name, hovered", (".dd-where", "color"), [SLACK_LIST, SLACK_HOVER]),
     ("Slack time, hovered", (".dd-ago", "color"), [SLACK_LIST, SLACK_HOVER]),
-    ("Slack tag, hovered", (".dd-tag", "color"), [SLACK_LIST, SLACK_HOVER]),
-    ("gone-quiet time on a row", (".ago.q", "color"), [ROW]),
-    ("gone-quiet time on a hovered row", (".ago.q", "color"), [HOVERED_ROW]),
-    ("current page in the sidebar", ('.nav[aria-current="page"]', "color"), [('.nav[aria-current="page"]', "background")]),
-    ("In progress label on a row", (".pend .wait", "color"), [ROW]),
-    ("In progress label on a hovered row", (".pend .wait", "color"), [ROW, (".prow-wrap:hover", "background")]),
-    ("Complete button on a row", (".pend .go", "color"), [(".pend .go", "background")]),
-    ("Complete button on a row, hovered", (".pend .go", "color"), [("button.pend:hover .go", "background")]),
-    ("Move to Completed button", (".btn.complete", "color"), [(".btn.complete", "background")]),
-    ("Move to Completed button, hovered", (".btn.complete", "color"),
-     [(".btn.complete:not([disabled]):hover", "background")]),
-    ("Yes, delete button", (".btn.danger.solid", "color"), [(".btn.danger.solid", "background")]),
-    ("Yes, delete button, hovered", (".btn.danger.solid", "color"),
-     [(".btn.danger.solid:not([disabled]):hover", "background")]),
+    ("Slack tag, hovered", (".dd-tag", "color"), [SLACK_LIST, SLACK_HOVER, (".dd-tag", "background")]),
+    ("Slack message, hovered", (".dd-msg", "color"), [SLACK_LIST, SLACK_HOVER]),
+    # To do and Ideas
+    ("High label of the To do card", (".lbl.crit", "color"), [TODO_HEAD]),
+    ("Edit on a todo", (".tedit", "color"), [TODO_CARD]),
+    ("Edit on a hovered todo", (".tedit", "color"), [TODO_CARD, (".trow:hover", "background")]),
+    ("delete question in the Done head", (".tconfirm .q", "color"), [TODO_HEAD]),
+    ("delete question on an idea", (".tconfirm .q", "color"), [TODO_CARD, (".irow.asking", "background")]),
+    ("idea date", (".idate", "color"), [TODO_CARD]),
+    ("idea details", (".idetails", "color"), [TODO_CARD]),
+    ("empty-text message under a todo", (".terr", "color"), [(".trow.editing", "background")]),
 ]
-
-
-# Your choice (2026-12-04): words use your exact red and blue, even below 4.5:1. Such a case shows as
-# SKIPPED with its ratio, so it stays visible. Any other colour below 4.5:1 still fails.
-YOUR_TEXT_COLOURS = {"#B84D4D", "#7795B8"}
 
 
 @pytest.mark.parametrize("name, text, layers", CASES, ids=[c[0] for c in CASES])
 def test_small_text_is_easy_to_read(name, text, layers):
-    colour = value(*text)
-    ratio = contrast(colour, behind(*layers))
-    if colour.upper() in YOUR_TEXT_COLOURS and ratio < AA:
-        pytest.skip(f"{name}: {ratio:.2f}:1, below {AA}:1 by your choice (2026-12-04)")
+    ratio = contrast(value(*text), behind(*layers))
     assert ratio >= AA, f"{name}: {ratio:.2f}:1, needs {AA}:1"
 
 
+# ---------- colours are tokens ----------
+
+HEX_OR_FUNCTION = r"#[0-9A-Fa-f]{3,8}\b|\b(?:rgba?|hsla?|color-mix)\("
+COLOUR_NAMES = r"\b(?:white|black|red|green|blue|gr[ae]y|orange|yellow|purple|pink)\b"
+COLOUR_PROPS = r"(?:color|background|border[\w-]*|outline|fill|stroke|box-shadow|text-shadow|accent-color)"
+
+
+def test_colours_are_hex_values_in_root_only():
+    """ui-standards: every colour is a hex token in the one :root block. No raw colour in a rule, in a script or
+    in the template: they all say var(--token)."""
+    css = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    assert len(re.findall(r":root\s*\{", css)) == 1, "one :root block holds every token"
+    root = re.search(r":root\s*\{(.*?)\}", css, re.S)
+    rules = css[:root.start()] + css[root.end():]
+    assert not re.findall(HEX_OR_FUNCTION, rules), "a raw colour in a rule: make it a token in :root"
+    named = re.findall(COLOUR_PROPS + r"\s*:[^;{}]*" + COLOUR_NAMES, rules)
+    assert not named, f"a colour by name in a rule: {named}"
+    assert not re.findall(r"\b(?:rgba?|hsla?|color-mix)\(", root.group(1)), "a colour in :root that is not hex"
+    for token, text in ROOT.items():
+        for colour in re.findall(r"#\w+", text):
+            assert re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", colour), f"{token}: {colour} is not 6 or 8 digit hex"
+    pages = [REPO / "templates" / "index.html", *sorted((REPO / "static").glob("*.js"))]
+    for file in pages:
+        text = file.read_text(encoding="utf-8")
+        assert not re.findall(HEX_OR_FUNCTION, text), f"{file.name} names a raw colour: use a class from app.css"
+        assert not re.findall(r'style="[^"]*' + COLOUR_NAMES, text), f"{file.name} names a colour"
+
+
+def test_the_scripts_colour_words_with_classes_only():
+    # A colour set inline by a script (style="color:...") is out of sight of the contrast cases above.
+    for js in sorted((REPO / "static").glob("*.js")):
+        found = re.findall(r'style="[^"]*(?<![\w-])color:', js.read_text(encoding="utf-8"))
+        assert not found, f"{js.name} sets a text colour inline: give the element a class from app.css"
+
+
+# ---------- colour is never alone ----------
+
 @pytest.mark.parametrize("box, under", [
-    (".later", (".side", "background")),       # "Coming later" in the sidebar
-    (".tempty", (".tempty", "background")),    # the empty To do box
+    (".empty", PAGE),                          # an empty tab
+    (".tempty", PAGE),                         # the empty To do or Ideas box
+    (".drop", ("#m-tree", "background")),      # "Drop files here" in the card
 ])
 def test_a_dashed_box_edge_is_lighter_than_what_is_behind_it(box, under):
-    # The lines are darker than every background ("carved in"), but a dashed edge that is darker
-    # than its own background just disappears: it must be the lighter edge colour.
+    # A dashed edge that is darker than its own background just disappears.
     assert luminance(value(box, "border")) > luminance(value(*under))
 
 
-def test_the_current_sidebar_page_is_filled_with_the_accent():
-    assert value('.nav[aria-current="page"]', "background") == ROOT["--accent"]
+@pytest.mark.parametrize("mark", ['.nav[aria-current="page"]::before', '.tiles button[aria-selected="true"]::after'])
+def test_a_chosen_thing_has_a_line_not_only_a_colour(mark):
+    # The page you are on has a line on its left, the chosen tile a line along its bottom (the mock-up's marks).
+    assert "background" in RULES.get(mark, {}), f"{mark} draws no line"
 
 
-ICONS = {".tflag.on", ".tdel:hover", ".thead .ico"}     # red icons, not words: the full red is fine there
+def test_the_line_of_the_current_sidebar_page_is_easy_to_see():
+    line = value('.nav[aria-current="page"]::before', "background")
+    assert contrast(line, value(*SIDE)) >= 3, f"the line {line} is too faint on the side bar"
 
 
-def test_red_words_use_the_lighter_red():
-    # Your rule (2026-11-21): words get --critical-text; only dots, counts, badges, icons and filled
-    # buttons (red background) keep the full --critical.
-    for selector, decls in RULES.items():
-        if decls.get("color") == "var(--critical)" and selector not in ICONS:
-            assert decls.get("background") == "var(--critical)", f"{selector} uses the full red for words"
+def test_red_words_are_easy_to_read_on_every_background():
+    # One red for words and icons (--critical). It must read on each background a red word can sit on.
+    reds = [s for s, decls in RULES.items() if decls.get("color") == "var(--critical)"]
+    assert reds
+    for token in ("--panel", "--hover", "--raised", "--sidebar", "--bg"):
+        ratio = contrast(ROOT["--critical"], ROOT[token])
+        assert ratio >= AA, f"red words on {token}: {ratio:.2f}:1, needs {AA}:1"
 
 
 def test_slack_initials_keep_slack_purple():
@@ -170,37 +255,25 @@ def test_slack_initials_keep_slack_purple():
     assert b == max(r, g, b) and b - g >= 0x30, f"{colour} is not purple: colour = meaning, purple = Slack"
 
 
-def test_words_coloured_in_the_page_scripts_use_the_lighter_shades():
-    # Some words get their colour inline from the JS (the dashboard summary line), so app.css alone is not enough.
-    for js in sorted((Path(__file__).resolve().parent.parent / "static").glob("*.js")):
-        found = re.findall(r'style="color:var\(--(critical|quiet)\)"', js.read_text(encoding="utf-8"))
-        assert not found, f"{js.name}: words in the full {found} colour, use --{found[0]}-text"
-
-
 def test_the_slack_tag_uses_the_same_purple_as_the_initials():
-    assert RULES[".dd-tag"]["color"] == RULES[".av"]["color"] == "var(--slack-text)"
+    assert RULES[".dd-tag"]["color"] == RULES[".av"]["color"] == "var(--slack)"
 
 
-@pytest.mark.parametrize("hovered, resting, prop", [
-    (".btn.danger.solid:not([disabled]):hover", ".btn.danger.solid", "background"),   # Yes, delete
-    (".tflag:hover", ".tflag.on", "color"),            # an empty To do flag under the mouse vs a flag that is on
+@pytest.mark.parametrize("hovered, resting_selector, prop", [
+    (".btn.danger.solid:where(:not([disabled])):hover", ".btn.danger.solid", "background"),   # Yes, delete
+    (".btn.primary:where(:not([disabled])):hover", ".btn.primary", "background"),             # the main button
+    (".btn.complete:where(:not([disabled])):hover", ".btn.complete", "background"),           # Move to Completed
+    (".ticon:hover", ".tflag.on", "color"),            # an empty To do flag under the mouse vs a flag that is on
 ])
-def test_a_hover_looks_different(hovered, resting, prop):
-    assert value(hovered, prop) != value(resting, prop), f"{hovered} looks the same as {resting}"
-
-
-@pytest.mark.parametrize("selector", ['.nav[aria-current="page"]', ".btn.primary",
-                                      '.tiles button[aria-selected="true"]'])
-def test_a_chosen_or_main_thing_has_the_off_white_line(selector):
-    # Your pick (2026-12-04, A): the accent is near-black, so what is chosen also gets the off-white bottom line.
-    assert "var(--pop)" in RULES[selector].get("box-shadow", ""), f"{selector} has no off-white line"
+def test_a_hover_looks_different(hovered, resting_selector, prop):
+    assert value(hovered, prop) != value(resting_selector, prop), f"{hovered} looks the same as {resting_selector}"
 
 
 def test_a_hovered_todo_flag_stays_visible():
     # Icons need 3:1. Under the mouse the row is hovered too, so the flag sits on the hovered row.
     row = value(".trow:hover", "background")
-    flag = mix(value(".tflag:hover", "color"), row)
-    assert contrast(flag, row) >= 3, f"hovered flag {flag} on {row}: {contrast(flag, row):.2f}:1, needs 3:1"
+    for flag in (value(".ticon:hover", "color"), value(".tflag.on", "color"), value(".ticon", "color")):
+        assert contrast(flag, row) >= 3, f"flag {flag} on {row}: {contrast(flag, row):.2f}:1, needs 3:1"
 
 
 # Automatic checks (retro 2026-12-04): the hand list above missed "Yes, delete", so these find the rules themselves.
@@ -216,8 +289,8 @@ def solid(selector, prop):
 
 
 def resting(selector):
-    """The rule a hover rule changes: '.btn:not([disabled]):hover' -> '.btn'."""
-    return re.sub(r"(:not\(\[disabled\]\))?:hover$", "", selector)
+    """The rule a hover rule changes: '.btn:where(:not([disabled])):hover' -> '.btn'."""
+    return re.sub(r"(:where\(:not\(\[disabled\]\)\)|:not\(\[disabled\]\))?:hover$", "", selector)
 
 
 def filled_text_cases():
@@ -235,13 +308,11 @@ def filled_text_cases():
 @pytest.mark.parametrize("selector, text, fill", filled_text_cases(), ids=[c[0] for c in filled_text_cases()])
 def test_text_on_every_filled_background_is_easy_to_read(selector, text, fill):
     ratio = contrast(text, fill)
-    if text.upper() in YOUR_TEXT_COLOURS and ratio < AA:
-        pytest.skip(f"{selector}: {ratio:.2f}:1, below {AA}:1 by your choice (2026-12-04)")
     assert ratio >= AA, f"{selector}: {text} on {fill} is {ratio:.2f}:1, needs {AA}:1"
 
 
 VISIBLE = ("background", "color", "border-color", "box-shadow")
-SAME_ON_PURPOSE = {'.nav[aria-current="page"]:hover'}   # the page you are on does not change under the mouse
+SAME_ON_PURPOSE = set()
 
 
 def hover_rules():

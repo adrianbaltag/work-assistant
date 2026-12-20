@@ -1,10 +1,38 @@
 // Dashboard paging maths: pure functions, no page or window in here, so tests/test_paging_js.py can
-// run this file in Node. The browser loads it before app.js, which uses these functions.
+// run this file in Node. The browser loads it before app.js, which uses these functions (card.js,
+// completed.js and ideas.js use some too).
 
 const SEARCH_IN = ["title", "jira", "working_on", "next", "blocked_by", "my_blocker"];
 const MIN_ROWS = 3;     // a very short window shows 3 rows and scrolls a little, not 1 row per page
 
 const filtersOn = filters => Boolean(filters.q.trim() || filters.status || filters.prio);
+
+// How full the thin bar next to "M3 of 5" is, 0 to 100: the share of milestones Python counted as ticked in
+// requirements.md (a split milestone, M3a and M3b, is two lines there). 100 only when every one is ticked.
+// null = no checklist, or a row without the counts: no bar.
+function milestoneShare(p) {
+  const done = Number(p.milestones_done), total = Number(p.milestones_total);
+  if (!(total > 0) || !(done >= 0)) return null;
+  return done >= total ? 100 : Math.min(99, Math.round(done / total * 100));
+}
+
+// The words of the Working on cell: Python's "All 5 milestones done" is written "5 of 5 done" there.
+const workingOnWords = text => String(text ?? "").replace(/^All (\d+) milestones done$/, "$1 of $1 done");
+
+// The words of the next step: "M4 · email the report" -> "M4 of 5 · email the report".
+// Only while two or more milestones are open: then Python took the next step from the checklist. On the last
+// one, and with no checklist, it is the handoff's own text, which stays as written (never "M10 of 9").
+function nextStepWords(p) {
+  const next = String(p.next ?? ""), total = Number(p.milestones_total);
+  return total - Number(p.milestones_done) > 1 ? next.replace(/^(M\d+[a-z]?)(?= ·|$)/, `$1 of ${total}`) : next;
+}
+
+// A day, month first: "2026-12-14" -> "12/14/2026". Anything else is shown as it is.
+const usDate = day => String(day ?? "").replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$2/$3/$1");
+
+// Where the search box looks: the fields as Python sent them, and the two cells as the row writes them
+// ("5 of 5 done", "M4 of 5"), so the words on the screen can be searched for.
+const searchWords = p => [...SEARCH_IN.map(field => p[field]), workingOnWords(p.working_on), nextStepWords(p)];
 
 // The projects that pass the search box AND both dropdowns.
 // The Status dropdown looks at the status the row shows (shown_status: "pending" while someone blocks
@@ -12,7 +40,7 @@ const filtersOn = filters => Boolean(filters.q.trim() || filters.status || filte
 function filterProjects(projects, filters) {
   const q = filters.q.trim().toLowerCase();
   return projects.filter(p =>
-    (!q || SEARCH_IN.some(field => String(p[field] ?? "").toLowerCase().includes(q)))
+    (!q || searchWords(p).some(text => String(text ?? "").toLowerCase().includes(q)))
     && (!filters.status || (p.shown_status ?? p.status) === filters.status)
     && (!filters.prio || p.priority === filters.prio));
 }
@@ -40,12 +68,11 @@ function pageList(pages, current) {
   return [1, mid - 2 === 2 ? 2 : "…", mid - 1, mid, mid + 1, mid + 2 === pages - 1 ? pages - 1 : "…", pages];
 }
 
-// The footer's left side, e.g. "1–4 of 20 projects" or "1–4 of 6 · filtered from 20".
+// The footer's left side, e.g. "Showing 1–4 of 20" or "Showing 1–4 of 6 · filtered from 20".
 // from = index of the first row shown, shown = rows on this page, total = rows in the tile, all = open projects.
 function footerText(from, shown, total, all, filtered) {
   const range = shown === 1 ? `${from + 1}` : `${from + 1}–${from + shown}`;
-  return filtered ? `<b>${range}</b> of ${total} · filtered from ${all}`
-    : `<b>${range}</b> of ${total} ${total === 1 ? "project" : "projects"}`;
+  return `Showing ${range} of ${total}` + (filtered ? ` · filtered from ${all}` : "");
 }
 
 // What an empty list says. passed = projects the filters let through, inTile = those in the chosen tile.
@@ -78,5 +105,5 @@ function oneLineAt(text, cursor) {
 // Node (the tests) reads the functions from here; the browser has no `module` and just uses them.
 if (typeof module !== "undefined") {
   module.exports = {filtersOn, filterProjects, rowsThatFit, pageHolding, pageList, footerText, emptyMessage, shortText,
-                    oneLineAt, changedFields};
+                    oneLineAt, changedFields, milestoneShare, workingOnWords, nextStepWords, usDate};
 }

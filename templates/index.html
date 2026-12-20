@@ -4,31 +4,59 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Work Assistant</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <!-- The look is the approved mock-up's: design-system/mockup-index.html. Colours and sizes: static/app.css, :root. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
+
+<!-- The icons: small line drawings, drawn once here and used by name below. -->
+<svg hidden>
+  <symbol id="i-dash" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="M5.6 8.2l1.7 1.7 3.2-3.5"/></symbol>
+  <symbol id="i-idea" viewBox="0 0 16 16"><path d="M5.8 11.5h4.4M6.4 14h3.2M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></symbol>
+  <symbol id="i-claude" viewBox="0 0 16 16"><path d="M8 2v12M2.8 5l10.4 6M2.8 11l10.4-6"/></symbol>
+  <symbol id="i-slack" viewBox="0 0 16 16"><path d="M6.3 2.5l-1.1 11M10.8 2.5l-1.1 11M2.8 6h11M2.2 10h11"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 9l5.5-4.5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7.2" cy="7.2" r="4.4"/><path d="M13.5 13.5l-3-3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.6"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 16 16"><path d="M4 14V2.5M4 3h7.5l-1.6 2.7L11.5 8.5H4"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 16 16"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M13 8H3M7 4L3 8l4 4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5c0-.6.4-1 1-1h3l1.5 1.5H13c.6 0 1 .4 1 1v6c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2h5l3 3v8.5a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5zM9 2v3h3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.7" cy="6.5" r="1"/><path d="M2.5 11.5l3.5-3 2.5 2 2-1.5 3 2.5"/></symbol>
+  <symbol id="i-fields" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 16 16"><path d="M8 10.5V3M5 5.5l3-3 3 3M3 10.5v2c0 .6.4 1 1 1h8c.6 0 1-.4 1-1v-2"/></symbol>
+  <symbol id="i-out" viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V12c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1V6c0-.6.4-1 1-1h2.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.9v.1"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2zM8 6.5v3M8 11.3v.1"/></symbol>
+  <symbol id="i-git" viewBox="0 0 16 16"><circle cx="4.5" cy="3.8" r="1.6"/><circle cx="4.5" cy="12.2" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M4.5 5.4v5.2M11.5 7.1c0 2.2-2.5 2.4-5.4 3.1"/></symbol>
+  <symbol id="i-quiet" viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3 5.5 5.5 0 1 0 13 9.6z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></symbol>
+</svg>
+
   <div class="app">
     <nav class="side" aria-label="App sections">
-      <div class="brand"><span class="logo" aria-hidden="true"><span class="bars"><i></i><i></i><i></i></span></span>Work Assistant</div>
-      <!-- Icons: small line drawings (16px), coloured by the text colour. aria-hidden = screen readers skip them. -->
-      <button class="nav" data-page="dash" aria-current="page">
-        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>Dashboard</button>
-      <button class="nav" data-page="todo">
-        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="M5.6 8.2l1.7 1.7 3.2-3.5"/></svg>To do<span class="nbadge" id="todo-n" hidden></span></button>
-      <button class="nav" data-page="ideas">
-        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.8 11.5h4.4M6.4 14h3.2M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>Ideas</button>
-      <button class="nav claude" data-page="ask">
-        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2.8 5l10.4 6M2.8 11l10.4-6"/></svg>Ask Claude</button>
-      <div class="slack-wrap"><button class="nav slack" id="nav-slack" aria-haspopup="true" aria-expanded="false" aria-controls="slack-dd">
-        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.3 2.5l-1.1 11M10.8 2.5l-1.1 11M2.8 6h11M2.2 10h11"/></svg><span id="slack-label">Slack</span><span class="badge" id="slack-n" hidden></span></button>
-        <div class="slack-dd" id="slack-dd" hidden></div></div>
+      <div class="brand"><span class="logo" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-dash"/></svg></span>Work Assistant</div>
+      <div class="lbl">Work</div>
+      <button class="nav" data-page="dash" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-dash"/></svg>Dashboard</button>
+      <button class="nav" data-page="todo"><svg class="ico" aria-hidden="true"><use href="#i-todo"/></svg>To do<span class="nbadge" id="todo-n" hidden></span></button>
+      <button class="nav" data-page="ideas"><svg class="ico" aria-hidden="true"><use href="#i-idea"/></svg>Ideas</button>
+      <div class="lbl">Assistant</div>
+      <button class="nav claude" data-page="ask"><svg class="ico" aria-hidden="true"><use href="#i-claude"/></svg>Ask Claude</button>
+      <div class="lbl">Messages</div>
+      <div class="slack-wrap">
+        <button class="nav slack" id="nav-slack" aria-haspopup="true" aria-expanded="false" aria-controls="slack-dd"><svg class="ico" aria-hidden="true"><use href="#i-slack"/></svg><span id="slack-label">Slack</span><span class="badge" id="slack-n" hidden></span></button>
+        <div class="slack-dd" id="slack-dd" hidden></div>
+      </div>
       <div class="later">
         <div class="lbl">Coming later</div>
-        <button class="nav" type="button" disabled aria-disabled="true">
-          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 9l5.5-4.5"/></svg>Morning brief</button>
-        <button class="nav" type="button" disabled aria-disabled="true">
-          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4"/></svg>Calendar</button>
+        <button class="nav" type="button" disabled aria-disabled="true"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg>Morning brief</button>
+        <button class="nav" type="button" disabled aria-disabled="true"><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg>Calendar</button>
       </div>
     </nav>
 
@@ -41,16 +69,14 @@
           <p class="summary" id="summary"></p>
         </div>
         <div class="actions">
-          <button class="btn claude" data-page="ask">✳ Ask Claude</button>
-          <button class="btn primary" id="new-project">+ New project</button>
+          <button class="btn claude" data-page="ask"><svg class="ico" aria-hidden="true"><use href="#i-claude"/></svg>Ask Claude</button>
+          <button class="btn primary" id="new-project"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New project</button>
         </div>
       </div>
       <div class="tiles" role="tablist" id="tabs"></div>
       <div class="toolbar">
-        <label class="search">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input type="search" id="dash-q" placeholder="Search name, ticket, working on, next step…" aria-label="Search projects" autocomplete="off">
-        </label>
+        <label class="search"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="search" id="dash-q" placeholder="Search name, ticket, working on, next step…" aria-label="Search projects" autocomplete="off"></label>
         <select id="dash-status" autocomplete="off" aria-label="Status filter">
           <option value="">Any status</option><option value="active">Active</option>
           <option value="pending">Pending</option>
@@ -65,6 +91,7 @@
       <div id="list"></div>
     </section>
 
+    <!-- To do page (todo.js): add bar, then the High / Normal / Done cards. Kept in todos.md. -->
     <section class="content" id="page-todo" hidden>
       <div class="dash-head">
         <div>
@@ -98,9 +125,8 @@
             placeholder="Type an idea… First line = its name. Shift+Enter = new line, Enter = save"></textarea>
           <button class="btn primary" type="submit">Add</button>
           <!-- (i) button: shows or hides the line below it -->
-          <button class="ticon info" type="button" id="idea-info" aria-expanded="false" aria-controls="idea-help"
-            aria-label="How to change an idea" title="How to change an idea">
-            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4"/><circle class="dot" cx="8" cy="4.9" r=".4"/></svg></button>
+          <button class="ticon info big" type="button" id="idea-info" aria-expanded="false" aria-controls="idea-help"
+            aria-label="How to change an idea" title="How to change an idea"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg></button>
         </form>
         <p class="idea-help" id="idea-help" hidden>To change an idea, delete it and add it again.</p>
         <div id="idea-alert"></div>
@@ -108,6 +134,7 @@
       </div>
     </section>
 
+    <!-- Ask Claude over all projects (app.js askAll, chat.js) -->
     <section class="content" id="page-ask" hidden>
       <div class="dash-head">
         <div>
@@ -122,6 +149,7 @@
     </main>
   </div>
 
+  <!-- The open card (card.js fills the three columns): files | what is chosen | Ask Claude -->
   <div class="overlay" id="ov" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
       <header class="m-head" id="m-head"></header>
@@ -132,45 +160,44 @@
       </div>
     </div>
   </div>
+  <!-- New project (newproject.js) -->
   <div class="overlay" id="np" hidden>
     <form class="modal small" id="np-form" role="dialog" aria-modal="true" aria-labelledby="np-title-h">
       <header class="m-head"><div class="t"><div class="path">projects\&lt;ID&gt;\</div><h2 id="np-title-h">New project</h2></div>
-        <button type="button" class="x" id="np-cancel" aria-label="Close">×</button></header>
+        <button type="button" class="x" id="np-cancel" aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></header>
       <div class="np-body">
         <label>Ticket ID or short name <span class="hint">Becomes the folder name, never renamed. Spaces become _</span>
-          <input id="np-id" required autocomplete="off" placeholder="ABC-123"></label>
+          <input id="np-id" class="mono" required autocomplete="off" placeholder="ABC-123"></label>
         <label>Project name <span class="hint">Optional. Empty = same as the ID. You can change it later.</span>
           <input id="np-title" autocomplete="off"></label>
         <label class="np-check"><input type="checkbox" id="np-work" {{ "checked" if work_repos else "disabled" }}>
-          <span>Work project
-          <span class="hint">{% if work_repos %}Also makes work_repos\&lt;ID&gt;\ for the code, and the ticket's requirements.md in the brain. Untick for personal projects.{% else %}Greyed: {{ work_repos_problem }}{% endif %}</span></span></label>
+          <span{% if not work_repos %} class="none"{% endif %}>Work project<span class="hint">{% if work_repos %}Also makes work_repos\&lt;ID&gt;\ for the code, and the ticket's requirements.md in the brain. Untick for personal projects.{% else %}Greyed: {{ work_repos_problem }}{% endif %}</span></span></label>
         <div class="np-work-fields" id="np-work-fields"{% if not work_repos %} hidden{% endif %}>
           <label>Created by <span class="hint">Optional. Who opened the ticket.</span>
             <input id="np-by" autocomplete="off"></label>
           <label>Ticket description <span class="hint">Optional. Paste it from Jira: it goes into requirements.md, where Claude reads it.</span>
-            <textarea id="np-desc" rows="5"></textarea></label>
+            <textarea id="np-desc" rows="4"></textarea></label>
         </div>
       </div>
       <!-- Outside the scrolling fields: in a short window the title and Create stay in view, only the fields scroll -->
       <div class="np-foot">
         <div id="np-alert"></div>
-        <div class="row"><button class="btn primary" type="submit" id="np-create">Create</button></div>
+        <button class="btn primary" type="submit" id="np-create">Create</button>
       </div>
     </form>
   </div>
-  <!-- ✓ Complete asks first (completed.js fills in the words) -->
+  <!-- Complete asks first (completed.js fills in the words) -->
   <div class="overlay" id="cp" hidden>
     <div class="modal small" role="alertdialog" aria-modal="true" aria-labelledby="cp-title" aria-describedby="cp-text">
       <header class="m-head"><div class="t"><h2 id="cp-title">Move to Completed?</h2></div>
-        <button type="button" class="x" id="cp-cancel-x" aria-label="Close">×</button></header>
+        <button type="button" class="x" id="cp-cancel-x" aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></header>
       <div class="np-body">
         <p id="cp-text"></p>
         <label id="cp-where" hidden>Folder for completed projects
-          <input id="cp-folder" type="text" spellcheck="false" autocomplete="off">
-          <span class="hint">Asked only once. The app puts a small hidden file in it and finds it from then on.
-            Made if it is not there yet.</span></label>
+          <input id="cp-folder" class="mono" type="text" spellcheck="false" autocomplete="off">
+          <span class="hint">Asked only once. The app puts a small hidden file in it and finds it from then on. Made if it is not there yet.</span></label>
         <div id="cp-alert"></div>
-        <div class="row"><button type="button" class="btn complete" id="cp-yes">✓ Move to Completed</button>
+        <div class="row"><button type="button" class="btn complete" id="cp-yes"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Move to Completed</button>
           <button type="button" class="btn" id="cp-cancel">Cancel</button></div>
       </div>
     </div>

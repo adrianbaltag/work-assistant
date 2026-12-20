@@ -12,6 +12,7 @@
 "tools/move_to_brain.py" = ["T201"]
 "tools/live_try_log.py" = ["T201"]
 "tools/check_pack.py" = ["T201"]
+"tools/mockup_sample.py" = ["T201"]
 "ticket-flow/skills/ui-standards/scripts/*.py" = ["T201"]   # third-party search tool (MIT), copied unchanged
 "ticket-flow/scripts/set_test_command.py" = ["T201"]
 "mac-only/skills/decide/scripts/decide.py" = ["T201"]   # command-line tool: its printed lines are its output

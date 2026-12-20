@@ -4,7 +4,7 @@
 // so after each change we simply redraw from it.
 // Each change sends the todo's row number + text from the last answer. If the file changed in the
 // meantime (e.g. in another browser tab), Flask answers 409: we show its message and reload the list.
-// Uses $, esc, longDate and REACH_ERROR from app.js.
+// Uses $, esc, icon, longDate and REACH_ERROR from app.js.
 
 let todos = {todos: [], open: 0, open_high: 0, done: 0};   // the last answer from Flask
 let todoEditing = null;    // while a row is being edited: {row, text, draft, error}
@@ -16,10 +16,6 @@ const TODO_EMPTY_EDIT = $("todo-list").dataset.emptyMsg;    // todos.EMPTY
 const TODO_MAX_LENGTH = $("todo-list").dataset.maxLength;   // todos.MAX_LENGTH
 let todoAsked = 0;         // counts requests to Flask; an answer to an older one than the last drawn is ignored
 let todoDrawn = 0;         // the number of the request whose answer is on screen
-
-// Small line icons (see .ico in app.css). aria-hidden: the button's label already says what it does.
-const ICON_FLAG = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14.5V2.5M4 3h8l-1.8 3L12 9H4"/></svg>';
-const ICON_CHECK = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 
 // Ask Flask. GET when there is no body, POST (JSON) when there is one.
 // Returns Flask's answer, or null when a newer request was answered first (e.g. you ticked a todo while
@@ -83,12 +79,14 @@ async function todoSend(path, body) {
   }
 }
 
-// Sidebar badge: number of open todos; red when one of them is high; hidden at 0.
+// Sidebar badge: number of open todos; red with a small flag when one of them is high (the flag, so it is
+// not the colour alone that says so); hidden at 0.
 function drawTodoBadge() {
-  const badge = $("todo-n");
-  badge.textContent = todos.open;
+  const badge = $("todo-n"), high = todos.open_high > 0;
+  badge.innerHTML = (high ? icon("flag") : "") + todos.open;
+  badge.title = high ? `${todos.open} open, ${todos.open_high} of them high` : `${todos.open} open`;
   badge.hidden = !todos.open;
-  badge.classList.toggle("high", todos.open_high > 0);
+  badge.classList.toggle("high", high);
 }
 
 // Find a todo again in a fresh list. Its place in the list (and its row number, if a todo above it
@@ -118,7 +116,7 @@ function drawTodos() {
   drawTodoBadge();
   $("todo-date").textContent = longDate(new Date());
   $("todo-summary").innerHTML = `${todos.open} open`
-    + (todos.open_high ? ` · <b class="crit">${todos.open_high} high</b>` : "")
+    + (todos.open_high ? ` · <b class="s-critical">${todos.open_high} high</b>` : "")
     + ` · ${todos.done} done`;
 
   const all = todos.todos;
@@ -127,7 +125,7 @@ function drawTodos() {
 
   if (!all.length) {
     todoConfirm = false;
-    $("todo-list").innerHTML = `<div class="tempty"><span class="circle">${ICON_CHECK}</span>
+    $("todo-list").innerHTML = `<div class="tempty"><span class="circle">${icon("check")}</span>
       <b>All clear.</b><p>No todos yet. Add one above when something comes up.</p></div>`;
     return;
   }
@@ -137,39 +135,39 @@ function drawTodos() {
   all.forEach((t, i) => (t.done ? done : t.high ? high : normal).push(i));
   if (!done.length) todoConfirm = false;
 
-  // One open row: [○] text [flag] [✎ Edit] [×]. The row being edited gets a text box instead.
+  // One open row: [box] text [flag] [Edit] [x]. The row being edited gets a text box instead.
   const openRow = i => {
     const t = all[i];
     if (i === editIndex) return editRow(t, i);
-    const flag = t.high ? "High priority, click for normal" : "Normal priority, click for high";
+    const flag = t.high ? "High: click to make it normal" : "Make it high";
     return `<li class="trow" data-i="${i}">
       <button class="tcheck" type="button" role="checkbox" aria-checked="false" aria-label="${esc(t.text)}" title="Mark done" data-act="done"></button>
       <span class="ttext">${esc(t.text)}</span>
-      <button class="ticon tflag${t.high ? " on" : ""}" type="button" aria-label="${flag}" title="${flag}" data-act="high">${ICON_FLAG}</button>
-      <button class="tedit" type="button" data-act="edit"${editIndex >= 0 ? " disabled" : ""}><span aria-hidden="true">✎</span> Edit</button>
-      <button class="ticon tdel" type="button" aria-label="Delete" title="Delete" data-act="delete">×</button>
+      <button class="ticon tflag${t.high ? " on" : ""}" type="button" aria-label="${flag}" title="${flag}" data-act="high">${icon("flag")}</button>
+      <button class="tedit" type="button" data-act="edit"${editIndex >= 0 ? " disabled" : ""}>${icon("edit")}Edit</button>
+      <button class="ticon tdel" type="button" aria-label="Delete" title="Delete" data-act="delete">${icon("x")}</button>
     </li>`;
   };
-  // One done row: [✓] struck-through text [×]. Clicking ✓ unticks it.
+  // One done row: [ticked box] struck-through text [x]. Clicking the box unticks it.
   const doneRow = i => {
     const t = all[i];
     return `<li class="trow" data-i="${i}">
-      <button class="tcheck" type="button" role="checkbox" aria-checked="true" aria-label="${esc(t.text)}" title="Not done yet" data-act="done">${ICON_CHECK}</button>
+      <button class="tcheck" type="button" role="checkbox" aria-checked="true" aria-label="${esc(t.text)}" title="Not done yet" data-act="done">${icon("check")}</button>
       <span class="ttext">${esc(t.text)}</span>
-      <button class="ticon tdel" type="button" aria-label="Delete" title="Delete" data-act="delete">×</button>
+      <button class="ticon tdel" type="button" aria-label="Delete" title="Delete" data-act="delete">${icon("x")}</button>
     </li>`;
   };
 
   const n = done.length;
   const doneHead = todoConfirm
-    ? `<div class="tconfirm"><span class="q">Delete ${n} done todo${n === 1 ? "" : "s"} for good?</span>
+    ? `<div class="thead"><div class="tconfirm"><span class="q">Delete ${n} done todo${n === 1 ? "" : "s"} for good?</span>
         <button class="btn danger solid" type="button" data-act="clear-yes">Yes, delete</button>
-        <button class="btn" type="button" data-act="clear-no">Cancel</button></div>`
+        <button class="btn" type="button" data-act="clear-no">Cancel</button></div></div>`
     : `<div class="thead"><span class="lbl">Done · ${n}</span>
         <button class="btn clear" type="button" data-act="clear">Clear done</button></div>`;
 
   $("todo-list").innerHTML =
-    (high.length ? `<div class="tcard"><div class="thead">${ICON_FLAG}<span class="lbl crit">High · ${high.length}</span></div>
+    (high.length ? `<div class="tcard"><div class="thead">${icon("flag")}<span class="lbl crit">High · ${high.length}</span></div>
       <ul class="tlist" aria-label="High priority">${high.map(openRow).join("")}</ul></div>` : "")
     + (normal.length ? `<div class="tcard"><div class="thead"><span class="lbl">Normal · ${normal.length}</span></div>
       <ul class="tlist" aria-label="Normal priority">${normal.map(openRow).join("")}</ul></div>` : "")
@@ -181,16 +179,16 @@ function drawTodos() {
   if (todoEditing && typing) $("todo-edit").focus();    // a redraw while you type keeps you typing
 }
 
-// The row being edited: [faded ○] [text box] [Save] [Cancel]. Its tick, flag and × are off meanwhile.
+// The row being edited: [box, off] [text box] [Save] [Cancel]. Its tick, flag and x are off meanwhile.
 function editRow(t, i) {
   return `<li class="trow editing" data-i="${i}">
     <button class="tcheck" type="button" role="checkbox" aria-checked="false" aria-label="${esc(t.text)}" disabled></button>
     <div class="tfield">
-      <textarea id="todo-edit" rows="1" maxlength="${TODO_MAX_LENGTH}" aria-label="Edit todo">${esc(todoEditing.draft)}</textarea>
+      <textarea id="todo-edit" rows="1" maxlength="${TODO_MAX_LENGTH}" aria-label="Change the todo">${esc(todoEditing.draft)}</textarea>
       <p class="terr" id="todo-edit-err" hidden>${TODO_EMPTY_EDIT}</p>
     </div>
-    <button class="btn primary" type="button" data-act="save">Save</button>
-    <button class="btn" type="button" data-act="cancel">Cancel</button>
+    <button class="btn primary sm" type="button" data-act="save">Save</button>
+    <button class="btn sm" type="button" data-act="cancel">Cancel</button>
   </li>`;
 }
 

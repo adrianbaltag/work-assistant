@@ -5,11 +5,13 @@
 // saved it), Flask answers 409 and we offer "Save mine anyway" / "Load the new version".
 // The Note / Blocker / Unblock box at the top is different: it sends no stamp, because Flask only adds
 // its own line to handoff.md (see sendMessage).
-// Uses $, esc, ago and load from app.js, and changedFields, shortText and oneLineAt from paging.js.
+// Uses $, esc, ago, icon, prio, gitLine, behindLabel and load from app.js, nextStepWords from paging.js, and changedFields, shortText and
+// oneLineAt from paging.js.
 
 const FIELDS = ["title", "priority", "tags", "jira", "working_on", "next"];
 const GROWS = ["working_on", "next"];      // these boxes grow with their text: a long value wraps, nothing is cut
 const UPLOAD_LIMIT_MB = 50;     // same as app.py
+const PICTURES = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];     // these files get the picture icon in the list
 let card = null;    // what Flask sent (project, text, stamp, history, pages, files) + id + sel (which view is shown)
                     // + file (the open meetings\, drafts\ or raw\ file) + renaming / confirmDel / newOpen (small UI states)
                     // + drawn (what each field box showed when it was drawn; Save sends only the changed ones)
@@ -22,9 +24,12 @@ const api = path => `/api/projects/${encodeURIComponent(card.id)}/${path}`;
 const fileApi = (dir, name) => `files/${dir}/${encodeURIComponent(name)}`;
 
 // A short message at the bottom of the page. seconds = how long it stays (default 3).
-function toast(message, seconds = 3) {
+// kind = its icon: "ok" (a green tick: it worked), "bad" (a red warning: it did not), "info" (neither).
+const TOAST_ICONS = {ok: "check", bad: "warn", info: "info"};
+function toast(message, seconds = 3, kind = "ok") {
   const t = $("toast");
-  t.textContent = message;
+  t.innerHTML = icon(TOAST_ICONS[kind]) + esc(message);
+  t.className = `toast ${kind}`;
   t.hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.hidden = true, seconds * 1000);
@@ -50,7 +55,7 @@ async function openCard(id) {
     card = {...await fetchCard(id), id, sel: "overview"};
   } catch (err) {
     document.querySelector(".app").inert = false;
-    toast(`Could not open ${id}: ${err.message}`);
+    toast(`Could not open ${id}: ${err.message}`, 3, "bad");
     load();
     return;
   }
@@ -140,23 +145,26 @@ function drawHead() {
   const p = card.project;
   $("m-head").innerHTML = `<div class="t"><div class="path">projects\\${esc(card.id)}\\</div>
       <h2 id="m-title">${esc(p.title)}</h2>
-      <div class="pills"><span class="pill st-${esc(p.shown_status)}" id="m-status">${esc(p.shown_status)}</span><span class="pill pr-${esc(p.priority)}">${esc(p.priority)}</span>${p.jira ? `<span class="pill pr-normal">${esc(p.jira)}</span>` : ""}<span class="pill pr-normal">updated ${ago(p.days_ago)}</span>${gitLine(p)}</div></div>
-    <button class="btn" id="m-back">← Dashboard</button><button class="x" id="m-close" aria-label="Close project">×</button>`;
+      <div class="pills"><span class="pill st-${esc(p.shown_status)}" id="m-status">${esc(p.shown_status)}</span>${prio(p.priority)}${p.jira ? `<span class="pill plain mono">${esc(p.jira)}</span>` : ""}<span class="pill plain">updated ${ago(p.days_ago)}</span>${gitLine(p, false)}${behindLabel(p)}</div></div>
+    <button class="btn" id="m-back">${icon("back")}Dashboard</button><button class="x big" id="m-close" aria-label="Close project">${icon("x")}</button>`;
 }
 
 function drawTree() {
-  const item = (key, label, ext, cls = "") =>
-    `<button class="item ${cls}" data-sel="${esc(key)}" aria-current="${card.sel === key}"><span class="nm">${esc(label)}</span>${ext ? `<span class="ext">${esc(ext)}</span>` : ""}</button>`;
+  // One line of the list: its icon, the name without its ending, the ending as a small tag ("md", "png").
+  const item = (key, name, ext, cls = "", drawing = PICTURES.includes(ext) ? "image" : "file") => {
+    const label = ext && name.toLowerCase().endsWith("." + ext) ? name.slice(0, -ext.length - 1) : name;
+    return `<button class="item ${cls}" data-sel="${esc(key)}" aria-current="${card.sel === key}">${icon(drawing)}<span class="nm">${esc(label)}</span>${ext ? `<span class="ext">${esc(ext)}</span>` : ""}</button>`;
+  };
   const group = dir => `<div class="folder"><span>${dir}\\</span><span>${card.files[dir].length}</span></div>`
     + (card.files[dir].map(f => item(`file:${dir}/${f.name}`, f.name, extOf(f.name))).join("")
-       || `<div class="folder" style="padding-top:2px">empty</div>`);
+       || `<div class="folder nofiles">empty</div>`);
   const newForm = `<div class="newfile">
       <label>Folder<select id="nf-dir"><option>meetings</option><option>drafts</option><option>raw</option></select></label>
       <label>File name<input id="nf-name" value="${today()}.md"></label><span class="err" id="nf-err" hidden></span>
       <div class="row"><button class="btn primary sm" id="nf-ok">Create</button><button class="btn sm" id="nf-cancel">Cancel</button></div></div>`;
-  $("m-tree").innerHTML = `<div class="tree-actions"><button class="btn sm" id="t-new">+ New file</button><label class="btn sm" for="t-upload">Upload</label><input type="file" id="t-upload" multiple hidden></div>
+  $("m-tree").innerHTML = `<div class="tree-actions"><button class="btn sm" id="t-new">${icon("plus")}New file</button><label class="btn sm" for="t-upload">${icon("upload")}Upload</label><input type="file" id="t-upload" multiple hidden></div>
     ${card.newOpen ? newForm : ""}
-    ${item("overview", "Overview & fields", "", "ov")}${card.pages.map(name => item(`page:${name}`, name, "md")).join("")}
+    ${item("overview", "Overview & fields", "", "ov", "fields")}${card.pages.map(name => item(`page:${name}`, name, extOf(name))).join("")}
     ${group("meetings")}${group("drafts")}${group("raw")}
     <div class="drop" id="drop">Drop files here or paste a screenshot (Ctrl+V). They go to <span class="mono">raw\\</span>.</div>`;
 }
@@ -205,8 +213,9 @@ async function drawPage() {
 
 function drawOverview() {
   const p = card.project;
-  const input = (key, label, cls = "", hint = "") =>
-    `<label class="${cls}">${label}<input id="f-${key}" value="${esc(p[key])}">${hint}</label>`;
+  // look = a class for the box itself ("mono": the Jira key is shown in the fixed-width font).
+  const input = (key, label, cls = "", look = "") =>
+    `<label class="${cls}">${label}<input id="f-${key}" class="${look}" value="${esc(p[key])}"></label>`;
   // Like input, but a box that grows: a long value wraps onto more lines instead of being cut (see fitFields).
   const grow = (key, label, cls = "") =>
     `<label class="${cls}">${label}<textarea class="grow" id="f-${key}" rows="1">${esc(p[key])}</textarea></label>`;
@@ -224,20 +233,22 @@ function drawOverview() {
   const synced = !p.linked ? "" : `<div class="box facts" id="v-synced"><h4>From the handoff and the milestones</h4>
       ${fact("status", "Status", `<span class="pill st-${esc(p.status)}">${esc(p.status)}</span>`)}
       ${fact("working_on", "Working on")}
-      ${fact("next", "Next step")}</div>`;
+      ${fact("next", "Next step", esc(nextStepWords(p)))}</div>`;
   const yours = p.linked ? "" : `
       ${grow("working_on", "Working on", "wide")}
       ${grow("next", "Next step", "wide")}`;
+  // The goal is the ## Goal part of overview.md: shown here, changed in the page itself.
+  const goal = `<div class="box"><h4>Goal</h4>${p.goal ? `<p class="goal">${esc(p.goal)}</p>` : '<p class="none">No goal written yet.</p>'}</div>`;
   $("m-view").innerHTML = `<div class="v-head"><h3>Overview & fields</h3><span class="meta">stored in overview.md</span></div>
     ${messageBox()}
-    ${synced}
+    ${p.linked ? `<div class="pair">${synced}${goal}</div>` : goal}
     <div class="grid">
       ${input("title", "Project name", "wide")}
-      ${select("priority", "Priority", ["critical", "high", "normal"], '<span class="hint">Only you set this. Claude never changes it.</span>')}${yours}
-      ${input("tags", "Tags")}
-      ${input("jira", "Jira")}
+      ${select("priority", "Priority", ["critical", "high", "normal"], '<span class="hint">Only you set this. Claude never changes it.</span>')}
+      ${input("jira", "Jira", "", "mono")}${yours}
+      ${input("tags", "Tags", "wide")}
     </div>
-    <div class="row"><button class="btn sm" id="v-openfolder">Open notes folder</button><button class="btn sm" id="v-jira">Open in Jira</button></div>
+    <div class="row"><button class="btn sm" id="v-openfolder">${icon("folder")}Open notes folder</button><button class="btn sm" id="v-jira">${icon("out")}Open in Jira</button></div>
     <div class="box"><h4>History</h4><div id="v-log"></div></div>
     <div class="savebar"><div id="v-alert"></div>
     <div class="foot"><button class="btn primary" id="v-save">Save changes</button></div></div>`;
@@ -280,7 +291,7 @@ function drawMessageState() {
 // (a page, a file), the box is not on screen: then it is shown as a toast.
 function messageError(text) {
   if ($("msg-alert")) $("msg-alert").innerHTML = text ? `<span class="err">${esc(text)}</span>` : "";
-  else if (text) toast(text, 8);
+  else if (text) toast(text, 8, "bad");
 }
 
 // Send what is in the box. No stamp is needed: Flask adds only its own things (one Last update line in
@@ -368,7 +379,7 @@ function logLine(h, i) {
 function drawLog() {
   $("v-log").innerHTML = card.history.length
     ? `<ul class="log">${card.history.map(logLine).join("")}</ul>`
-    : `<p class="none" style="margin-top:10px">No history yet.</p>`;
+    : `<p class="none">No history yet.</p>`;
 }
 
 // "Read more" on a long History line: show all of it, and turn the button into "Show less" (and back).
@@ -394,7 +405,7 @@ function drawFile() {
 function drawFileBar() {
   const f = card.file;
   $("v-head").innerHTML = (card.renaming
-      ? `<input id="v-rename" value="${esc(f.name)}" aria-label="New file name" style="flex:1;min-width:160px">`
+      ? `<input id="v-rename" value="${esc(f.name)}" aria-label="New file name">`
       : `<h3>${esc(f.name)}</h3>`)
     + `<span class="meta">${f.dir}\\ · ${kb(f.size)}</span>`;
   $("v-confirm").innerHTML = card.confirmDel
@@ -482,7 +493,7 @@ async function refreshFiles() {
 // What is typed in the Note / Blocker box stays where it is (drawViewKeepMessage).
 const saveFields = () => {
   const fields = changedFields(card.drawn, boxValues());
-  if (!Object.keys(fields).length) return toast("Nothing to save: no field was changed");
+  if (!Object.keys(fields).length) return toast("Nothing to save: no field was changed", 3, "info");
   save("fields", {fields, stamp: card.stamp},
     async data => { await reread(data); drawHead(); drawViewKeepMessage(); toast("Saved"); });
 };
@@ -492,7 +503,7 @@ async function reloadCard() {
     Object.assign(card, await fetchCard(card.id));
     if (card.file) card.file = await fetchFile(card.file.dir, card.file.name);
   } catch (err) {
-    return toast(`Could not load it: ${err.message}`);
+    return toast(`Could not load it: ${err.message}`, 3, "bad");
   }
   drawHead();
   drawTree();
@@ -518,7 +529,7 @@ async function pick(key) {
     try {
       await showFile(key.slice(5, cut), key.slice(cut + 1));
     } catch (err) {
-      toast(`Could not open it: ${err.message}`);
+      toast(`Could not open it: ${err.message}`, 3, "bad");
       await refreshFiles();
       drawTree();
     }

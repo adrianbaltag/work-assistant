@@ -637,7 +637,14 @@ def test_when_the_folder_cannot_be_put_back_it_says_where_it_is_and_logs_it(fold
 
 def test_the_not_in_work_repos_refusal_says_what_to_do():
     words = app_module.NOT_IN_WORK_REPOS.format("ABC-1", "x", "y")
-    assert "Move the folder into work_repos" in words and "click ✓ Complete again" in words
+    assert "Move the folder into work_repos" in words and "click Complete again" in words
+
+
+def test_no_refusal_names_the_button_with_a_tick_it_no_longer_has():
+    """The button reads "Complete" next to a drawn tick (redesign M8): no message writes "✓ Complete"."""
+    messages = {name: words for name, words in vars(app_module).items() if name.isupper() and isinstance(words, str)}
+    assert "OTHER_DRIVE" in messages and "NOT_IN_WORK_REPOS" in messages
+    assert [name for name, words in messages.items() if "✓" in words] == []
 
 
 def test_restore_with_the_folder_gone_brings_the_project_back_even_with_a_clash_or_no_work_repos(folders, client):

@@ -1,7 +1,7 @@
-// Completed tab: the end of each open row ("In progress" or "✓ Complete"), the "Move to Completed?"
+// Completed tab: the end of each open row ("In progress" or the green Complete button), the "Move to Completed?"
 // pop-up, the Completed rows and their Restore button. Python decides which row may be completed
 // (p.ready, see ready_to_complete in app.py); this file only draws and asks.
-// Uses $, esc, load, refocus, REACH_ERROR, projects and completed from app.js, toast from card.js.
+// Uses usDate from paging.js, and $, esc, icon, clip, load, refocus, REACH_ERROR, projects and completed from app.js, toast from card.js.
 
 // p.ready values that give the green button: no work folder, ticket closed, no requirements.md yet,
 // or a ticket from before ticket-flow (it never gets the Status line, so you decide).
@@ -12,11 +12,11 @@ function rowEnd(p) {
   if (p.problem) return '<span class="pend"></span>';
   if (CAN_COMPLETE.includes(p.ready)) {
     return `<button type="button" class="pend" data-complete="${esc(p.id)}" title="Move to Completed"`
-      + ` aria-label="Complete ${esc(p.title)}: move it to Completed"><span class="go">✓ Complete</span></button>`;
+      + ` aria-label="Complete ${esc(p.title)}: move it to Completed"><span class="go">${icon("check")}Complete</span></button>`;
   }
   const why = p.ready === "away" ? "Can't see the work folder right now (moved, or the VPN is off)."
     : p.ready === "unreadable" ? "Can't read its requirements.md right now (open in another program?)."
-    : "Still in progress. Turns into ✓ Complete when Claude closes the ticket.";
+    : "Still in progress. Turns into a Complete button when Claude closes the ticket.";
   return `<span class="pend" title="${why}"><span class="wait">In progress</span></span>`;
 }
 
@@ -24,8 +24,8 @@ function rowEnd(p) {
 const doneRow = (p, i) => `
     <div class="prow-wrap" style="animation-delay:${i * 40}ms">
     <div class="prow cdone">
-      <span class="c"><span class="pname clip" title="${esc(p.title)}">${esc(p.title)}</span><span class="pjira clip">${p.jira ? esc(p.jira) : "no Jira"}</span></span>
-      <span class="c"><span class="ago">${esc(p.finished)}</span></span>
+      <span class="c"><span class="pname clip" title="${esc(p.title)}">${esc(p.title)}</span><span class="pjira">${p.jira ? esc(p.jira) : "no Jira"}</span></span>
+      <span class="c"><span class="ago">${esc(usDate(p.finished))}</span></span>
       <span class="c">${clip(p.ended)}</span>
     </div><span class="pend"><button type="button" class="btn sm" data-restore="${esc(p.id)}" aria-label="Restore ${esc(p.title)} to the dashboard">Restore</button></span>
     </div>`;
@@ -64,7 +64,7 @@ async function askComplete(id) {
       where = await response.json();
     } catch (err) {
       if (completing === p) completing = null;
-      toast(REACH_ERROR);
+      toast(REACH_ERROR, 3, "bad");
       return;
     }
     // Another row was clicked while we waited: its pop-up is the one that counts, drop this late answer.
@@ -137,7 +137,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("cp").h
 // A note above the list that stays (also when you change tabs) until you click its X.
 function dashNote(html) {
   $("dash-alert").insertAdjacentHTML("beforeend", `<div class="alert warn has-x" role="status"><span>${html}</span>`
-    + '<button type="button" class="x sm" data-close-note aria-label="Close this message">×</button></div>');
+    + `<button type="button" class="x" data-close-note aria-label="Close this message">${icon("x")}</button></div>`);
 }
 
 $("dash-alert").addEventListener("click", e => {

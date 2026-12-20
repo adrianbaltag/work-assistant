@@ -287,6 +287,15 @@ def requirements_text(folder):
     return file.read_text(encoding="utf-8-sig", errors="replace") if file.is_file() else ""
 
 
+def milestone_count(folder):
+    """How many milestones of requirements.md are ticked, and how many there are, for the row's thin bar:
+    {"milestones_done": 9, "milestones_total": 11}. Each milestone line counts, so a split one (M3a, M3b) is two.
+    No checklist = 0 and 0.
+    """
+    ticked = read_milestones(requirements_text(folder))
+    return {"milestones_done": sum(1 for done in ticked.values() if done), "milestones_total": len(ticked)}
+
+
 def steps(folder, handoff):
     """working_on / next of a project. handoff = what read_handoff gave.
 
@@ -570,7 +579,7 @@ def read_project(folder, work_repos, now):
     last = datetime.fromtimestamp(changed).date()
     days_ago = max(0, (now.date() - last).days)             # never negative (a clock ahead on a network drive)
     return {**overview, "id": folder.name, "status": status, "shown_status": "pending" if blockers else status,
-            **steps(folder, handoff), "blocked_by": blocked_by, "blockers": blockers, "blocked": bool(blockers),
+            **steps(folder, handoff), **milestone_count(folder), "blocked_by": blocked_by, "blockers": blockers, "blocked": bool(blockers),
             "days_ago": days_ago, "quiet": status != "idea" and days_ago >= notes.QUIET_DAYS,
             "linked": linked, "ready": ready_to_complete(folder, linked), "git": git, "git_text": git_text(git),
             "notes_behind": notes_behind(folder, git), "history": read_history(text)}
@@ -630,7 +639,8 @@ def problem_row(folder, problem):
     """The row of a project that can't be read: every key of a good row, plus "problem".
     working_on carries the same text, so the list shows it where the eye goes."""
     return {**FIELDS, "title": folder.name, "goal": "", "id": folder.name, "status": "active",
-            "shown_status": "active", "working_on": problem, "next": "", "blocked_by": "", "blockers": [],
+            "shown_status": "active", "working_on": problem, "next": "", "milestones_done": 0,
+            "milestones_total": 0, "blocked_by": "", "blockers": [],
             "blocked": False, "days_ago": 0, "quiet": False, "linked": False, "ready": "", "git": None,
             "git_text": "", "notes_behind": False, "history": [], "problem": problem}
 
