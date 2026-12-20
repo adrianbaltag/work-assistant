@@ -491,7 +491,7 @@ python --version
 
 It should print `Python 3.10` or newer.
 
-**3. Install the ticket-flow plugin (1.0.0).** One plugin holds the skills, the code reviewer and the
+**3. Install the ticket-flow plugin (1.0.1).** One plugin holds the skills, the code reviewer and the
 four hooks. It is installed from the app folder you already have, so nothing is downloaded:
 
 ```powershell
@@ -613,9 +613,9 @@ move to `old/`, nothing is deleted:
 | `to-questionnaire` (skill) | A question only someone else can answer: Claude asks you who gets it and what you need back, then writes a question sheet for them, into the project's brain folder, `drafts\`. |
 | `caveman` (skill) | Type `/ticket-flow:caveman`: very short answers, every technical fact kept, until you say "normal mode". |
 | `handoff` (skill) | One skill for both places. In a repo: the project's `handoff.md` in the brain, edited in place. Outside a repo: a session page in the brain's `session_handoffs\`. Open lines go to your To do list (`brain_save.py todo add`). It ends with a commit of the brain's changed files by name, when the brain is a git repo. |
-| `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. |
+| `summary-checker` (agent) | Read-only. Checks each sentence of a project summary against the code, and finds branches the story left out. Runs on Opus. |
 | `summary-reader` (agent) | Reads only the summary, never the code, and answers questions from it, to show what is unclear. |
-| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. |
+| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. It cannot be skipped. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Also checks the code against `requirements.md` (asked but missing, built but not asked, built wrong, the line quoted) and notes three code smells as "good to know". What is not fixed goes in `review-notes.md`. Runs on Opus. |
 | the hooks | Four. Session start hands Claude the time, the brain index, your To do list and, in a repo, its brain folder in short. Two guards refuse a force push, `git add .` / `commit -a`, and a secret written into the brain. |
 | `plain-short` (output style) | Optional. Plain, simple English and short replies. In Claude Code type `/output-style` and pick `ticket-flow:plain-short`. It is never switched on for you. |
 

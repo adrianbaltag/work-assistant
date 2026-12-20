@@ -172,7 +172,7 @@ You can skip both. The app works without them.
 
 - **Slack button:** README.md, "Part 1, Step 5".
 - **The ticket flow for your work_repos folders:** README.md, "Sync with work_repos",
-  then "Set it up (once)". It installs one Claude Code plugin, `ticket-flow` 1.0.0, from this folder.
+  then "Set it up (once)". It installs one Claude Code plugin, `ticket-flow` 1.0.1, from this folder.
   Without it, **+ New project** still makes the project and the folder; the dashboard reads the
   brain and git either way.
 

@@ -442,6 +442,24 @@ def test_open_items_and_open_handoff_lines_become_todos(world, capsys):
     assert git(world.brain, "show", f"HEAD~1:{sb.OPEN_ITEMS}")          # git still has it
 
 
+def test_a_handoff_line_that_only_says_nothing_is_open_becomes_no_todo(world, capsys):
+    # 12/20/2026: the Mac's real dry run listed "- [ ] Nothing open." as a To do item
+    new_repo(world.brain)
+    put(world.brain, {
+        "session_handoffs/handoff-12-17-2026_2230_EST.md":
+            "# Session handoff\n\n## Open\n- 12/17/2026 22:36 EST: Nothing open.\n- None open\n- No open items.\n"
+            "- Nothing is open.\n",
+        "session_handoffs/handoff-12-18-2026_2203_EST.md":
+            "# Session handoff\n\n## Open\n- 12/18/2026 22:03 EST: Nothing open in Jira for the vendor: open a ticket.\n"})
+    commit_all(world.brain, "brain")
+    code, out = move(world, capsys, "--shared")[:2]
+    assert code == 0
+    lines = (world.brain / "todos.md").read_text(encoding="utf-8").splitlines()
+    boxes = [line for line in lines if line.startswith("- [ ] ")]
+    assert boxes == ["- [ ] Nothing open in Jira for the vendor: open a ticket."]   # a real line that starts the same stays
+    assert "Nothing open." not in out and "None open" not in out and "No open items" not in out
+
+
 def test_the_brain_gets_its_own_commit_when_it_is_a_git_repo(world, capsys):
     new_repo(world.brain)
     commit_all(world.brain, "brain")

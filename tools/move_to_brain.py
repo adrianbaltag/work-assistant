@@ -55,7 +55,8 @@ OPEN, DONE = "projects", "completed_projects"
 JUNK = {".ds_store", "desktop.ini", "thumbs.db"}      # made by the system: deleted with their folder, never moved
 GIT_SECONDS = 60
 STAMP = re.compile(r"^\d\d/\d\d/\d{4} \d\d:\d\d E[SD]T:\s*")      # "12/18/2026 22:03 EST: " before a handoff line
-NOTHING = {"none", "nothing", "none yet", "nothing yet"}
+NOTHING = {"none", "nothing", "none yet", "nothing yet",          # a whole ## Open line that says no more than this
+           "none open", "nothing open", "nothing is open", "no open items"}    # is no To do item (fix 12/20/2026)
 
 
 class MoveError(Exception):

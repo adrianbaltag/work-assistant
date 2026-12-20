@@ -101,8 +101,16 @@ def test_the_reviewer_can_only_read():
 
     assert fields["name"] == "code-reviewer"
     assert fields["tools"] == "Read, Grep, Glob"                 # no Edit, Write or Bash: it can never fix or run
-    assert "model" not in fields                                 # it runs on the session's model (decided 2026-11-15)
     assert "VERDICT: PASS" in body and "VERDICT: FIX" in body
+
+
+def test_the_two_agents_that_judge_run_on_opus_and_the_reader_does_not():
+    # 2026-12-20, Adrian: "reviews on opus". Before (2026-11-15): no model line, the session's model. The Mac's
+    # subagents default to Sonnet since 12/17, so a review with no model line ran on Sonnet there.
+    model = {name: front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))[0].get("model")
+             for name in ("code-reviewer", "summary-checker", "summary-reader")}
+
+    assert model == {"code-reviewer": "opus", "summary-checker": "opus", "summary-reader": None}
 
 
 # ---------- review findings, 2026-11-15: each test below failed before its fix ----------
@@ -1230,7 +1238,7 @@ def test_closing_names_retro_as_the_one_way_to_give_flow_feedback():
     assert "in one line that `/retro` is the way to say what to change in this flow" in told
     assert told.rstrip().endswith("Stop.") and "?" not in told
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "1.0.0"
+    assert meta["version"] == "1.0.1"
 
 
 def test_a_new_library_gets_a_short_checked_note_from_its_official_docs():
@@ -1609,9 +1617,9 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_1_0_0():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too
+def test_the_plugin_version_is_1_0_1():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "1.0.0"
+    assert meta["version"] == "1.0.1"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():
@@ -1680,7 +1688,6 @@ def test_no_code_line_on_the_page():
 def test_the_checker_can_only_read_and_ends_with_a_verdict():
     fields, body = agent("summary-checker")
     assert fields["name"] == "summary-checker" and fields["tools"] == "Read, Grep, Glob"
-    assert "model" not in fields
     assert "WRONG" in body and "MISSING" in body and "VERDICT: PASS" in body and "VERDICT: FIX" in body
 
 

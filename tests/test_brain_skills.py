@@ -119,10 +119,10 @@ def test_every_skill_label_passes_the_label_check():
     assert [(result.name, result.problems) for result in results if result.problems] == []
 
 
-# ---------- 14. version 1.0.0, and the pack is what git tracks ----------
+# ---------- 14. version 1.0.1 (M5 shipped 1.0.0), and the pack is what git tracks ----------
 
-def test_the_plugin_is_1_0_0_and_the_pack_matches_git():
-    assert json.loads(read(".claude-plugin/plugin.json"))["version"] == "1.0.0"
+def test_the_plugin_is_1_0_1_and_the_pack_matches_git():   # 1.0.1: the two agents that judge run on Opus
+    assert json.loads(read(".claude-plugin/plugin.json"))["version"] == "1.0.1"
     shipped = {p for p in tracked() if (PLUGIN / p).exists()}
     assert [entry for entry in check_pack.PACK if entry not in shipped] == []
     must_list = {p for p in shipped if re.fullmatch(r"skills/[^/]+/SKILL\.md|agents/[^/]+\.md|scripts/[^/]+\.py"

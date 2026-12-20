@@ -2,8 +2,9 @@
 
 Local Flask page over the user's project notes: dashboard + CRUD, Ask Claude, Slack button.
 Runs on each colleague's own WORK laptop (Windows, Python 3.10). Built and tested on the Mac first.
-Setup steps for people: README.md. Parked ideas and known gaps: TODO.md.
+Setup steps for people: README.md.
 Notes for this project (requirements, plan, handoff): second brain, projects/work-assistant/.
+Parked ideas and known gaps: `raw/TODO.md` there.
 
 ## Run and test
 
@@ -104,5 +105,4 @@ Git: branch, push
   tests; skill text is only for judgment.
 <!-- Retro 2026-12-05: .gitignore lines as skill text took 4 review rounds of edge cases; a hook ended it. -->
 
-<!-- handoffs/ (gitignored) holds session handoffs and probe logs with real IDs: never commit it. -->
 <!-- The Stop hook in .claude/settings.local.json is Mac-only, so it lives in a gitignored file. -->

@@ -3,6 +3,7 @@
 From a vague ticket to a clear, confirmed problem, then milestones built one per session.
 One plugin holds the skills, the code reviewer and the hooks, so there is one thing to install.
 Version 1.0.0: a project's notes live in your second brain, the repo holds code only.
+Version 1.0.1: the two agents that judge (`code-reviewer`, `summary-checker`) run on Opus.
 
 It belongs to the Work Assistant app and needs its folder: `brain_projects.py`, `second_brain.py`
 and `settings.ini` live there, not in the plugin.
@@ -29,9 +30,9 @@ and `settings.ini` live there, not in the plugin.
 | `to-questionnaire` (skill) | Writes a question sheet for the one person who can answer what you cannot, into the project's brain folder, `drafts/`. |
 | `caveman` (skill) | Very short answers, every technical fact kept, until "normal mode". |
 | `handoff` (skill) | One skill for both places. In a repo: the project's `handoff.md` in the brain, edited in place. Outside a repo: a session page in the brain's `session_handoffs/`. Open lines go to your To do list (`brain_save.py todo add`). |
-| `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. |
+| `summary-checker` (agent) | Read-only. Checks a project summary against the code: wrong sentences, missing branches. Runs on Opus. |
 | `summary-reader` (agent) | Reads only the summary and answers questions from it, to show what is unclear. |
-| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. |
+| `code-reviewer` (agent) | Strict and read-only. Reviews each code milestone before it is ticked. Sorts what it finds into "must fix" (holds the tick) and "good to know" (you pick). Checks the code against `requirements.md`, the line quoted; three code smells are "good to know" only. Runs on Opus. |
 | the hooks | Four, no more. Session start hands Claude the time, the brain index, your To do list and, in a repo, its brain folder in short. Two guards refuse a force push, `git add .` / `commit -a`, and a secret written into the brain. |
 | `plain-short` (output style) | Optional. Plain, simple English and short replies. Pick it with `/output-style` -> `ticket-flow:plain-short`; it is never switched on for you. |
 
