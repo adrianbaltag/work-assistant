@@ -87,5 +87,9 @@ def test_the_sample_moved_end_to_end_gives_0_problems_and_keeps_the_old_pages(tm
         assert code == 0, out.out + out.err
     # M9 block 5: the check
     assert bp.check(brain, work) == []
-    assert (brain / "projects" / "DEMO-OLD-1" / "handoff.md").is_file()
     assert all(page.read_bytes() == data for page, data in old_pages.items())
+    # what the rehearsal on Windows found (12/20/2026): the old Team words line stayed, a card line went on top
+    assert (brain / "GLOSSARY.md").is_file() and OLD_GLOSSARY_LINE not in (brain / "index.md").read_text("utf-8")
+    dates = [line[2:12] for line in (brain / "projects" / "DEMO-OLD-1" / "handoff.md").read_text("utf-8").splitlines()
+             if line.startswith("- 2026-")]
+    assert dates == ["2026-12-20", "2026-11-12", "2026-11-11", "2026-11-10"]

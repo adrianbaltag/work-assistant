@@ -58,7 +58,7 @@ Layout: old (Adrian, 2026-12-20): code stays in the top folder, `tools/` and `te
   scratch Claude folder (`CLAUDE_CONFIG_DIR`) and checks it. `tests/test_pack.py` checks the same list against git.
 - `tools/move_to_brain.py`: the one-time move (redesign M2): a project's notes leave its repo and its card for the
   brain folder `projects/NAME/` (`--finished`: the archived cards -> `completed_projects/`; `--shared`: To do, Ideas,
-  GLOSSARY.md, open items); `--dry-run` prints the list. Tracked files leave in one repo commit.
+  GLOSSARY.md, open items; it also takes the old `Team words:` line out of `index.md`); `--dry-run` prints the list. Tracked files leave in one repo commit.
 - `tools/old_layout_sample.py FOLDER`: a made-up copy of the work laptop's old layout (`work_jira\` with the 0.2.10
   brain, one old ticket, `GLOSSARY.md`; `projects\` with the cards) for a rehearsal of the move (redesign M8c).
 - `tools/convert_ticket_folder.py`: an old ticket folder (tracking_log.md, ticket.md) -> handoffs/HANDOFF.md + the pasted

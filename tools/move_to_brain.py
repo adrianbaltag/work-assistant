@@ -3,7 +3,8 @@
     python tools/move_to_brain.py REPO --dry-run      prints the list, changes nothing
     python tools/move_to_brain.py REPO                moves one project's notes
     python tools/move_to_brain.py --finished [--dry-run]   every card in the cards folder's _archive/
-    python tools/move_to_brain.py --shared [--dry-run]     the To do list, the Ideas list, the team words, the open items
+    python tools/move_to_brain.py --shared [--dry-run]     the To do list, the Ideas list, the team words (the old
+                                                           index line that pointed at them goes), the open items
 
 The folders come from settings.ini: brain_folder=, work_repos_folder= and projects_folder= (the old cards folder,
 read by this tool only).
@@ -16,7 +17,7 @@ What becomes what, for one project (brain folder projects/NAME/, or completed_pr
                                      of requirements.md
     meetings/, drafts/ keep their names; docs/decisions/ -> decisions/; the card's sessions/ -> meetings/, raw/ -> raw/
     every other notes name (brain_projects.NOTES_IN_REPO) -> raw/<its old path>
-    a card History line you typed that the handoff lacks -> under ## Last update
+    a card History line you typed that the handoff lacks -> under ## Last update, by its date
     the old brain page projects/name.md -> raw/ in the folder (completed_projects/name.md -> story.md), its index line goes
     the repo's CLAUDE.md gets one line naming the brain folder; its lines naming a moved file are printed
 A brain page that is there is never overwritten: the same text = nothing to do, other text = the moved file goes to
@@ -213,15 +214,24 @@ def typed_history(card_text):
 
 
 def with_history(text, lines):
-    """The handoff with each (date, text) the Last update section lacks added at its top, in the card's order."""
-    have = {(d, bp.plain(t).casefold()) for d, t in (bp.last_update(line) or (None, "")
-                                                     for line in bp.sections_of(text).get("last", []))}
+    """The handoff with each (date, text) the Last update section lacks put in by its date, in the section's own order
+    (newest first, or oldest first in an old log whose first date is older than its last): above the first line that
+    comes after it. The section's own lines keep their order."""
+    entries = [bp.last_update(line) or (None, "") for line in bp.sections_of(text).get("last", [])]
+    have = {(d, bp.plain(t).casefold()) for d, t in entries}
     missing = [(d, t) for d, t in lines if (d, bp.plain(t).casefold()) not in have]
     if not missing:
         return text, []
+    dates = [d for d, _ in entries if d]
+    oldest_first = len(dates) > 1 and dates[0] < dates[-1]
     rows = text.splitlines()
-    at = bp.heading_line(rows, "last") + 1
-    rows[at:at] = [f"- {d} — {' '.join(t.split())}" for d, t in missing]
+    start = bp.heading_line(rows, "last") + 1
+    for d, t in missing:
+        end = next((n for n in range(start, len(rows)) if rows[n].startswith("#")), len(rows))
+        after = (n for n in range(start, end) if (entry := bp.last_update(rows[n])) and entry[0]
+                 and (entry[0] > d if oldest_first else entry[0] < d))
+        last_line = max((n for n in range(start, end) if rows[n].strip()), default=start - 1)
+        rows.insert(next(after, last_line + 1), f"- {d} — {' '.join(t.split())}")
     return "\n".join(rows) + "\n", missing
 
 
@@ -614,8 +624,18 @@ def plan_shared(brain, cards, work_repos):
     one(cards / "ideas.md" if cards else None, "ideas.md")
     glossary = next((p for p in Path(work_repos).iterdir() if p.is_file() and p.name.casefold() == "glossary.md"),
                     None) if work_repos and Path(work_repos).is_dir() else None
-    if one(glossary, bp.GLOSSARY):
+    moved = one(glossary, bp.GLOSSARY)
+    if moved:
         leaves.append(glossary)
+    # The old index's line points at ../GLOSSARY.md. It goes when the glossary is in the brain and none is left there
+    # (a glossary that stays, beside another one in the brain, keeps it: "join the two by hand").
+    if (moved or (glossary is None and (brain / bp.GLOSSARY).is_file())) and (brain / sb.INDEX).is_file():
+        index = sb.read_text(brain)
+        rows = index.splitlines()
+        at = next((n for n, line in enumerate(rows) if line.rstrip() in (sb.GLOSSARY_LINE, sb.OLD_GLOSSARY_LINE)), None)
+        if at is not None:
+            del rows[at:at + (2 if at + 1 < len(rows) and not rows[at + 1].strip() else 1)]
+            writes.append((sb.INDEX, ("\n".join(rows) + "\n").encode("utf-8"), "the old Team words line taken out"))
     for name in (sb.OPEN_ITEMS, sb.OI_FOLDER):
         place = brain / name
         if not place.exists():

@@ -256,6 +256,34 @@ def test_a_history_line_you_typed_is_kept_in_last_update(world, capsys):
     assert "M1 done" not in text                          # Claude's lines came from the handoff: not added
 
 
+def test_a_history_line_you_typed_goes_in_by_its_date(world, capsys):
+    # 12/20/2026, M8c rehearsal on Windows: a card line older than the log's newest landed above it
+    card = CARD.format(repo=world.repo).replace("- 2026-11-05 · you · sent the draft",
+                                                "- 2026-11-05 · you · sent the draft\n- 2026-11-04 · you · asked Sam")
+    put(world.cards, {f"{NAME}/note.md": card})
+    move(world, capsys, world.repo)
+    dated = [line for line in page(world, "handoff.md").splitlines() if line.startswith("- 2026-")]
+    assert dated == ["- 2026-12-18 — notes moved to the second brain", "- 2026-11-07 — call Dana",
+                     "- 2026-11-06 — M1 ticked, 4 tests green", "- 2026-11-05 — sent the draft",
+                     "- 2026-11-04 — asked Sam"]
+
+
+def test_a_history_line_goes_in_by_its_date_in_a_log_written_oldest_first(world, capsys):
+    # review note 3: an old log with its oldest line on top keeps that order around the card's line; the "notes
+    # moved" line goes on top, as every later line does (bp.add_update)
+    put(world.repo, {"tracking_log.md": TRACKING.replace("- 2026-11-06 — M1 ticked, 4 tests green\n"
+                                                         "- 2026-11-05 — sent the draft\n",
+                                                         "- 2026-11-05 — sent the draft\n"
+                                                         "- 2026-11-06 — M1 ticked, 4 tests green\n"
+                                                         "- 2026-11-09 — M2 started\n")})
+    commit_all(world.repo, "oldest first")
+    move(world, capsys, world.repo)
+    dated = [line for line in page(world, "handoff.md").splitlines() if line.startswith("- 2026-")]
+    assert dated == ["- 2026-12-18 — notes moved to the second brain", "- 2026-11-05 — sent the draft",
+                     "- 2026-11-06 — M1 ticked, 4 tests green", "- 2026-11-07 — call Dana",
+                     "- 2026-11-09 — M2 started"]
+
+
 def test_code_charts_and_claude_md_stay_in_the_repo(world, capsys):
     stay = {"docs/diagrams/flow.html": "<html></html>\n", "queries/late.sql": "select 1;\n", "data/orders.csv": "a\n"}
     put(world.repo, stay)
@@ -425,6 +453,50 @@ def test_shared_moves_todos_ideas_and_the_glossary_to_the_top_of_the_brain(world
     assert (world.brain / "ideas.md").read_text(encoding="utf-8") == "# Ideas\n\n- a dark page\n"
     assert (world.brain / "GLOSSARY.md").read_text(encoding="utf-8") == "# Team words\n\n- MOP: method of procedure\n"
     assert not (world.work_repos / "GLOSSARY.md").exists()
+
+
+@pytest.mark.parametrize("old_line", [sb.OLD_GLOSSARY_LINE, sb.GLOSSARY_LINE])
+def test_shared_takes_the_old_team_words_line_out_of_the_index(world, capsys, old_line):
+    # 12/20/2026, M8c rehearsal on Windows: the old line still pointed at ../GLOSSARY.md after the glossary moved
+    starter = sb.starter_index()
+    put(world.brain, {sb.INDEX: starter.replace(sb.TITLE, f"{sb.TITLE}\n\n{old_line}")})
+    put(world.work_repos, {"GLOSSARY.md": "# Team words\n"})
+    code, out = move(world, capsys, "--shared", "--dry-run")
+    assert code == 0 and "Team words line" in out
+    assert old_line in (world.brain / sb.INDEX).read_text(encoding="utf-8")        # a dry run changes nothing
+    assert move(world, capsys, "--shared")[0] == 0
+    assert (world.brain / sb.INDEX).read_text(encoding="utf-8") == starter
+    assert (world.brain / "GLOSSARY.md").is_file()
+
+
+def test_the_team_words_line_stays_while_the_old_glossary_stays(world, capsys):
+    # review note 1: the brain has its own, other GLOSSARY.md, so the old one is not moved: the line still points at it
+    index = sb.starter_index().replace(sb.TITLE, f"{sb.TITLE}\n\n{sb.OLD_GLOSSARY_LINE}")
+    put(world.brain, {sb.INDEX: index, "GLOSSARY.md": "# Team words\n\n- the brain's own\n"})
+    put(world.work_repos, {"GLOSSARY.md": "# Team words\n\n- the old one\n"})
+    code, out = move(world, capsys, "--shared")
+    assert code == 0 and "join the two by hand" in out
+    assert (world.brain / sb.INDEX).read_text(encoding="utf-8") == index
+    assert (world.work_repos / "GLOSSARY.md").is_file()
+
+
+def test_the_team_words_line_goes_when_the_brain_has_the_same_glossary(world, capsys):
+    # review note 1: the same words in both places: the old file leaves, and so does the line
+    put(world.brain, {sb.INDEX: sb.starter_index().replace(sb.TITLE, f"{sb.TITLE}\n\n{sb.OLD_GLOSSARY_LINE}"),
+                      "GLOSSARY.md": "# Team words\n"})
+    put(world.work_repos, {"GLOSSARY.md": "# Team words\n"})
+    assert move(world, capsys, "--shared")[0] == 0
+    assert (world.brain / sb.INDEX).read_text(encoding="utf-8") == sb.starter_index()
+    assert not (world.work_repos / "GLOSSARY.md").exists()
+
+
+def test_shared_moves_the_lists_into_a_brain_with_no_index(world, capsys):
+    # review note 2: the line step needs index.md; without one, the shared files still move
+    (world.brain / sb.INDEX).unlink()
+    put(world.cards, {"todos.md": "# To do\n\n- [ ] call the vendor\n"})
+    put(world.work_repos, {"GLOSSARY.md": "# Team words\n"})
+    assert move(world, capsys, "--shared")[0] == 0
+    assert (world.brain / "GLOSSARY.md").is_file() and (world.brain / "todos.md").is_file()
 
 
 def brain_with_open_items(world):
