@@ -82,7 +82,8 @@ Layout: old (Adrian, 2026-12-20): code stays in the top folder, `tools/` and `te
   (force push, `git add .` / `commit -a`, a secret written into the brain). A crash refuses nothing and is logged in
   `~/.claude/state/ticket-flow-errors.log`. `scripts/run_hook.py` finds the Work Assistant folder (it holds
   `brain_projects.py`). `skills/flowchart/scripts/check_chart.py` = the 7 chart checks. Bump `version` in
-  `.claude-plugin/plugin.json` with every change to the plugin (the Mac's copy is keyed by version).
+  `.claude-plugin/plugin.json` with every change to the plugin (`check_setup.py` and
+  `claude plugin details` go by it; the plugin itself loads straight from this folder, no update needed on the Mac).
   Small helpers: `skills/writing-for-agents/scripts/check_labels.py` (skill labels), `skills/retro/scripts/skill_runs.py`
   (skill fixes).
 - `mac-only/`: personal Mac things, outside the plugin: `skills/decide/` (/decide) and `PYTHON_UTILS/fan_out.py`. He
