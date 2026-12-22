@@ -44,6 +44,7 @@ PACK = (
     "scripts/glue_shim.py",
     "skills/bring-in-repo/SKILL.md",
     "skills/build-milestone/SKILL.md",
+    "skills/build-milestone/at-tick.md",
     "skills/caveman/SKILL.md",
     "skills/clear-ticket/SKILL.md",
     "skills/domain-modeling/SKILL.md",

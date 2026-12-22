@@ -393,25 +393,44 @@ def test_session_start_with_a_brain_it_cannot_upgrade_still_starts(tmp_path, mon
 
 @pytest.mark.parametrize("command", [
     "git push --force", "git push -f origin main", "git push --force-with-lease", "git push origin +main",
-    "git push -uf origin x", "git -C some/dir push -f", "cd x && git push --force"])
+    "git push -uf origin x", "git -C some/dir push -f", "cd x && git push --force",
+    "(git push -f)", "(cd x && git push --force)", "git push origin $(git branch --show-current) --force",
+    "grep '<<<<<<< HEAD' app.py\ngit push -f",
+    "(\ncat > notes.md <<'EOF'\nhi\nEOF\ngit add notes.md && git push --force origin main\n)",
+    "(cd sub && git commit -m \"$(cat <<'EOF'\nhi\nEOF\n)\" && git push --force origin main)",
+    "# a note (one\ngit push -f", 'echo "$(echo "a # b")" && git push -f', "(git push -f) # a note",
+    "# don't wait for the checks\ngit push -f origin main", "git status # don't wait\ngit push -f",
+    'echo "$(echo "a # b")" && (git push -f)', "echo a#b; git push -f", "echo ${#name}; git push -f", "echo a\\ #b; git push -f",
+    "echo '# x' && git push -f",
+    "r=${line%% #*}; git push -f", 'while read -r line; do r=${line%% #*}; git -C "$r" push -f; done < repos.txt',
+    'echo "`echo "a # b"`" && git push -f', "cat <<< EOF\ndon't\nEOF\ngit push -f"])
 def test_a_force_push_is_refused(command):
     assert guards.force_push(command)
 
 
-@pytest.mark.parametrize("command", ["git push", "git push -u origin rebuild/brain-first", "git push origin main"])
+@pytest.mark.parametrize("command", ["# by name; git add . is refused\ngit add app.py"])
+def test_a_git_word_after_a_mark_in_a_bash_comment_stays_refused(command):
+    """On purpose: a Bash command is read with its comments and without them, and either reading can refuse. The
+    price is this harmless command; the gain is that no mistake in finding a comment lets a force push through."""
+    assert guards.adds_all(command)
+
+
+@pytest.mark.parametrize("command", ["git push", "git push -u origin rebuild/brain-first", "git push origin main",
+                                     "# plain push (git push -f is refused)\ngit push",
+                                     "(cd x && git push) # not (git push -f)"])
 def test_a_plain_push_goes_through(command):
     assert guards.force_push(command) == ""
 
 
 @pytest.mark.parametrize("command", [
     "git add .", "git add -A", "git add --all", "git add *", "git commit -a -m x", "git commit -am 'save'",
-    "git add app.py && git add ."])
+    "git add app.py && git add .", "git add ./*", "(git add .)", "# it's all\ngit add ."])
 def test_git_add_dot_and_add_all_are_refused(command):
     assert guards.adds_all(command)
 
 
 @pytest.mark.parametrize("command", ["git add app.py tests/test_app.py", "git commit -m 'add all of it'",
-                                     "git add ./app.py"])
+                                     "git add ./app.py", "# name the files (git add . is refused)\ngit add app.py"])
 def test_git_add_by_name_goes_through(command):
     assert guards.adds_all(command) == ""
 
@@ -498,21 +517,36 @@ def test_a_windows_path_and_capitals_still_name_the_brain():
 @pytest.mark.parametrize("command", [
     "git push -f", "cd C:\\work\\repo\\; git push --force", 'Set-Location "C:\\my repo\\"; git push -f origin main',
     "git add app.py; if ($?) { git push -f }", "git push `\n  --force", "git push `\r\n  --force",
-    '& "C:\\Program Files\\Git\\cmd\\git.exe" push -f', "C:\\Git\\cmd\\git.exe push -f"])
+    '& "C:\\Program Files\\Git\\cmd\\git.exe" push -f', "C:\\Git\\cmd\\git.exe push -f",
+    "git push origin ${branch} --force", "git -C ${repo} push -f", "git push origin HEAD@{0} --force",
+    "$out = git push --force 2>&1", "$out=git push -f", "[string]$out = git push -f", "$all += git push -f",
+    'Write-Output "5`" pipe"; git push -f', 'Write-Output "a ""b"; git push -f"" c"; git push -f',
+    "# don't wait\ngit push -f", "Select-String -Path app.py -Pattern '<<<<<<< HEAD'\ngit push -f",
+    'git commit -m @"\nsay "hi\n"@; git push -f',
+    "(git push -f)", "$out = (git push --force)", "git push origin $(git branch --show-current) --force",
+    "foreach ($r in $repos) { git -C $r push -f }", "git push origin main <# note #> --force",
+    "<# two\nlines #> git push -f", "[string] $out = git push -f", "$a = $b = git push -f", "$out =git push -f",
+    'Write-Output "$(Write-Output "a # b")"; git push -f', "Write-Output `# x; git push -f",
+    "cd C:\\work\\repo\\ # it's the clone\nif ($?) { git push -f }"])
 def test_a_force_push_through_powershell_is_refused(setup, tmp_path, command):
     assert "force push" in denied(send(powershell(command), setup[0], tmp_path)[1])
 
 
 @pytest.mark.parametrize("command", ["git add .", "git add .\\", "git add -A; git commit -m x", "git commit -am 'save'",
-                                     "if (Test-Path x) { git add . }"])
+                                     "if (Test-Path x) { git add . }", "git -C ${repo} add .", "$null = git add .",
+                                     "[void](git add .)", "git add .\\*"])
 def test_adding_every_file_through_powershell_is_refused(setup, tmp_path, command):
     assert "name the files" in denied(send(powershell(command), setup[0], tmp_path)[1])
 
 
 @pytest.mark.parametrize("command", [
-    "git push origin main", "git add .\\app.py tests\\test_app.py", "Get-ChildItem -Force", "git stash show stash@{0}",
+    "git push origin main", "# by name; git add . is refused\ngit add app.py",
+    "git add .\\app.py tests\\test_app.py", "Get-ChildItem -Force", "git stash show stash@{0}",
     'git commit -m "never git push -f here"', "git commit -m @'\nit's text:\ngit push -f\ngit add .\n'@",
-    "Write-Output 'git add .'"])
+    "Write-Output 'git add .'", 'git commit -m "refuse `"git commit -a`" too"', "git add ${file}",
+    'git commit -m "refuse ""git commit -a"" too"', "$out = git status", "<# git push -f #> git push",
+    "git add (Get-Item app.py -Force)",
+    'git commit -m "a note (git push -f)"', 'git commit -m @"\nsay "hi: git add .\n"@', "# git push -f"])
 def test_a_harmless_powershell_command_goes_through(setup, tmp_path, command):
     assert send(powershell(command), setup[0], tmp_path)[1] is None
 
@@ -522,6 +556,10 @@ def test_a_secret_written_into_the_brain_through_powershell_is_refused(setup, tm
     page = brain / "apis" / "vendor.md"
     assert "second brain" in denied(send(powershell(f"Add-Content '{page}' '{SECRET}'"), home, tmp_path)[1])
     assert "second brain" in denied(send(powershell(f"Add-Content x.md '{SECRET}'", str(brain)), home, tmp_path)[1])
+    in_home = Path.home() / "Desktop" / "made_up_brain"
+    for start in ("$env:USERPROFILE", "${env:USERPROFILE}"):
+        event = powershell(f'Add-Content "{start}\\Desktop\\made_up_brain\\apis\\x.md" \'{SECRET}\'')
+        assert guards.secret_in_brain(event, in_home), start
     assert send(powershell(f"Add-Content C:\\repo\\x.md '{SECRET}'"), home, tmp_path)[1] is None
 
 
@@ -548,6 +586,13 @@ def test_a_crash_in_a_hook_refuses_nothing_and_is_logged(setup, tmp_path):
     assert "Traceback" in log and "PreToolUse" in log
     code, answer, _ = send({"hook_event_name": "SessionStart", "cwd": 42}, home, tmp_path)
     assert code == 0 and not denied(answer)
+
+
+def test_a_crash_on_a_powershell_command_refuses_nothing_and_is_logged(setup, tmp_path):
+    code, answer, claude = send({"hook_event_name": "PreToolUse", "tool_name": "PowerShell", "tool_input": ["x"]},
+                                setup[0], tmp_path)
+    assert (code, answer) == (0, None)
+    assert "hook crashed" in (claude / "state" / door.CRASH_LOG_NAME).read_text(encoding="utf-8")
 
 
 def test_without_the_work_assistant_folder_the_guards_still_run(tmp_path):

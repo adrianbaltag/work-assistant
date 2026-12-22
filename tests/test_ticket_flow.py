@@ -1634,6 +1634,13 @@ def test_a_long_skill_says_near_its_top_what_a_summary_loses(name, needed):
         assert words in top
 
 
+def test_step_6_sends_to_the_tick_file_and_the_pack_must_hold_it():
+    """Every "go to Step 6" lands on this section, so its line has to name the file."""
+    assert "read `at-tick.md`" in section(skill_text("build-milestone"), "Step 6")
+    pack = (PLUGIN.parent / "tools" / "check_pack.py").read_text(encoding="utf-8")
+    assert '"skills/build-milestone/at-tick.md"' in pack
+
+
 def test_no_label_line_holds_an_unquoted_colon():
     """`: ` inside an unquoted value is no valid YAML: Claude Code before 2.1.333 then ignores the whole label of a
     file with Windows line ends, so the skill has no name and no description there."""

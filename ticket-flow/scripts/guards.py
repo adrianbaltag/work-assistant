@@ -16,18 +16,21 @@ import shlex
 from pathlib import Path
 
 FORCE_FLAGS = ("--force", "--force-with-lease", "--force-if-includes")
-ADD_ALL = {".", "./", "-A", "--all", "*"}
+ADD_ALL = {".", "./", "./*", "-A", "--all", "*"}
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
 COMMIT_VALUE_LETTERS = "mFcCt"  # a short commit flag whose value follows: -m <msg>, -F <file>, ...
 COMMIT_VALUE_OPTIONS = {"--message", "--file", "--reuse-message", "--reedit-message", "--template", "--author",
                         "--date", "--fixup", "--squash", "--trailer", "--cleanup"}
 PREFIX_WORDS = {"sudo", "command", "exec", "time", "env", "nohup"}
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w-]+)\1")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([\w-]+)\1")
+ANY_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w-]+)\1")               # the plain reading: `<<<` counts too
 ASSIGNMENT = re.compile(r"^\w+=")
+PS_ASSIGNMENT = re.compile(r"^\s*(?:\[[^$=]*\]\s*)?\$[^\s=+]+\s*\+?=\s*")    # $out = , [string] $out = , $all +=
 SHELL_MARKS = ("&&", "||", ";", "|", "&", "\n")  # where one command line splits into the commands it runs
 SHELL_TOOLS = ("Bash", "PowerShell")    # on Windows, Claude can have either one, or both
 WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-HOME_WORDS = ("~", "$home", "${home}", "$env:userprofile", "%userprofile%")   # the home folder in a command, casefolded
+HOME_WORDS = ("~", "$home", "${home}", "$env:userprofile", "${env:userprofile}",
+              "%userprofile%")   # the home folder in a command, casefolded
 
 FORCE_PUSH = ("A force push rewrites history, so it is refused: push without --force, -f or +branch, and if the "
               "history must change, ask the user to do it by hand.")
@@ -40,15 +43,91 @@ SECRET_TEXT = ("This puts {kind} into the second brain, so it is refused: write 
 # ---------- reading a command ----------
 
 PS_TEXT_BLOCK = re.compile(r"@(['\"])[ \t]*\r?\n.*?\n\1@", re.S)    # @' ... '@ over several lines: text, not commands
-PS_NEXT_LINE = re.compile(r"`\r?\n")                             # a backtick at the line's end: the command goes on
+
+
+def step_into(stack, char, after):
+    """Keep `stack` true for one unescaped mark: the quotes and round brackets that are open here, the innermost
+    last. Inside "..." only `$(` opens a bracket, and the quotes in it are quotes of their own."""
+    inner = stack[-1] if stack else None
+    if inner == "'":
+        if char == "'":
+            stack.pop()
+    elif inner == '"':
+        if char == '"':
+            stack.pop()
+        elif char == "$" and after == "(":
+            stack.append("$")                                         # the `(` that comes next makes it a bracket
+    elif inner == "$":
+        stack[-1] = "("
+    elif char in "'\"(":
+        stack.append(char)
+    elif char == ")" and inner == "(":
+        stack.pop()
+
+
+def starts_comment(command, i, stack, before=" \t\n;|&()", escape="\\"):
+    """Is the `#` at i the start of a comment: outside quotes, at the start of a word (after one of `before`, and
+    that one not escaped)?"""
+    if command[i] != "#" or (stack and stack[-1] != "("):
+        return False
+    return i == 0 or (command[i - 1] in before and command[i - 2:i - 1] != escape)
+
+
+def without_comments(command):
+    """The Bash command without its `# comments`: an apostrophe or a bracket in one is text."""
+    out, stack, i = [], [], 0
+    while i < len(command):
+        if starts_comment(command, i, stack):
+            end = command.find("\n", i)
+            i = len(command) if end < 0 else end
+            continue
+        size = 2 if command[i] == "\\" and stack[-1:] != ["'"] else 1      # an escaped mark is no mark
+        if size == 1:
+            step_into(stack, command[i], command[i + 1:i + 2])
+        out.append(command[i:i + size])
+        i += size
+    return "".join(out)
 
 
 def powershell_as_bash(command):
-    """A PowerShell command line in the shape the code below reads: `\\` is a path mark there and escapes nothing, and
-    the commands of an `if (...) { ... }` block are commands too (`@{0}` and `${HOME}` are no block)."""
-    command = PS_TEXT_BLOCK.sub("''", command)
-    command = PS_NEXT_LINE.sub(" ", command).replace("\\", "/")
-    return re.sub(r"(?<![$@])\{", ";", command).replace("}", ";")
+    """A PowerShell command line in the shape the code below reads. In PowerShell `\\` is a path mark and escapes
+    nothing, a backtick escapes (at a line's end the command goes on), `""` inside "..." is a quote mark, `#` starts
+    a comment, `<# ... #>` is one too, and `{ ... }` holds commands, but not in `${name}` or `@{0}`. It has no
+    heredoc, so `<` is dropped."""
+    command = PS_TEXT_BLOCK.sub("''", command.replace("\r\n", "\n"))
+    out, stack, i = [], [], 0
+    while i < len(command):
+        char, after = command[i], command[i + 1:i + 2]
+        quote = stack[-1] if stack and stack[-1] != "(" else None
+        if char == "`" and quote != "'":
+            out.append(" " if after == "\n" else "\\" + after if after in ("'", '"', ";", "|", "&", "`") else after)
+            i += 2
+            continue
+        if quote == '"' and char == after == '"':
+            out.append('\\"')
+            i += 2
+            continue
+        if not quote and char in "$@" and after == "{":
+            end = command.find("}", i)
+            end = len(command) if end < 0 else end + 1
+            out.append(command[i:end].replace("\\", "/"))
+            i = end
+            continue
+        if not quote and char == "<" and after == "#":
+            end = command.find("#>", i)
+            out.append(" ")
+            i = len(command) if end < 0 else end + 2
+            continue
+        if starts_comment(command, i, stack, " \t\n;|&(){}", "`"):
+            end = command.find("\n", i)
+            i = len(command) if end < 0 else end
+            continue
+        step_into(stack, char, after)
+        if not quote and char in "{}":
+            char = ";"
+        out.append({"\\": "/", "<": ""}.get(char, char))
+        i += 1
+    return "".join(out)
 
 
 def shell_command(event):
@@ -93,7 +172,7 @@ def split_commands(command):
     return [part for part in parts if part.strip()]
 
 
-def without_heredocs(command):
+def without_heredocs(command, mark=HEREDOC):
     """The command with each heredoc's body taken out: its lines are text, not commands."""
     kept, ending = [], None
     for line in command.split("\n"):
@@ -102,7 +181,7 @@ def without_heredocs(command):
                 ending = None
             continue
         kept.append(line)
-        found = HEREDOC.search(line)
+        found = mark.search(line)
         if found:
             ending = found.group(2)
     return "\n".join(kept)
@@ -117,7 +196,10 @@ def words_of(part):
 
 
 def command_words(part):
-    """The words of one command, from the program it runs: `sudo`, `env` and `NAME=value` in front are dropped."""
+    """The words of one command, from the program it runs: `sudo`, `env`, `NAME=value` and PowerShell's `$out =` in
+    front are dropped."""
+    while PS_ASSIGNMENT.match(part):                                  # $a = $b = git ...
+        part = PS_ASSIGNMENT.sub("", part)
     words = words_of(part)
     while words and (words[0] in PREFIX_WORDS or ASSIGNMENT.match(words[0])):
         words = words[1:]
@@ -137,10 +219,58 @@ def git_call(part):
     return (rest[0], rest[1:]) if rest else None
 
 
+def take_groups(command):
+    """(the command with every `( ... )` outside quotes emptied to `()`, [what was inside each one]): what is inside
+    runs too, and the words after the bracket still belong to the command around it."""
+    outer, groups, inside_group, depth, quote, i = [], [], [], 0, None, 0
+    while i < len(command):
+        char = command[i]
+        size = 2 if char == "\\" and quote != "'" else 1             # an escaped mark is no mark
+        if size == 1 and quote:
+            quote = None if char == quote else quote
+        elif size == 1 and char in "'\"":
+            quote = char
+        elif char == "(":
+            depth += 1
+            if depth == 1:
+                outer.append("()")
+                i += 1
+                continue
+        elif char == ")" and depth:
+            depth -= 1
+            if not depth:
+                groups.append("".join(inside_group))
+                inside_group = []
+                i += 1
+                continue
+        (inside_group if depth else outer).append(command[i:i + size])
+        i += size
+    if inside_group:
+        groups.append("".join(inside_group))                          # never closed: judged all the same
+    return "".join(outer), groups
+
+
+def calls_in(command):
+    """The git calls of a command whose heredoc bodies and comments are out already: read as it stands, and with
+    its round brackets taken apart."""
+    outer, groups = take_groups(command)
+    texts = [command, outer] if groups else [command]
+    calls = [call for text in texts for call in map(git_call, split_commands(text)) if call]
+    for group in groups:
+        calls += calls_in(group)
+    return calls
+
+
 def chain_calls(command):
-    """Every git call in a command line, in order, as (subcommand, arguments). Heredoc bodies are left out."""
-    calls = (git_call(part) for part in split_commands(without_heredocs(command)))
-    return [call for call in calls if call]
+    """Every git call in a command line, as (subcommand, arguments). The command is read two ways, and a call that
+    either one finds counts, so one can come twice:
+    - plain: split at SHELL_MARKS, comments kept. Simple, and the floor: what it finds is never lost.
+    - close: comments out, round brackets taken apart. It finds more, but a comment is hard to tell from ` #` in
+      `${line%% #*}`, so it is never trusted alone.
+    Heredoc bodies are left out, once: a second time would take the commands after them."""
+    plain = split_commands(without_heredocs(command, ANY_HEREDOC))
+    return ([call for call in map(git_call, plain) if call]
+            + calls_in(without_comments(without_heredocs(command))))
 
 
 def is_short_flag(word):
