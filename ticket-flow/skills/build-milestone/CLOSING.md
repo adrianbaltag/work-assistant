@@ -51,7 +51,16 @@ there is no creator, so skip this question.
    is `YYYY-MM-DD — ticket closed by <engineer>`.
 3. If the repo has `.git` and `git status` shows `CLAUDE.md` changed: `git add CLAUDE.md`, then
    `git commit -m "Ticket closed"`. Never push. The notes are brain pages: no repo commit.
-4. Write the project summary: follow `ticket-flow:project-summary`. A dropped ticket too: the
-   page says what was built and why it stopped.
+4. Leave the project summary (`ticket-flow:project-summary`) for the end: it is written in a new
+   session, after ✓ Complete, because the story goes next to the pages Complete moves, and Windows
+   may refuse to move a folder that a Claude session is open in. A dropped ticket too: the story
+   says what was built and why it stopped.
 5. Tell the engineer the ticket is closed, and in one line that `/retro` is the way to say
-   what to change in this flow. Stop.
+   what to change in this flow (before `/exit`, because it looks back at this session). Then give
+   them these steps, with the real name filled in:
+
+   1. `/exit` this session, and close any program that has the folder open.
+   2. Click ✓ Complete on the dashboard. Its question names the folder's new place.
+   3. Open Claude in that new place and say `summarise this project: <name>`.
+
+   Stop.

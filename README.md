@@ -452,7 +452,8 @@ Good to know:
   one folder, one brain folder. Its last lines name the notes that now sit in the repo and the command
   that moves them into the brain (the ticket's own handoff becomes the brain's `handoff.md`). Say "none of these" and the folder comes in under its own name. The steps are
   in `ticket-flow/README.md` under "The project already has a folder in work_repos".
-- **A summary of every finished project.** When a ticket closes, Claude writes the whole story of
+- **A summary of every finished project.** After Claude closes a ticket: `/exit`, click **✓ Complete**, open
+  Claude in the folder's new place and say `summarise this project: <ID>`. Claude then writes the whole story of
   what the code does, A to Z: one short story in simple words, every branch and special case in the
   order the code meets them ("If not, ... If yes, ... Also: ..."), nothing else on the page. It goes in
   `completed_projects\<ID>\story.md` in your second brain. Two fresh helpers check it before it is
@@ -493,7 +494,7 @@ python --version
 
 It should print `Python 3.10` or newer.
 
-**3. Install the ticket-flow plugin (1.0.5).** One plugin holds the skills, the code reviewer and the
+**3. Install the ticket-flow plugin (1.0.6).** One plugin holds the skills, the code reviewer and the
 four hooks. It is installed from the app folder you already have, so nothing is downloaded:
 
 ```powershell
@@ -601,7 +602,7 @@ move to `old/`, nothing is deleted:
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. The skill runs a script on each chart (7 checks: map = drawing, no overlap, no arrow through a box, legend, words, no outside link, no secret) before it says the chart is done. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. A new page starts from one HTML mock-up you approve in the chat (pictures you like, in the second brain's `ui_references/`, are its reference for colours, fonts and spacing, never a copy). Then the page is built exactly like it and compared with it (`compare_mockup.py`, with Playwright, 3 fix rounds at most; without Playwright you compare by eye). Laptop width only, unless the project's CLAUDE.md asks for phone. Works in any project. |
 | `second-brain` (skill) | Saves the lasting facts you give (servers, paths, people, libraries) in your second brain (`brain_folder=`) and finds them later. |
-| `project-summary` (skill) | When a ticket closes, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\<ID>\story.md` in your second brain. Also by hand on an old repo. |
+| `project-summary` (skill) | After a ticket is closed and moved with ✓ Complete, writes the whole story of the project in plain words (every branch and special case, in simple words) into `completed_projects\<ID>\story.md` in your second brain. Also by hand on an old repo. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole: every file, committed or not. Then makes its missing starter files and brain folder. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. Its `check_labels.py` checks every skill's label (description, name, fields): `python ticket-flow\skills\writing-for-agents\scripts\check_labels.py`. |
 | `grill-me` (skill) | Type `/ticket-flow:grill-me <your plan>`. Claude questions you hard about the plan (`grilling`) until nothing is assumed; each question has a recommended answer and "yes" takes it. |

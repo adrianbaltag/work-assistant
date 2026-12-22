@@ -15,6 +15,7 @@ the new folders (`projects`, `retro_issues`, `ui_references`), every old page ke
 Version 1.0.5: the guards also watch Claude's PowerShell tool on Windows, and the `bring-in-repo` label is read by
 older Claude Code versions on Windows too. The closing step of `build-milestone` has its own file, `at-tick.md`,
 and the two longest skills say to read them again after a long chat was summarised.
+Version 1.0.6: closing a ticket ends with the steps in the right order: `/exit`, ✓ Complete, then the story in a new session.
 
 It belongs to the Work Assistant app and needs its folder: `brain_projects.py`, `second_brain.py`
 and `settings.ini` live there, not in the plugin.
@@ -27,7 +28,7 @@ and `settings.ini` live there, not in the plugin.
 | `flowchart` (skill) | Draws a flowchart as one HTML file that opens in any browser. Works in any project. The skill runs `scripts/check_chart.py` (7 checks) before it says a chart is done. |
 | `ui-standards` (skill) | One look for every page: the team look, 3 samples, or a look from its design catalog. A new page starts from one HTML mock-up you approve in the chat (pictures you like, in the second brain's `ui_references/`, are its reference for colours, fonts and spacing, never a copy). Then the page is built exactly like it and compared with it (`compare_mockup.py`, with Playwright, 3 fix rounds at most; without Playwright you compare by eye). Laptop width only, unless the project's CLAUDE.md asks for phone. Works in any project. |
 | `second-brain` (skill) | Your own folder of lasting facts (`brain_folder=` in settings.ini): saves what you give right away, finds it later. |
-| `project-summary` (skill) | At ticket close (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\<name>\story.md` in the second brain. |
+| `project-summary` (skill) | After ✓ Complete, in a new session (or by hand on an old repo): the project's whole story, A to Z, into `completed_projects\<name>\story.md` in the second brain. |
 | `bring-in-repo` (skill) | Moves a project folder from outside `work_repos` into it, whole, then makes its missing starter files and brain folder. |
 | `writing-for-agents` (skill) | How to write files Claude reads: skills, `CLAUDE.md`, rules and agent files. Works in any project. Its `check_labels.py` checks every skill's label (description, name, fields), one line per skill. |
 | `grill-me` (skill) | You type `/ticket-flow:grill-me <your plan>`: Claude starts `grilling` on it. |
@@ -163,7 +164,9 @@ Delete the backup yourself, once you are sure nothing is missing.
 
 ## The project summary
 
-When a ticket closes, Claude writes its project summary: what the code does, A to Z, as one short
+After a ticket closes, `/exit`, click ✓ Complete, open Claude in the folder's new place and say
+`summarise this project: <name>` (Windows may refuse to move a folder a session is open in). Claude writes its
+project summary: what the code does, A to Z, as one short
 story in simple words, every branch and special case where the code meets it. The page holds only
 that story: `completed_projects\<name>\story.md` in the second brain, in the finished project's
 folder. There are two drafts in `_2nd_brain\.drafts\`: `<name>.md` (the story) and

@@ -25,7 +25,8 @@ saved by `brain_save.py story save` after the engineer's yes, never with the Wri
 folder already has its one index line (it moved there at the close), so the story adds none. No copy in
 the repo. `<name>` is the project's brain folder name (the repo folder's name); summarising an old repo
 by hand, the repo folder's name. No folder of that name in `completed_projects/` yet: ask the user to
-close the project first (✓ Complete on the dashboard), because the story belongs next to its pages. It takes only letters, digits, `_` and `-`, starting with a letter or digit: turn
+`/exit` this session, click ✓ Complete on the dashboard, then open Claude in the folder's new place and ask again,
+because the story belongs next to its pages, and Windows may refuse to move a folder a session is open in. The name takes only letters, digits, `_` and `-`, starting with a letter or digit: turn
 any other character into `-` (`report.mover` -> `report-mover`). Every step uses this name.
 
 A `story.md` is already in that folder:

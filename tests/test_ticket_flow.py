@@ -1617,12 +1617,12 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_1_0_5():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too; 1.0.0: the notes live in the brain (redesign M5); 1.0.1: the two agents that judge run on Opus; 1.0.2: the leftovers (redesign M6b); 1.0.3: brain_save reads Windows line ends (redesign M8b); 1.0.4: session start makes and upgrades the brain (redesign M8c); 1.0.5: the guards watch the PowerShell tool too
+def test_the_plugin_version_is_1_0_6():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too; 1.0.0: the notes live in the brain (redesign M5); 1.0.1: the two agents that judge run on Opus; 1.0.2: the leftovers (redesign M6b); 1.0.3: brain_save reads Windows line ends (redesign M8b); 1.0.4: session start makes and upgrades the brain (redesign M8c); 1.0.5: the guards watch the PowerShell tool too; 1.0.6: the close sends the engineer out of the folder before Complete
     """The one test that names the version: a bump is one edit here. The docs people install from name it too."""
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "1.0.5"
+    assert meta["version"] == "1.0.6"
     for doc in ("README.md", "INSTALL.md", "ticket-flow/README.md"):
-        assert "1.0.5" in (PLUGIN.parent / doc).read_text(encoding="utf-8"), doc
+        assert "1.0.6" in (PLUGIN.parent / doc).read_text(encoding="utf-8"), doc
 
 
 @pytest.mark.parametrize("name, needed", [("build-milestone", ("Read this whole file again", "`at-tick.md`")),
@@ -1669,6 +1669,20 @@ def test_closing_writes_the_summary_after_the_commit_and_before_the_last_message
     assert commit < summary < told
     assert "dropped ticket" in one_line(between(close, "ticket-flow:project-summary",
                                                 "Tell the engineer the ticket is closed"))
+
+
+def test_closing_sends_the_engineer_out_of_the_folder_before_complete():
+    """Live try 2026-12-22: the close said "click Complete, then tell me" from a session open in the folder that
+    must move, and Windows may refuse to move it. So: /exit, Complete, a new session for the story."""
+    close = one_line(side_file("build-milestone", "CLOSING.md").split("**Close the ticket:**")[1])
+    told = close[close.index("Tell the engineer the ticket is closed"):]
+    steps = [told.index(words) for words in ("1. `/exit`", "2. Click ✓ Complete", "3. Open Claude in",
+                                             "summarise this project: <name>")]
+    assert steps == sorted(steps)
+    assert "in a new session, after ✓ Complete" in close and "Windows" in close      # the reason is there
+    assert told.index("`/retro`") < steps[0]                    # /retro looks back at this session: before /exit
+    summary = one_line(skill_text("project-summary"))
+    assert summary.index("`/exit` this session") < summary.index("✓ Complete on the dashboard")
 
 
 def test_the_summary_goes_into_the_brain_with_an_index_line_and_the_brain_skill_says_so():
