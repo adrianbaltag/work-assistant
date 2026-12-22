@@ -16,6 +16,8 @@ goes to the person who can close it.
 
 ## Rules for the whole skill
 
+- **The chat was summarised since you read this skill? Read this whole file again** before you go on.
+  Why: after a summary only the first part of a long skill comes back, and nothing says the rest is gone.
 - Talk in plain, simple words. No jargon. If a technical word is needed, explain it once.
 - Ask ONE question per message, then wait, unless a step says ONE message (Step 0 for an
   older ticket, Step 4 for the grill: team defaults and your own checks). A wall of

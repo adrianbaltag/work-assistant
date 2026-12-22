@@ -247,7 +247,7 @@ def test_without_git_the_list_of_changed_files_is_kept_for_a_later_session():
     assert REVIEW_FILES in no_git                                # saved in a file, not kept in the session's head
     assert REVIEW_FILES in table_row(build, "The first open milestone is already built")
     assert REVIEW_FILES in repair_check_text()              # a fix round brings the list up to date
-    assert REVIEW_FILES in section(build, "Step 6")              # taken away at the tick: the next milestone starts clean
+    assert REVIEW_FILES in section(side_file("build-milestone", "at-tick.md"), "Step 6")              # taken away at the tick: the next milestone starts clean
 
 
 # ---------- 2026-11-15, the hooks move into the plugin: the skills and the hooks must use the same words ----------
@@ -441,7 +441,7 @@ def test_fixing_a_good_to_know_note_needs_no_new_review_unless_the_fix_grows():
 
 def test_what_is_not_fixed_goes_to_review_notes_and_the_log_gets_one_line():
     build = skill_text("build-milestone")
-    step_5, step_6 = section(build, "Step 5"), section(build, "Step 6")
+    step_5, step_6 = section(build, "Step 5"), section(side_file("build-milestone", "at-tick.md"), "Step 6")
 
     block = review_notes_example()                               # one block per milestone
     assert "## M<n>" in block and "\nLeft as it is (the engineer's choice):\n" in block
@@ -457,7 +457,7 @@ def test_what_is_not_fixed_goes_to_review_notes_and_the_log_gets_one_line():
 
 
 def test_the_tick_waits_for_must_fix_findings_only():
-    opening = between(section(skill_text("build-milestone"), "Step 6"), "Only when the proof is in hand", "1. If any code changed")
+    opening = between(section(side_file("build-milestone", "at-tick.md"), "Step 6"), "Only when the proof is in hand", "1. If any code changed")
 
     assert "`VERDICT: PASS`" in opening
     assert '"must fix"' in opening and "`review-notes.md`" in opening
@@ -466,7 +466,7 @@ def test_the_tick_waits_for_must_fix_findings_only():
 
 def test_the_milestone_commit_holds_code_only_and_the_dated_line_comes_after_it():
     """Redesign M5: review-notes.md and the other notes are brain pages; the handoff line names the commit."""
-    step_6 = section(skill_text("build-milestone"), "Step 6")
+    step_6 = section(side_file("build-milestone", "at-tick.md"), "Step 6")
     commit_step = between(step_6, "3. If the folder has `.git`", "4. After the commit")
 
     assert "code only" in commit_step and "`review-notes.md`" not in commit_step
@@ -676,7 +676,7 @@ def test_the_reviewer_can_do_a_repair_check_on_the_whole_milestone():
 
 
 def test_the_tick_waits_until_every_finding_has_an_answer():
-    opening = between(section(skill_text("build-milestone"), "Step 6"), "Only when the proof is in hand", "1. If any code changed")
+    opening = between(section(side_file("build-milestone", "at-tick.md"), "Step 6"), "Only when the proof is in hand", "1. If any code changed")
 
     assert '"No answer yet"' in opening and '"Open"' in opening and "`none`" in opening
 
@@ -1625,6 +1625,15 @@ def test_the_plugin_version_is_1_0_5():   # 0.3.0: the pack (M31); 0.3.1: group 
         assert "1.0.5" in (PLUGIN.parent / doc).read_text(encoding="utf-8"), doc
 
 
+@pytest.mark.parametrize("name, needed", [("build-milestone", ("Read this whole file again", "`at-tick.md`")),
+                                          ("clear-ticket", ("Read this whole file again",))])
+def test_a_long_skill_says_near_its_top_what_a_summary_loses(name, needed):
+    """After a compaction Claude Code brings back the first 5,000 tokens of a skill (about 4 characters each)."""
+    top = skill_text(name)[:8000]
+    for words in needed:
+        assert words in top
+
+
 def test_no_label_line_holds_an_unquoted_colon():
     """`: ` inside an unquoted value is no valid YAML: Claude Code before 2.1.333 then ignores the whole label of a
     file with Windows line ends, so the skill has no name and no description there."""
@@ -1797,7 +1806,7 @@ def test_no_skill_adds_the_handoff_to_git(name):
 
 def test_the_build_skills_commit_step_leaves_the_handoff_out():
     """Step 6 lists the files to add in a sentence, not in one command: check the sentence too."""
-    skill = " ".join(skill_text("build-milestone").split())
+    skill = " ".join(side_file("build-milestone", "at-tick.md").split())
     step = skill[skill.index("commit the code that was looked at"):skill.index("Never add everything at once")]
     assert "handoff.md" not in step and "code only" in step       # M5: the notes are brain pages
 

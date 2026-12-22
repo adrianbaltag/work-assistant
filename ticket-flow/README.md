@@ -13,7 +13,8 @@ gets no extra blank lines.
 Version 1.0.4: session start makes a missing brain (when the folder above it is there) and gives an old brain
 the new folders (`projects`, `retro_issues`, `ui_references`), every old page kept.
 Version 1.0.5: the guards also watch Claude's PowerShell tool on Windows, and the `bring-in-repo` label is read by
-older Claude Code versions on Windows too.
+older Claude Code versions on Windows too. The closing step of `build-milestone` has its own file, `at-tick.md`,
+and the two longest skills say to read them again after a long chat was summarised.
 
 It belongs to the Work Assistant app and needs its folder: `brain_projects.py`, `second_brain.py`
 and `settings.ini` live there, not in the plugin.

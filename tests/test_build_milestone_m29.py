@@ -70,7 +70,7 @@ def test_flow_feedback_is_gone_everywhere_and_retro_is_named_at_the_close():
 
 
 def test_the_skill_says_the_same_about_the_last_milestone():
-    step_6 = one_line(section(skill_text("build-milestone"), "Step 6"))
+    step_6 = one_line(section(side_file("build-milestone", "at-tick.md"), "Step 6"))
 
     assert 'If that was the last milestone, do part 1 of "Closing the ticket" now' in step_6
     assert "not a milestone" in step_6 and "hook" not in step_6        # M5: no hook hands a tick text
@@ -83,7 +83,7 @@ def test_a_picked_up_milestone_with_nothing_open_goes_to_the_tick_with_no_repair
 
     assert '"Open" says `none`' in settled and "No new proof and no repair check" in settled
     assert "Step 6" in settled and "fresh proof" in settled             # Step 6 runs the suite once for the tick
-    step_6 = one_line(section(skill_text("build-milestone"), "Step 6"))
+    step_6 = one_line(section(side_file("build-milestone", "at-tick.md"), "Step 6"))
     assert "this session never ran Step 3 (a picked-up milestone with nothing open)" in step_6
 
 
