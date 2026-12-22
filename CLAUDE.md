@@ -78,7 +78,7 @@ Layout: old (Adrian, 2026-12-20): code stays in the top folder, `tools/` and `te
 - `ticket-flow/`: the Claude Code plugin (skills in `skills/`, agents in `agents/`, `hooks/hooks.json`, the `plain-short`
   output style in `output-styles/`; `PACK` in `tools/check_pack.py` lists every file it must hold). Four hooks, every
   one runs `scripts/door.py`: SessionStart makes a missing brain, upgrades an old one, and hands `scripts/session_start.py`'s text (time, the
-  `Team words:` line when the brain has a `GLOSSARY.md`, brain index, To do, the repo's brain folder in short); PreToolUse on Bash and on Write|Edit|MultiEdit|NotebookEdit runs `scripts/guards.py`
+  `Team words:` line when the brain has a `GLOSSARY.md`, brain index, To do, the repo's brain folder in short); PreToolUse on Bash|PowerShell and on Write|Edit|MultiEdit|NotebookEdit runs `scripts/guards.py`
   (force push, `git add .` / `commit -a`, a secret written into the brain). A crash refuses nothing and is logged in
   `~/.claude/state/ticket-flow-errors.log`. `scripts/run_hook.py` finds the Work Assistant folder (it holds
   `brain_projects.py`). `skills/flowchart/scripts/check_chart.py` = the 7 chart checks. Bump `version` in

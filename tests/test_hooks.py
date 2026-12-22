@@ -124,13 +124,19 @@ def bash(command, cwd="/tmp"):
     return {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}
 
 
+def powershell(command, cwd="C:\\work"):
+    """Claude Code on Windows can have a PowerShell tool next to Bash, or in place of it."""
+    return {**bash(command, cwd), "tool_name": "PowerShell"}
+
+
 # ---------- hooks.json ----------
 
 def test_hooks_json_runs_only_session_start_and_three_guards():
     hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     assert set(hooks) == {"SessionStart", "PreToolUse"}
     assert [group.get("matcher") for group in hooks["SessionStart"]] == [None]
-    assert sorted(group["matcher"] for group in hooks["PreToolUse"]) == ["Bash", "Write|Edit|MultiEdit|NotebookEdit"]
+    assert sorted(group["matcher"] for group in hooks["PreToolUse"]) == ["Bash|PowerShell",
+                                                                          "Write|Edit|MultiEdit|NotebookEdit"]
     for groups in hooks.values():
         for group in groups:
             assert [hook["args"] for hook in group["hooks"]] == [["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"]]
@@ -485,6 +491,38 @@ def test_a_windows_path_and_capitals_still_name_the_brain():
     assert guards.secret_in_brain(write("C:/Users/me/Desktop/_2nd_brain/apis/vendor.md", SECRET), brain)
     assert guards.secret_in_brain(bash(f"Add-Content C:\\USERS\\me\\Desktop\\_2nd_brain\\x.md '{SECRET}'"), brain)
     assert guards.secret_in_brain(write(r"C:\Users\me\Desktop\other\x.md", SECRET), brain) == ""
+
+
+# ---------- the same guards on Claude's PowerShell tool ----------
+
+@pytest.mark.parametrize("command", [
+    "git push -f", "cd C:\\work\\repo\\; git push --force", 'Set-Location "C:\\my repo\\"; git push -f origin main',
+    "git add app.py; if ($?) { git push -f }", "git push `\n  --force", "git push `\r\n  --force",
+    '& "C:\\Program Files\\Git\\cmd\\git.exe" push -f', "C:\\Git\\cmd\\git.exe push -f"])
+def test_a_force_push_through_powershell_is_refused(setup, tmp_path, command):
+    assert "force push" in denied(send(powershell(command), setup[0], tmp_path)[1])
+
+
+@pytest.mark.parametrize("command", ["git add .", "git add .\\", "git add -A; git commit -m x", "git commit -am 'save'",
+                                     "if (Test-Path x) { git add . }"])
+def test_adding_every_file_through_powershell_is_refused(setup, tmp_path, command):
+    assert "name the files" in denied(send(powershell(command), setup[0], tmp_path)[1])
+
+
+@pytest.mark.parametrize("command", [
+    "git push origin main", "git add .\\app.py tests\\test_app.py", "Get-ChildItem -Force", "git stash show stash@{0}",
+    'git commit -m "never git push -f here"', "git commit -m @'\nit's text:\ngit push -f\ngit add .\n'@",
+    "Write-Output 'git add .'"])
+def test_a_harmless_powershell_command_goes_through(setup, tmp_path, command):
+    assert send(powershell(command), setup[0], tmp_path)[1] is None
+
+
+def test_a_secret_written_into_the_brain_through_powershell_is_refused(setup, tmp_path):
+    home, brain, _ = setup
+    page = brain / "apis" / "vendor.md"
+    assert "second brain" in denied(send(powershell(f"Add-Content '{page}' '{SECRET}'"), home, tmp_path)[1])
+    assert "second brain" in denied(send(powershell(f"Add-Content x.md '{SECRET}'", str(brain)), home, tmp_path)[1])
+    assert send(powershell(f"Add-Content C:\\repo\\x.md '{SECRET}'"), home, tmp_path)[1] is None
 
 
 # ---------- the door ----------

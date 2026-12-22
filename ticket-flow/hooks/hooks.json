@@ -5,7 +5,7 @@
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] }
     ],
     "PreToolUse": [
-      { "matcher": "Bash",
+      { "matcher": "Bash|PowerShell",
         "hooks": [ { "type": "command", "timeout": 30,
           "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/door.py"] } ] },
       { "matcher": "Write|Edit|MultiEdit|NotebookEdit",

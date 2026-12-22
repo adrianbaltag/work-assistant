@@ -12,6 +12,8 @@ Version 1.0.3: brain saves read a page or a draft saved on Windows with plain li
 gets no extra blank lines.
 Version 1.0.4: session start makes a missing brain (when the folder above it is there) and gives an old brain
 the new folders (`projects`, `retro_issues`, `ui_references`), every old page kept.
+Version 1.0.5: the guards also watch Claude's PowerShell tool on Windows, and the `bring-in-repo` label is read by
+older Claude Code versions on Windows too.
 
 It belongs to the Work Assistant app and needs its folder: `brain_projects.py`, `second_brain.py`
 and `settings.ini` live there, not in the plugin.
@@ -259,7 +261,7 @@ Every hook runs one script, `scripts/door.py`. The event's name picks the part:
 | Event | What runs |
 |---|---|
 | `SessionStart` | `scripts/session_start.py`: the time, the brain index (the folder map when the index is too long), your To do list, and in a repo its brain folder in short (where the work stands, "Notes behind" when `handoff.md` is older than the newest commit). |
-| `PreToolUse` on `Bash` | `scripts/guards.py`: no force push, no `git add .` / `-A` / `--all`, no `git commit -a` (name the files). |
+| `PreToolUse` on `Bash`, `PowerShell` | `scripts/guards.py`: no force push, no `git add .` / `-A` / `--all`, no `git commit -a` (name the files). |
 | `PreToolUse` on `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | `scripts/guards.py`: no secret-shaped text written into the brain. |
 
 Every other rule is in the skill that needs it. A crash is logged in

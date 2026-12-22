@@ -493,7 +493,7 @@ python --version
 
 It should print `Python 3.10` or newer.
 
-**3. Install the ticket-flow plugin (1.0.4).** One plugin holds the skills, the code reviewer and the
+**3. Install the ticket-flow plugin (1.0.5).** One plugin holds the skills, the code reviewer and the
 four hooks. It is installed from the app folder you already have, so nothing is downloaded:
 
 ```powershell
@@ -534,7 +534,7 @@ covers the project folders inside it.
 
 **8. Check it.** Close Claude and start it again (hooks are read when a session starts). In the
 Claude panel type `/hooks`. You should see the ticket-flow hooks: `SessionStart`, and `PreToolUse`
-twice (one for `Bash`, one for `Write|Edit|MultiEdit|NotebookEdit`). They send nothing over the network.
+twice (one for `Bash|PowerShell`, one for `Write|Edit|MultiEdit|NotebookEdit`). They send nothing over the network.
 
 - Each hook starts one script in the plugin (`door.py`), in one Python. It needs only Python's
   standard library, not `.venv`. A crash is logged in `$HOME\.claude\state\ticket-flow-errors.log`

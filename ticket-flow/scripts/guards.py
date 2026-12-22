@@ -25,6 +25,7 @@ PREFIX_WORDS = {"sudo", "command", "exec", "time", "env", "nohup"}
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w-]+)\1")
 ASSIGNMENT = re.compile(r"^\w+=")
 SHELL_MARKS = ("&&", "||", ";", "|", "&", "\n")  # where one command line splits into the commands it runs
+SHELL_TOOLS = ("Bash", "PowerShell")    # on Windows, Claude can have either one, or both
 WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 HOME_WORDS = ("~", "$home", "${home}", "$env:userprofile", "%userprofile%")   # the home folder in a command, casefolded
 
@@ -37,6 +38,26 @@ SECRET_TEXT = ("This puts {kind} into the second brain, so it is refused: write 
 
 
 # ---------- reading a command ----------
+
+PS_TEXT_BLOCK = re.compile(r"@(['\"])[ \t]*\r?\n.*?\n\1@", re.S)    # @' ... '@ over several lines: text, not commands
+PS_NEXT_LINE = re.compile(r"`\r?\n")                             # a backtick at the line's end: the command goes on
+
+
+def powershell_as_bash(command):
+    """A PowerShell command line in the shape the code below reads: `\\` is a path mark there and escapes nothing, and
+    the commands of an `if (...) { ... }` block are commands too (`@{0}` and `${HOME}` are no block)."""
+    command = PS_TEXT_BLOCK.sub("''", command)
+    command = PS_NEXT_LINE.sub(" ", command).replace("\\", "/")
+    return re.sub(r"(?<![$@])\{", ";", command).replace("}", ";")
+
+
+def shell_command(event):
+    """The command a shell tool is about to run, ready for force_push and adds_all. "" for another tool."""
+    if event.get("tool_name") not in SHELL_TOOLS:
+        return ""
+    command = (event.get("tool_input") or {}).get("command") or ""
+    return powershell_as_bash(command) if event["tool_name"] == "PowerShell" else command
+
 
 def split_commands(command):
     """One command line split into the commands it runs, at SHELL_MARKS outside quotes only.
@@ -223,7 +244,7 @@ def secret_in_brain(event, brain):
     if not brain:
         return ""
     import second_brain
-    if event.get("tool_name") == "Bash":
+    if event.get("tool_name") in SHELL_TOOLS:
         command = (event.get("tool_input") or {}).get("command") or ""
         judged = names_folder(command, brain) or inside(event.get("cwd") or "", brain)
         kind = second_brain.find_secret(command) if judged else ""

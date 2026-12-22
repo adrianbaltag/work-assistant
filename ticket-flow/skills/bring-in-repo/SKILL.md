@@ -1,6 +1,6 @@
 ---
 name: bring-in-repo
-description: Moves a project folder that sits outside work_repos into work_repos, whole (every file, committed or not). The ticket start then makes what is missing: CLAUDE.md, .gitignore, the folders script/, queries/ and data/, and the brain folder. Use when the user says "bring in" and a folder path, or asks to move an old repo or script folder into work_repos. Not for an old notes folder, which is the second-brain skill's job.
+description: Moves a project folder that sits outside work_repos into work_repos, whole (every file, committed or not). The ticket start then makes what is missing (CLAUDE.md, .gitignore, the folders script/, queries/ and data/, and the brain folder). Use when the user says "bring in" and a folder path, or asks to move an old repo or script folder into work_repos. Not for an old notes folder, which is the second-brain skill's job.
 ---
 
 <!-- Plan 2026-12-09: move only. Dropped on purpose: writing ticket notes, editing old notes, naming the card,

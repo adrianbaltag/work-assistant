@@ -1617,12 +1617,24 @@ def agent(name):
     return front_matter((PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
 
 
-def test_the_plugin_version_is_1_0_4():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too; 1.0.0: the notes live in the brain (redesign M5); 1.0.1: the two agents that judge run on Opus; 1.0.2: the leftovers (redesign M6b); 1.0.3: brain_save reads Windows line ends (redesign M8b); 1.0.4: session start makes and upgrades the brain (redesign M8c)
+def test_the_plugin_version_is_1_0_5():   # 0.3.0: the pack (M31); 0.3.1: group 7 review fixes; 0.3.2: main's 0.2.55 merged in; 0.3.3: the Git: line ask outside a project; 0.3.4: M15, the start-up note and quick fix; 0.3.5: final review fixes, hooks and gates; 0.3.6: writing-for-agents keeps the reason in the rule; 0.3.7: no e2e run at commit; 0.3.8: the whole suite once per milestone, not after every test; 0.3.9: the same after a bug fix (BUGS.md); 0.3.10: the whole suite at the end only, a fresh agent for a user check that holds output against the real thing; 0.3.11: --replaces takes the stamp too; 1.0.0: the notes live in the brain (redesign M5); 1.0.1: the two agents that judge run on Opus; 1.0.2: the leftovers (redesign M6b); 1.0.3: brain_save reads Windows line ends (redesign M8b); 1.0.4: session start makes and upgrades the brain (redesign M8c); 1.0.5: the guards watch the PowerShell tool too
     """The one test that names the version: a bump is one edit here. The docs people install from name it too."""
     meta = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert meta["version"] == "1.0.4"
+    assert meta["version"] == "1.0.5"
     for doc in ("README.md", "INSTALL.md", "ticket-flow/README.md"):
-        assert "1.0.4" in (PLUGIN.parent / doc).read_text(encoding="utf-8"), doc
+        assert "1.0.5" in (PLUGIN.parent / doc).read_text(encoding="utf-8"), doc
+
+
+def test_no_label_line_holds_an_unquoted_colon():
+    """`: ` inside an unquoted value is no valid YAML: Claude Code before 2.1.333 then ignores the whole label of a
+    file with Windows line ends, so the skill has no name and no description there."""
+    files = [*PLUGIN.glob("skills/*/SKILL.md"), *PLUGIN.glob("agents/*.md"), *PLUGIN.glob("output-styles/*.md")]
+    assert files
+    for path in files:
+        for line in path.read_text(encoding="utf-8").split("---")[1].splitlines():
+            value = line.partition(":")[2].strip()
+            if not line.startswith(" ") and value[:1] not in ("'", '"'):
+                assert ": " not in value, f"{path}: {line[:60]}"
 
 
 def test_the_summary_skill_keeps_inside_the_limits_and_says_when_it_is_used():

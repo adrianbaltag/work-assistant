@@ -1,7 +1,7 @@
 """The one door: Claude Code runs this for every ticket-flow hook (redesign M4: four hooks, hooks/hooks.json).
 
     SessionStart              the session start text (session_start.py), as additionalContext
-    PreToolUse Bash           guards.force_push, guards.adds_all, guards.secret_in_brain
+    PreToolUse Bash|PowerShell    guards.force_push, guards.adds_all, guards.secret_in_brain
     PreToolUse Write|Edit|MultiEdit|NotebookEdit    guards.secret_in_brain
 
 A refusal is the "deny" answer, with each guard's one sentence that says what to do. Anything else: no answer.
@@ -71,10 +71,10 @@ def brain_of(home):
 def refusals(event, home):
     """The guards' sentences for this tool call, [] = allowed."""
     found = []
-    if event.get("tool_name") == "Bash":
-        command = (event.get("tool_input") or {}).get("command") or ""
+    if event.get("tool_name") in guards.SHELL_TOOLS:
+        command = guards.shell_command(event)
         found += [guards.force_push(command), guards.adds_all(command)]
-    if event.get("tool_name") in ("Bash", *guards.WRITE_TOOLS):
+    if event.get("tool_name") in (*guards.SHELL_TOOLS, *guards.WRITE_TOOLS):
         found.append(guards.secret_in_brain(event, brain_of(home)))
     return [reason for reason in found if reason]
 
