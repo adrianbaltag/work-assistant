@@ -97,6 +97,24 @@ def test_search_and_the_filters_narrow_the_list_and_clear_filters_brings_it_back
     expect(row(dash, "DEMO-42")).to_be_visible()
 
 
+def test_a_tab_opens_at_once_while_the_projects_are_still_being_read(dash, folders):
+    """Reading the projects runs git in every repo: seconds on a slow laptop. A tab must not wait for it."""
+    expect(row(dash, "DEMO-1")).to_be_visible()
+    held = []
+    dash.route("**/api/projects", lambda route: held.append(route))      # the next read gets no answer yet
+    dash.locator('[data-tab="completed"]').click()
+    expect(dash.locator('[data-tab="completed"]')).to_have_attribute("aria-selected", "true", timeout=1000)
+    expect(row(dash, "DEMO-1")).to_have_count(0, timeout=1000)
+    dash.locator('[data-tab="all"]').click()
+    expect(row(dash, "DEMO-1")).to_be_visible(timeout=1000)
+    # The read still runs behind it: its answer lands on the tab you are on.
+    brain_projects.set_overview(folders[0] / "projects" / "DEMO-1", {"title": "New name"})
+    assert len(held) == 2
+    for route in held:
+        route.continue_()
+    expect(row(dash, "DEMO-1")).to_contain_text("New name")
+
+
 def test_a_row_follows_a_hand_change_of_its_handoff_after_a_reload(dash, folders):
     """No Claude session, no copy step: the handoff is changed by hand and the next read of the page shows it."""
     handoff = page_of(folders, "DEMO-42", "handoff.md")

@@ -272,7 +272,10 @@ $("tabs").addEventListener("click", e => {
   page = 1;
   // An old "Could not restore" belongs to the tab it came from. Notes with an X stay until you close them.
   $("dash-alert").querySelectorAll(".alert.bad").forEach(a => a.remove());
-  load(true);
+  // Show the tab at once from what was read last, then read again behind it: a read runs git in every
+  // repo and takes seconds on a slow laptop. After a failed read there is nothing to show yet: read first.
+  if (readOk) draw(true);
+  load(!readOk);
 });
 
 // Filters: any change goes back to page 1. The search waits until you stop typing for 150 ms.
